@@ -15,3 +15,12 @@ window.escapeHtml = function (value) {
 window.createWishId = function () {
   return Date.now() * 1000 + Math.floor(Math.random() * 1000);
 };
+
+/** 창 열기. 초점은 창 자체에 둔다(닫기 버튼에 두면 열 때마다 테두리가 뜬다). */
+window.openDialog = function (dialog) {
+  if (dialog.open) return;
+  if (!dialog.showModal) return dialog.setAttribute("open", "");
+  dialog.tabIndex = -1;
+  dialog.showModal();
+  dialog.focus();
+};

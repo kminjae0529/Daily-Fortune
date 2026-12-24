@@ -74,7 +74,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 
   <!-- Custom High-Contrast Comfortable Styles with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=20261224_moon">
+  <link rel="stylesheet" href="css/style.css?v=20261224_moon2">
 </head>
 <body>
 
@@ -913,7 +913,7 @@
         <!-- 상대방과의 궁합 분석 (선택 시) -->
         <div id="partnerResultCard" class="hidden modern-card p-5 space-y-3 border-2 border-line bg-night-800">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-moon">두 사람의 궁합 분석</span>
+            <span id="compatNames" class="text-xs font-bold text-moon"></span>
             <span id="compatScoreBadge" class="text-xl font-black text-glow"></span>
           </div>
           <h5 id="compatTheme" class="text-sm font-extrabold text-moon font-serif-kr"></h5>
@@ -1756,73 +1756,36 @@
     <!-- Plaza Canvas (Full Screen 60FPS) -->
     <canvas id="wishPlazaCanvas" class="absolute inset-0 w-full h-full cursor-crosshair z-0"></canvas>
 
-    <!-- Plaza Top HUD Header -->
-    <header class="relative z-10 bg-night-900 to-transparent px-3 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-2 border-b border-line backdrop-blur-xs">
-      <div class="flex items-center space-x-2 sm:space-x-3 min-w-0">
-        <span class="text-xl sm:text-2xl filter drop-shadow-[0_0_10px_rgba(251,191,36,0.9)] animate-pulse shrink-0">🏮</span>
-        <div class="min-w-0">
-          <div class="flex items-center space-x-2">
-            <h2 class="text-xs sm:text-base font-black text-moon tracking-wide truncate">
-              <span class="hidden sm:inline">월등재(月燈齋) 3D 산사(절) 은하수 연등 광장</span>
-              <span class="sm:hidden">월등재 3D 연등 광장</span>
-            </h2>
-          </div>
-          <p class="hidden sm:block text-xs text-glow">
-            밤하늘에 떠 있는 <strong class="text-glow font-bold" id="wishPlazaTotalCount">0</strong>개의 소원 연등 · <span id="wishPlazaLightingStatus" class="text-glow">일본식 사찰 제등(奉納 提灯) 가동 중</span> · 다가가서 [E] 또는 클릭하여 소원/제등과 상호작용해보세요 ✨
-          </p>
-        </div>
+    <!-- 위: 제목과 메뉴 (3D 장면이 비치도록 반투명) -->
+    <header class="pz-top">
+      <div class="min-w-0">
+        <h2 class="text-base sm:text-lg leading-tight truncate">월등재 연등광장</h2>
+        <p class="hidden md:block text-xs text-mist">밤하늘에 소원 연등 <strong class="text-glow" id="wishPlazaTotalCount">0</strong>개가 떠 있습니다. 연등을 클릭하면 소원을 읽을 수 있어요.</p>
       </div>
-
-      <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
-        <!-- My Wish Board Shortcut -->
-        <button type="button" onclick="WishPlaza.openMyWishModal()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-moon hover:bg-white text-ink border border-moon text-xs font-bold flex items-center space-x-1 transition cursor-pointer whitespace-nowrap" title="내 소원함">
-          <span>📜</span>
-          <span class="hidden sm:inline">내 소원함 (본당 에마패)</span>
-        </button>
-
-        <!-- Weekly Top Shrine Shortcut -->
-        <button type="button" onclick="WishPlaza.showWeeklyTopModal()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-moon hover:bg-white text-ink border border-moon text-xs font-bold flex items-center space-x-1 transition cursor-pointer whitespace-nowrap" title="주간 1위 소원">
-          <span>👑</span>
-          <span class="hidden sm:inline">주간 1위 소원 헌사</span>
-        </button>
-
-        <!-- Launch Wish in Plaza -->
-        <button type="button" onclick="App.openPlazaLaunchModal()" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-lamp text-ink border border-lamp text-xs font-black flex items-center space-x-1 transition cursor-pointer whitespace-nowrap">
-          <span>🏮</span>
-          <span class="hidden sm:inline">내 소원 띄우기</span>
-          <span class="sm:hidden">소원</span>
-        </button>
-
-        <!-- Exit Button -->
-        <button type="button" onclick="WishPlaza.promptExit()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-moon hover:bg-white text-ink text-xs font-bold border border-moon transition flex items-center space-x-1 cursor-pointer whitespace-nowrap" title="메인으로">
-          <span>✕</span>
-          <span class="hidden sm:inline">메인으로</span>
-        </button>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="WishPlaza.openMyWishModal()" class="px-2.5 sm:px-3.5 min-h-[40px] rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap bg-moon hover:bg-white text-ink" aria-label="내 소원함"><span aria-hidden="true">📜</span><span class="hidden sm:inline">내 소원함</span></button>
+        <button type="button" onclick="WishPlaza.showWeeklyTopModal()" class="px-2.5 sm:px-3.5 min-h-[40px] rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap bg-moon hover:bg-white text-ink" aria-label="응원 1위 소원"><span aria-hidden="true">👑</span><span class="hidden sm:inline">응원 1위</span></button>
+        <button type="button" onclick="App.openPlazaLaunchModal()" class="px-2.5 sm:px-3.5 min-h-[40px] rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap bg-lamp hover:bg-lamp-bright text-ink"><span aria-hidden="true">🏮</span><span>소원 띄우기</span></button>
+        <button type="button" onclick="WishPlaza.promptExit()" class="px-2.5 sm:px-3.5 min-h-[40px] rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer whitespace-nowrap bg-moon hover:bg-white text-ink" aria-label="광장에서 나가기"><span aria-hidden="true">✕</span><span class="hidden sm:inline">나가기</span></button>
       </div>
     </header>
 
+    <!-- 제목 아래: 날씨와 성취 소식 -->
+    <div class="pz-under">
+      <div id="wishPlazaWeatherHud" class="pz-weather"></div>
+      <aside id="wishPlazaFulfillmentPanel" class="pz-panel hidden"></aside>
+    </div>
+    <div id="wishPlazaBlessing" class="pz-blessing" role="status"></div>
+
+    <!-- 조작판 바로 위: 가까이 갔을 때 안내 -->
+    <div class="pz-above">
+      <button type="button" id="wishPlazaBuddhaPrompt" onclick="WishPlaza.offerPrayerAtBuddha()" class="pz-btn primary hidden">🪷 부처님께 삼배 올리기</button>
+      <div id="wishPlazaHint" class="pz-hint hidden"></div>
+    </div>
+
     <!-- Plaza Bottom HUD Controls & Instructions -->
-    <footer class="relative z-10 mt-auto bg-night-900 to-transparent px-3 sm:px-4 py-2.5 sm:py-3 flex items-end justify-between pointer-events-none text-xs">
-      <!-- Desktop Movement key badges (hidden on mobile so it never blocks 3D view) -->
-      <div class="hidden sm:flex items-center space-x-2 text-xs text-mist font-sans pointer-events-auto bg-night-900/85 px-3.5 py-1.5 rounded-xl border border-line backdrop-blur-xs flex-wrap gap-y-1">
-        <span class="text-glow font-bold">⌨️ 이동:</span>
-        <span class="font-mono bg-night-900 px-1.5 py-0.5 rounded border border-line text-xs text-glow">W(앞) S(뒤) A(좌) D(우) / 방향키</span>
-        <span>|</span>
-        <span class="text-glow font-bold">🚀 점프:</span>
-        <span class="font-mono bg-night-900 px-1.5 py-0.5 rounded border border-line text-xs text-glow">스페이스바</span>
-        <span>|</span>
-        <span class="text-glow font-bold">🪙 동전 연못:</span>
-        <span class="font-mono bg-night-900 px-1.5 py-0.5 rounded border border-line text-xs text-glow">C / 연못 클릭</span>
-        <span>|</span>
-        <span class="text-glow font-bold">🙇 90도 인사:</span>
-        <span class="font-mono bg-night-900 px-1.5 py-0.5 rounded border border-line text-xs text-glow">G / 도반 클릭</span>
-        <span>|</span>
-        <span class="text-glow font-bold">📜 소원함 · 🪷 삼배:</span>
-        <span class="font-mono bg-night-900 px-1.5 py-0.5 rounded border border-line text-xs text-glow">E / 클릭</span>
-        <span>|</span>
-        <span class="text-mist">나가기:</span>
-        <span class="font-mono bg-night-900 px-1.5 py-0.5 rounded border border-line text-xs text-mist">ESC</span>
-      </div>
+    <footer class="pz-bottom">
+      <p class="pz-keys hidden sm:flex"><span>이동 <kbd>W A S D · 방향키</kbd></span><span>점프 <kbd>스페이스바</kbd></span><span>열기 <kbd>E</kbd></span><span>인사 <kbd>G</kbd></span><span>동전 <kbd>C</kbd></span><span>나가기 <kbd>ESC</kbd></span></p>
 
       <!-- Mobile On-Screen D-Pad & Action Buttons (Touch / Clickable) -->
       <div class="pointer-events-auto flex items-end justify-between w-full sm:hidden touch-none">
@@ -1846,185 +1809,67 @@
       </div>
     </footer>
 
-    <!-- Buddha Altar Proximity Interactive Prompt -->
-    <div id="wishPlazaBuddhaPrompt" class="hidden absolute top-20 left-1/2 -translate-x-1/2 z-20 bg-night-900/95 border-2 border-line px-5 py-2.5 rounded-full text-xs font-bold text-glow shadow-[0_0_25px_rgba(251,191,36,0.5)] flex items-center space-x-2 animate-bounce cursor-pointer" onclick="WishPlaza.offerPrayerAtBuddha()">
-      <span class="text-base">🪷</span>
-      <span>[월등재전 대웅보전] 부처님 불단 앞: <span class="text-moon font-mono bg-night-900/80 px-2 py-0.5 rounded border border-line">E</span> 또는 클릭하여 합장 삼배 올리기</span>
-    </div>
-
-    <!-- Plaza Toast Notification -->
-    <div id="wishPlazaToast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-night-900/95 border-2 border-line px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold text-glow shadow-[0_0_20px_rgba(245,158,11,0.4)] opacity-0 pointer-events-none transition-all duration-300">
-      <!-- Dynamically filled -->
-    </div>
+    <!-- 알림 -->
+    <div id="wishPlazaToast" class="pz-toast opacity-0 pointer-events-none" role="status"></div>
   </section>
 
   <!-- 🏮 MODAL: 연등 소원 상세 & 응원 모달 (광장에서 연등 접근 시) -->
   <dialog id="wishCardDetailModal" class="custom-modal" onclick="if(event.target===this) this.close()">
-    <div class="bg-night-900 rounded-2xl border-2 border-line overflow-hidden text-moon font-serif-kr max-w-md w-full relative">
-      
-      <div class="bg-night-900 px-4 py-3 flex items-center justify-between border-b border-line">
-        <div class="flex items-center space-x-2">
-          <span class="text-xl">🏮</span>
-          <span id="wishDetailTitle" class="font-bold text-glow text-sm">소원 연등</span>
-        </div>
-        <button type="button" onclick="document.getElementById('wishCardDetailModal').close()" class="text-mist hover:text-white font-bold text-lg px-1 cursor-pointer" aria-label="닫기">✕</button>
+    <div class="pz-box form-stack">
+      <div class="pz-head">
+        <h3 id="wishDetailTitle">소원 연등</h3>
+        <button type="button" class="pz-close" aria-label="닫기" onclick="document.getElementById('wishCardDetailModal').close()">✕</button>
       </div>
-
-      <div class="p-5 space-y-4 text-xs font-sans">
-        <div class="flex items-center justify-between text-mist text-xs">
-          <span class="text-mist font-bold">작성자: <span id="wishDetailAuthor" class="text-glow"></span></span>
-          <span id="wishDetailDate" class="font-mono text-xs"></span>
-        </div>
-
-        <div class="p-4 rounded-xl bg-night-900 border border-line text-glow font-serif-kr text-sm leading-relaxed font-medium">
-          <p id="wishDetailText">"..."</p>
-        </div>
-
-        <div class="flex items-center justify-between pt-2 border-t border-line">
-          <div class="text-xs text-mist">
-            <span>받은 응원: </span>
-            <strong id="wishDetailCheerCount" class="text-glow font-mono text-sm">0</strong>개
-          </div>
-          <button type="button" id="wishDetailCheerBtn" class="px-4 py-2 rounded-xl bg-lamp text-ink font-bold text-xs flex items-center space-x-1 transition cursor-pointer">
-            <span>🙏</span>
-            <span>따뜻한 응원 보내기</span>
-          </button>
-        </div>
+      <div class="pz-meta"><span id="wishDetailAuthor"></span><span id="wishDetailDate"></span></div>
+      <p id="wishDetailText" class="pz-wish"></p>
+      <div class="pz-meta">
+        <span id="wishDetailCheerRow">응원 <b id="wishDetailCheerCount">0</b></span>
+        <button type="button" id="wishDetailCheerBtn" class="pz-btn primary">응원 보내기</button>
       </div>
     </div>
   </dialog>
-
-  <!-- 👑 MODAL: 주간 1위 소원 헌사 모달 (대연등 제단 접근 시) -->
+  <!-- 👑 MODAL: 응원을 가장 많이 받은 소원 -->
   <dialog id="wishWeeklyTopModal" class="custom-modal" onclick="if(event.target===this) this.close()">
-    <div class="bg-night-900 rounded-2xl border-2 border-line overflow-hidden text-moon font-serif-kr max-w-lg w-full relative">
-      
-      <div class="bg-night-900 px-5 py-4 flex items-center justify-between border-b border-line">
-        <div class="flex items-center space-x-2.5">
-          <span class="text-2xl animate-bounce">👑</span>
-          <div>
-            <h3 class="text-base font-black text-glow">주간 최다 응원 1위 연등</h3>
-            <p class="text-xs text-glow">월등재 은하수 광장에서 가장 많은 도반들의 사랑과 응원을 받은 소원</p>
-          </div>
-        </div>
-        <button type="button" onclick="document.getElementById('wishWeeklyTopModal').close()" class="text-mist hover:text-white font-bold text-lg px-1 cursor-pointer" aria-label="닫기">✕</button>
+    <div class="pz-box form-stack">
+      <div class="pz-head">
+        <h3>👑 응원을 가장 많이 받은 소원</h3>
+        <button type="button" class="pz-close" aria-label="닫기" onclick="document.getElementById('wishWeeklyTopModal').close()">✕</button>
       </div>
-
-      <div class="p-5 space-y-4 text-xs font-sans">
-        <div class="p-4 rounded-xl bg-night-900 border-2 border-line space-y-2">
-          <div class="flex items-center justify-between text-xs font-bold text-glow">
-            <span id="weeklyTopDetailTitle" class="flex items-center space-x-1">
-              <span>🏮</span>
-              <span>1위 소원</span>
-            </span>
-            <span class="px-2 py-0.5 rounded-full bg-lamp text-ink text-xs font-mono">
-              ❤️ 응원 <span id="weeklyTopDetailCount">0</span>명
-            </span>
-          </div>
-          <p id="weeklyTopDetailText" class="text-sm font-serif-kr text-moon leading-relaxed font-bold">
-            "..."
-          </p>
-        </div>
-
-        <div class="p-3.5 rounded-xl bg-lamp border border-lamp text-ink space-y-1">
-          <div class="font-bold text-glow flex items-center space-x-1 text-xs">
-            <span>✨</span>
-            <span>월등재(月燈齋) 시스템 공식 축원 헌사</span>
-          </div>
-          <p class="text-xs leading-relaxed font-sans opacity-95">
-            월등재 도반들의 따뜻한 마음과 간절한 기도가 모여 은하수 밤하늘을 가장 환하게 밝혔습니다.<br/>
-            이 소원이 기적처럼 이루어지시길 월등재이 온 마음을 다해 간절히 응원하고 축원합니다! 🏮✨
-          </p>
-        </div>
-
-        <div class="text-center pt-1">
-          <button type="button" onclick="document.getElementById('wishWeeklyTopModal').close()" class="px-6 py-2 rounded-xl bg-moon hover:bg-white text-ink border border-moon text-xs font-bold transition cursor-pointer">
-            확인 및 광장으로 돌아가기
-          </button>
-        </div>
+      <div class="pz-card">
+        <div class="pz-meta"><span id="weeklyTopDetailTitle"></span><span>응원 <b id="weeklyTopDetailCount"></b></span></div>
+        <p id="weeklyTopDetailText"></p>
       </div>
+      <p class="pz-note">많은 분들의 마음이 모인 소원입니다. 월등재도 이루어지기를 함께 바랍니다.</p>
+      <button type="button" onclick="document.getElementById('wishWeeklyTopModal').close()" class="btn-line w-full">광장으로 돌아가기</button>
     </div>
   </dialog>
 
-  <!-- 🪷 MODAL: 월등재전 대웅보전 합장 삼배 발원 모달 -->
+  <!-- MODAL: 불단 앞 삼배 -->
   <dialog id="buddhaBlessingModal" class="custom-modal" onclick="if(event.target===this) this.close()">
-    <div class="bg-night-900 rounded-2xl border-2 border-line overflow-hidden text-moon font-serif-kr max-w-md w-full relative">
-      
-      <div class="bg-night-900 px-5 py-4 flex items-center justify-between border-b border-line">
-        <div class="flex items-center space-x-2.5">
-          <span class="text-2xl filter drop-shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse">🪷</span>
-          <div>
-            <h3 class="text-base font-black text-glow">대웅보전 합장 삼배</h3>
-            <p class="text-xs text-glow">나무아미타불 관세음보살 (南無阿彌陀佛 觀世音菩薩)</p>
-          </div>
-        </div>
-        <button type="button" onclick="document.getElementById('buddhaBlessingModal').close()" class="text-mist hover:text-white font-bold text-lg px-1 cursor-pointer" aria-label="닫기">✕</button>
+    <div class="pz-box form-stack">
+      <div class="pz-head">
+        <h3>🪷 삼배를 올렸습니다</h3>
+        <button type="button" class="pz-close" aria-label="닫기" onclick="document.getElementById('buddhaBlessingModal').close()">✕</button>
       </div>
-
-      <div class="p-5 space-y-4 text-xs font-sans">
-        <div class="p-4 rounded-xl bg-night-900 border-2 border-line space-y-2.5 text-center">
-          <div class="text-3xl text-glow">🙏 ✨ 🪷</div>
-          <h4 class="text-sm font-serif-kr text-glow font-bold">"부처님 전 지극한 정성으로 삼배를 올립니다"</h4>
-          <p class="text-xs font-serif-kr text-mist leading-relaxed">
-            마음의 모든 번뇌와 시름은 눈 녹듯 흩어지고,<br/>
-            지혜와 자비의 온화한 광명이 도반님의 앞날을 환히 비춥니다.<br/>
-            가슴 깊이 품으신 소원이 시절인연을 만나 반드시 원만 성취되시기를 간절히 축원합니다.
-          </p>
-        </div>
-
-        <div class="p-3 rounded-xl bg-night-900 border border-line text-xs text-glow flex items-center justify-between">
-          <span>🔔 맑고 그윽한 싱잉볼 타종이 사찰에 울려 퍼집니다</span>
-          <span class="px-2 py-0.5 rounded-full bg-moon text-ink font-bold text-xs">만복(萬福) 깃듦</span>
-        </div>
-
-        <div class="text-center pt-1">
-          <button type="button" onclick="document.getElementById('buddhaBlessingModal').close()" class="w-full py-2.5 rounded-xl bg-lamp text-ink font-bold text-xs border border-lamp transition cursor-pointer">
-            마음에 평안을 담고 일어서기 🪷
-          </button>
-        </div>
-      </div>
+      <p class="pz-wish">마음의 번뇌와 시름은 눈 녹듯 흩어지고, 지혜와 자비의 빛이 앞날을 환히 비추기를 바랍니다. 가슴 깊이 품은 소원이 좋은 때를 만나 이루어지기를 축원합니다.</p>
+      <button type="button" class="cta" onclick="document.getElementById('buddhaBlessingModal').close()">일어서기</button>
     </div>
   </dialog>
 
-  <!-- ✍️ MODAL: 광장 내 소원 띄우기 팝업 -->
+  <!-- MODAL: 소원 띄우기 -->
   <dialog id="plazaLaunchModal" class="custom-modal" onclick="if(event.target===this) this.close()">
-    <div class="bg-night-900 rounded-2xl border-2 border-line overflow-hidden text-moon font-serif-kr max-w-md w-full relative">
-      
-      <div class="bg-night-900 px-4 py-3 flex items-center justify-between border-b border-line">
-        <div class="flex items-center space-x-2">
-          <span class="text-xl">🏮</span>
-          <h3 class="font-bold text-glow text-sm">은하수 광장에 내 소원 띄우기</h3>
-        </div>
-        <button type="button" onclick="document.getElementById('plazaLaunchModal').close()" class="text-mist hover:text-white font-bold text-lg px-1 cursor-pointer" aria-label="닫기">✕</button>
+    <div class="pz-box form-stack">
+      <div class="pz-head">
+        <h3>소원 띄우기</h3>
+        <button type="button" class="pz-close" aria-label="닫기" onclick="document.getElementById('plazaLaunchModal').close()">✕</button>
       </div>
-
-      <div class="p-4 space-y-3 text-xs font-sans">
-        <div>
-          <label class="block font-bold text-moon mb-1 text-xs">소원 분야</label>
-          <select id="plazaWishCategory" class="w-full bg-night-900 border border-line rounded-lg p-2 text-glow font-bold focus:outline-none focus:border-lamp">
-            <option value="🌿 건강·장수">🌿 건강·장수</option>
-            <option value="🎓 시험·합격">🎓 시험·합격</option>
-            <option value="💰 사업·재물">💰 사업·재물</option>
-            <option value="💖 애정·인연">💖 애정·인연</option>
-            <option value="🏡 가족·화목">🏡 가족·화목</option>
-            <option value="🕊️ 마음·평안">🕊️ 마음·평안</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block font-bold text-moon mb-1 text-xs">닉네임 / 이름</label>
-          <input type="text" id="plazaWishAuthor" maxlength="15" placeholder="예: 취준생 달빛, 소망하는 딸" class="w-full bg-night-900 border border-line rounded-lg px-3 py-2 text-glow text-mist focus:outline-none focus:border-lamp" />
-        </div>
-
-        <div>
-          <label class="block font-bold text-moon mb-1 text-xs">소원 한마디</label>
-          <textarea id="plazaWishText" rows="3" maxlength="120" placeholder="간절한 소망을 적어 은하수 밤하늘에 띄워보세요..." class="w-full bg-night-900 border border-line rounded-lg p-2.5 text-glow text-mist focus:outline-none focus:border-lamp leading-relaxed"></textarea>
-        </div>
-
-        <button type="button" onclick="App.submitPlazaWish()" class="w-full py-3 rounded-xl bg-lamp text-ink font-black text-xs border border-lamp transition flex items-center justify-center space-x-1.5 cursor-pointer">
-          <span>🏮</span>
-          <span>소원 연등 은하수에 띄우기</span>
-        </button>
+      <p class="pz-note">소원을 적으면 연등에 담겨 하늘로 올라갑니다. 광장에 온 다른 분들도 읽을 수 있어요.</p>
+      <div class="time-row">
+        <label><span class="field-label">분야</span><select id="plazaWishCategory" class="field"><option>🌿 건강·장수</option><option>🎓 시험·합격</option><option>💰 사업·재물</option><option>💖 애정·인연</option><option>🏡 가족·화목</option><option>🕊️ 마음·평안</option></select></label>
+        <label><span class="field-label">이름</span><input type="text" id="plazaWishAuthor" class="field" maxlength="15" placeholder="예: 취준생 달빛"></label>
       </div>
+      <label><span class="field-label">소원</span><textarea id="plazaWishText" class="field" rows="3" maxlength="120" placeholder="바라는 일을 적어주세요"></textarea></label>
+      <button type="button" onclick="App.submitPlazaWish()" class="cta">하늘로 띄우기</button>
     </div>
   </dialog>
 
@@ -2037,21 +1882,20 @@
           🏮
         </div>
         <div class="space-y-1.5 font-serif-kr">
-          <h3 class="text-base font-black text-glow">정말 연등 광장에서 나가시겠습니까?</h3>
+          <h3 class="text-base font-black text-glow">연등광장에서 나갈까요?</h3>
           <p class="text-xs text-mist leading-relaxed font-sans">
-            언제든 다시 산사 연등 광장으로 찾아와<br/>
-            소원을 빌고 마음의 평안을 얻으실 수 있습니다.
+            언제든 다시 들어와 소원을 띄울 수 있어요.
           </p>
         </div>
 
         <div class="flex items-center space-x-3 pt-2">
           <!-- 아니요 (머무르기) -->
           <button type="button" onclick="WishPlaza.cancelExit()" class="flex-1 py-2.5 rounded-xl bg-moon hover:bg-white text-ink border border-moon font-bold text-xs transition cursor-pointer">
-            아니요 (머무르기)
+            더 있을래요
           </button>
           <!-- 네 (나가기) -->
           <button type="button" onclick="WishPlaza.confirmExit()" class="flex-1 py-2.5 rounded-xl bg-lamp text-ink font-bold text-xs border border-lamp transition cursor-pointer">
-            네 (나가기)
+            나가기
           </button>
         </div>
       </div>
@@ -2065,20 +1909,20 @@
   </footer>
 
   <!-- Scripts with Cache Buster -->
-  <script src="js/util.js?v=20261224_moon"></script>
-  <script src="js/engine/manseryeok.bundle.js?v=20261224_moon"></script>
-  <script src="js/data/gapja60.js?v=20261224_moon"></script>
-  <script src="js/data/sinsal.js?v=20261224_moon"></script>
-  <script src="js/data/tarot.js?v=20261224_moon"></script>
-  <script src="js/data/dreams.js?v=20261224_moon"></script>
-  <script src="js/data/moods.js?v=20261224_moon"></script>
-  <script src="js/data/wishes.js?v=20261224_moon"></script>
-  <script src="js/engine/calendar.js?v=20261224_moon"></script>
-  <script src="js/engine/saju.js?v=20261224_moon"></script>
-  <script src="js/engine/fortune.js?v=20261224_moon"></script>
+  <script src="js/util.js?v=20261224_moon2"></script>
+  <script src="js/engine/manseryeok.bundle.js?v=20261224_moon2"></script>
+  <script src="js/data/gapja60.js?v=20261224_moon2"></script>
+  <script src="js/data/sinsal.js?v=20261224_moon2"></script>
+  <script src="js/data/tarot.js?v=20261224_moon2"></script>
+  <script src="js/data/dreams.js?v=20261224_moon2"></script>
+  <script src="js/data/moods.js?v=20261224_moon2"></script>
+  <script src="js/data/wishes.js?v=20261224_moon2"></script>
+  <script src="js/engine/calendar.js?v=20261224_moon2"></script>
+  <script src="js/engine/saju.js?v=20261224_moon2"></script>
+  <script src="js/engine/fortune.js?v=20261224_moon2"></script>
   <script src="js/lib/three.min.js"></script>
-  <script src="js/engine/wish_plaza.js?v=20261224_moon"></script>
-  <script src="js/app.js?v=20261224_moon"></script>
+  <script src="js/engine/wish_plaza.js?v=20261224_moon2"></script>
+  <script src="js/app.js?v=20261224_moon2"></script>
 
 </body>
 </html>
