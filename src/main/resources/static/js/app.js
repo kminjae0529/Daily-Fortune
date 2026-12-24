@@ -4336,14 +4336,15 @@ ${window.location.origin}/`;
     this.isPlazaOpening = true;
     BackStack.open("plaza", () => this.isPlazaOpening || Boolean(window.WishPlaza && window.WishPlaza.isRunning), () => this.closeWishPlaza());
     const loading = document.getElementById("plazaLoading");
+    const progress = (done) => { document.getElementById("plazaLoadingBar").value = done; };
     try {
       if (!window.WishPlaza || !window.WishPlaza.scene) {
+        progress(0);
         loading.classList.remove("hidden");
         await this.loadPlazaFiles();
-        await new Promise((next) => setTimeout(next, 50)); // 광장을 짓는 동안 화면이 멈추므로 안내를 먼저 그린다
       }
+      await window.WishPlaza.init("wishPlazaSection", progress);
       if (!this.isPlazaOpening) return; // 기다리는 동안 뒤로 가기를 눌렀다
-      window.WishPlaza.init("wishPlazaSection");
       window.WishPlaza.start();
       const touch = window.matchMedia("(pointer: coarse)").matches;
       window.WishPlaza.showToast((touch ? "아래 방향 버튼으로" : "W A S D나 방향키로") + " 광장을 거닐고, 연등을 눌러 소원을 읽어보세요");
@@ -4368,7 +4369,7 @@ ${window.location.origin}/`;
 
   plazaFiles: {},
 
-  /** 3D 파일(약 800KB)은 광장에 처음 들어갈 때만 받는다. 받지 못한 파일은 다음에 누를 때 다시 받는다 */
+  /** 3D 파일(압축해서 약 280KB)은 광장에 처음 들어갈 때만 받는다. 받지 못한 파일은 다음에 누를 때 다시 받는다 */
   loadPlazaFiles() {
     const load = (file) => new Promise((resolve, reject) => {
       const script = document.createElement("script");
@@ -4381,7 +4382,8 @@ ${window.location.origin}/`;
       };
       document.head.appendChild(script);
     });
-    return Promise.all(["js/lib/three.min.js", "js/engine/wish_plaza.js"].map((file) => {
+    const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/wish_plaza"].map((name) => `js/${name}.js`);
+    return Promise.all(files.map((file) => {
       if (!this.plazaFiles[file]) this.plazaFiles[file] = load(file);
       return this.plazaFiles[file];
     }));

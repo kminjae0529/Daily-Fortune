@@ -1600,6 +1600,7 @@
   <div id="plazaLoading" class="plaza-loading hidden" role="status">
     <svg width="120" height="120" viewBox="-40 -40 80 80" aria-hidden="true"><use href="#lantern"/></svg>
     <p>연등광장으로 가는 중입니다</p>
+    <progress id="plazaLoadingBar" max="1" value="0" aria-label="광장을 불러온 정도"></progress>
   </div>
 
   <!-- 🏮 MODAL: 연등 소원 상세 & 응원 모달 (광장에서 연등 접근 시) -->
@@ -1698,7 +1699,7 @@
     <p>© 2026 월등재</p>
   </footer>
 
-  <!-- 3D 광장 파일(three.min.js, wish_plaza.js)은 광장에 들어갈 때 App.openWishPlaza가 받아 온다 -->
+  <!-- 3D 광장 파일(three.min.js, plaza_*.js, wish_plaza.js)은 광장에 들어갈 때 App.openWishPlaza가 받아 온다 -->
   <script src="js/util.js"></script>
   <script src="js/back_stack.js"></script>
   <script src="js/lib/confetti.js"></script>

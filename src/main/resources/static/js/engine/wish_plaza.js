@@ -1,5561 +1,2190 @@
 /**
- * ============================================================================
- * 월등재(月燈齋) 3D 산사(절) 은하수 소원 연등 광장 엔진 (Three.js 3D Grand Virtual Temple)
- * ============================================================================
- * - 웅장한 대형 한국 전통 사찰 대웅보전(중층 전각), 동편 범종각, 서편 명부전, 회랑
- * - 스페이스바 점프(Jump Physics: 중력, 점프속도, 착지)
- * - 마우스 이동/드래그 상·하·좌·우(위, 아래, 양옆) 360도 자유 시점 제어
- * - W(앞), S(뒤), A(좌), D(우) & 방향키 카메라 시점 기준 3D 캐릭터 보행
- * - 삼층대석탑 & 주간 1위 대황금연등 제단, 3D 한지 연등, 연화지, 홍예교, 석등, 소나무숲
- * ============================================================================
+ * 월등재 연등광장: 겨울밤 산사를 걸으며 소원을 걸고, 읽고, 응원하는 곳.
+ * 풍경은 plaza_world.js와 plaza_temple.js, 등과 불꽃은 plaza_lantern.js, 사람은 plaza_people.js가 만든다.
+ * 이 파일은 움직임과 시점, 날씨, 소원을 맡는다.
  */
+(() => {
+  const { LOW, V3, clamp, lerp, smooth, lin, U } = window.PlazaArt;
+  const { World, HALL, PAGODA, LAMP, POND, PINES, POSTS, HAETAE, wishColor } = window.PlazaWorld;
+  const { Person, LOOKS } = window.PlazaPeople;
 
-class WishPlaza3DEngine {
-  constructor() {
-    this.container = null;
-    this.canvas = null;
-    this.renderer = null;
-    this.scene = null;
-    this.camera = null;
-    this.isRunning = false;
-    this.animFrameId = null;
+  const WALK = 3.5, RUN = 6.6, JUMP = 6.6, GRAVITY = 20;
+  const CUSHION = -57.2;       // 방석 앞에 서는 자리
+  const BOW_SEC = 4.6;         // 절 한 번
+  const GREET_SEC = 2.5;       // 마주 보고 허리 숙이는 인사
+  const COIN_AT = 0.42;        // 동전이 손을 떠나는 때
+  const SKY_MAX = 18;          // 하늘에 떠 있는 소원 풍등
 
-    // Movement keys
-    this.keys = {
-      up: false,    // W or ArrowUp (Forward)
-      down: false,  // S or ArrowDown (Backward)
-      left: false,  // A or ArrowLeft (Strafe Left)
-      right: false  // D or ArrowRight (Strafe Right)
-    };
+  /* 걸을 수 없는 자리. 네모 [x0, x1, z0, z1]와 둥근 자리 [x, z, 반지름] */
+  const BOXES = [
+    [LAMP.x - 1.55, LAMP.x + 1.55, LAMP.z - 1.55, LAMP.z + 1.55],
+    ...PAGODA.map(([x, z]) => [x - 3.05, x + 3.05, z - 3.05, z + 3.05]),
+    ...[1, -1].map((s) => [s * HAETAE[0] - 1.15, s * HAETAE[0] + 1.15, HAETAE[1] - 1.55, HAETAE[1] + 1.55]),
+    [31.6, 60, -60, -9.4], [-60, -31.6, -60, -9.4],                          // 범종각과 명부전, 그 뒤
+    [-60, -HALL.half + 0.5, -80, -35.2], [HALL.half - 0.5, 60, -80, -35.2],  // 법당 옆벽
+    [-60, -HALL.open, -36.0, -35.0], [HALL.open, 60, -36.0, -35.0],          // 법당 앞벽
+    [-11.0, 11.0, -80, -63.3], [-6.8, 6.8, -62.6, -60.8],                    // 불단과 공양상
+    [-60, 60, -80, -72.0],
+    [-60, -26.95, -45.5, -35.5], [26.95, 60, -45.5, -35.5],                  // 소원판
+    [20.6, 24.4, -62.4, -57.6], [-24.2, -20.6, -61.6, -58.4]                 // 법고와 목탁
+  ];
+  const ROUNDS = [
+    ...POSTS.map(([x, z]) => [x, z, 0.44]),
+    ...PINES.map(([x, z, h]) => [x, z, h * 0.062]),
+    ...[-4.1, 4.1].map((x) => [x, HALL.front, 0.66]),
+    ...[1, -1].flatMap((s) => [-43.1, -50.7, -58.3, -65.9].map((z) => [s * 12.3, z, 0.92])),
+    [POND.x, POND.z, POND.r + 0.75], [POND.x - 3.9, POND.z + 3.5, 0.2], [-26.7, 0.5, 1.0], [-25.6, -0.2, 1.1], [-24.5, -0.9, 1.0],
+    [-41.2, 20, 0.6], [-41.9, 14.5, 0.6], [-40.6, 17.4, 0.6], [41.4, 21, 0.6], [41.9, 16.2, 0.6], [-30.4, 19.3, 0.6], [38.6, 2.6, 0.6], [40.4, 0.4, 0.6], [-39.2, 1.4, 0.6], [29.6, -6.8, 0.6], [-24.4, 19.9, 0.6]
+  ];
 
-    // Camera Orbit around player (Free Mouse Look Up/Down/Left/Right)
-    this.cameraOrbit = {
-      azimuth: 0.0,         // Horizontal rotation (radians)
-      elevation: 0.22,      // Vertical angle (radians) - pitch optimal for temple eye-level view
-      distance: 15.0,       // Distance from player
-      isDragging: false,
-      prevMouseX: 0,
-      prevMouseY: 0
-    };
+  /* 광장에 온 사람들. zone은 거니는 곳 */
+  const VISITORS = [
+    { id: "visitor_1", name: "김서연", look: "seoyeon", zone: "courtyard", x: 3.2, z: 8.6, speed: 2.15, reply: "반갑습니다! 오늘도 평안하고 좋은 일만 가득하시길 바랍니다" },
+    { id: "visitor_2", name: "박지훈", look: "jihun", zone: "courtyard", x: -3.4, z: 3.8, speed: 2.3, reply: "안녕하세요! 간절히 품은 소원이 꼭 이루어지길 응원합니다" },
+    { id: "visitor_3", name: "이하늘", look: "haneul", zone: "temple", x: 5.4, z: -48.0, speed: 1.75, cushion: 3.2, wait: 6, reply: "법당에서 뵙게 되어 반갑습니다. 부처님 가피가 함께하길 기원합니다" },
+    { id: "visitor_4", name: "정민수", look: "minsu", zone: "courtyard", x: 6.6, z: -4.5, speed: 2.25, reply: "연등이 참 아름답네요! 걸음마다 행운이 함께하시길 기원합니다" },
+    { id: "visitor_5", name: "최수아", look: "sua", zone: "temple", x: -5.2, z: -45.5, speed: 2.1, cushion: -3.2, wait: 15, reply: "평온한 산사에서 만나 반갑습니다. 간절한 기도가 꼭 닿기를 바랍니다" }
+  ];
 
-    // Player state with JUMP physics
-    this.player = {
-      mesh: null,
-      nameTagSprite: null,
-      lanternMesh: null,
-      handLight: null,
-      x: 0,
-      y: 0,                 // Elevation (0 = grounded)
-      z: 16,                // Start in courtyard near entrance
-      vy: 0,                // Vertical velocity for jumping
-      isGrounded: true,
-      jumpSpeed: 10.5,      // Initial upward velocity on jump
-      gravity: 25.0,        // Downward gravity acceleration
-      targetX: null,
-      targetZ: null,
-      rotationY: 0,
-      speed: 11.5,
-      walkPhase: 0,
-      isMoving: false,
-      isPraying: false,
-      prayPhase: 0,
-      bowIndex: 0,
-      upperBody: null,
-      leftLeg: null,
-      rightLeg: null,
-      leftArm: null,
-      rightArm: null,
-      name: "월등재 도반"
-    };
+  /* 머무는 자리: [x, z, 바라보는 x, z, 하는 일] */
+  const SPOTS = {
+    courtyard: [
+      [0, -6.9, 0, -10, "palms"], [-3.2, -9.4, 0, -10, "palms"], [3.3, -10.6, 0, -10, "palms"],
+      [-17.5, -8.9, -17.5, -13.5, "palms"], [17.5, -8.9, 17.5, -13.5, "palms"], [13.2, -12.6, 17.5, -13.5, "gaze"],
+      [-3.4, 12.6, -8, 10.4, "gaze"], [3.6, 7.0, 8, 5, "photo"], [-3.7, 1.2, -8, -1, "photo"], [3.5, -3.6, 8, -5, "gaze"], [-3.5, -14.2, -8, -16, "gaze"], [3.6, 14.2, 8, 12, "gaze"],
+      [1.6, 15.8, 0, -40, "photo"], [-1.8, 5.2, 0, -40, "gaze"], [2.0, -17.4, 0, -40, "photo"],
+      [-12.9, 9.6, -18, 8, "look"], [-13.4, 5.2, -18, 8, "warm"], [9.6, -17.4, 13.7, -21.6, "photo"],
+      [28.4, -12.6, 40, -18, "gaze"], [-28.6, -13.0, -40, -18, "palms"], [-23.0, 1.4, -25.6, -0.2, "look"], [21.8, 2.0, 27, -5, "gaze"], [1.4, 25.4, 9, 28, "gaze"]
+    ],
+    temple: [
+      [0, -52.6, 0, -66, "palms"], [-6.6, -52.2, 0, -66, "gaze"], [6.8, -51.2, 0, -66, "palms"], [-20.8, -42.6, -28, -41.2, "look"], [21.0, -40.2, 28, -40.2, "look"],
+      [19.4, -54.6, 22.4, -60, "gaze"], [-19.2, -55.6, -22.4, -60, "look"], [-2.0, -39.0, 0, 10, "warm"], [7.6, -40.4, 8, 10, "gaze"], [15.6, -62.6, 8, -66, "palms"]
+    ]
+  };
 
-    // World collections
-    this.lanterns = [];         // Data + 3D meshes
-    this.shootingStars = [];    // Active 3D shooting stars
-    this.sparkleParticles = []; // Cheer particle effects
-    this.incenseParticles = []; // Temple altar incense smoke
-    this.nearbyLantern = null;
-    this.isNearShrine = false;
-    this.isNearBuddhaAltar = false;
-    this.isNearWishBoard = false;
-    this.isNearOtherWishBoard = false;
-    this.isNearCoinPond = false;
-    this.otherWishBoardGroup = null;
-    this.otherWishBoardPlaques = null;
-    this.plazaFulfillments = [];
-    this.plazaPollTimer = null;
-    this.fulfillmentPanelEl = null;
-    this.fulfillmentPanelDismissed = false;
-    this.otherUsers = [];
-    this.nearbyOtherUser = null;
-    this.player.isGreeting = false;
-    this.player.greetTimer = 0;
-    this.player.greetTargetUser = null;
-    this.player.umbrellaGroup = null;
-    this.fireworks = [];        // 소원 등불 폭죽 파티클
-    this.launching = [];        // 하늘로 올라가는 소원 등불
-    this.timeline = [];         // 지연 실행 이벤트
+  const turnTo = (from, to, k) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + d * k; };
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-    // 서울 실시간 날씨 & 사찰 환경 시스템 (맑음 / 흐림 / 비+우산 / 눈+적설)
-    this.weather = {
-      mode: "auto",             // "auto"(서울 실시간) | "clear" | "cloudy" | "rain" | "snow"
-      type: "clear",
-      liveType: "clear",
-      liveLabel: "서울 실시간 불러오는 중...",
-      tempC: null,
-      snowAccumulation: 0,      // 0.0 ~ 1.0 눈 쌓임 진행도
-      lastPlayerIndoor: false,
-      lastHudUpdate: 0,
-      fetchedOnce: false
-    };
-    this.rainLines = null;
-    this.rainVelocities = null;
-    this.rainRipples = [];
-    this.snowPoints = null;
-    this.snowSeeds = null;
-    this.snowCoverGroup = null;
-    this.snowCoverMeshes = [];
-    this.weatherHudEl = null;
-    this.fxList = [];           // 동전/물결 등 일회성 효과
-    this.sessionMyWishes = [];  // 이번 접속 중 내가 띄운 소원
-    this.focusLaunch = null;
-    this.lookTarget = null;
-    this.coinCooldownUntil = 0;
-    this.treeCoords = [];
-    this.wishBoardGroup = null;
-    this.coinPondGroup = null;
-    this.blessingEl = null;
-    this.hintEl = null;
-    this.buddhaGroup = null;
-    this.candleLightLeft = null;
-    this.candleLightRight = null;
-    this.audioCtx = null;
-    this.lastShootingStarTime = 0;
-    this.clock = null;
-
-    // Raycaster for mouse click on 3D objects
-    this.raycaster = null;
-    this.mouse = null;
-
-    // Cached materials & textures
-    this.textures = {};
-    this.materials = {};
-  }
-
-  /* ==========================================================================
-     초기화 및 시작/종료 라이프사이클
-     ========================================================================== */
-  init(containerId = "wishPlazaSection") {
-    this.container = document.getElementById(containerId);
-    if (!this.container) return;
-
-    this.canvas = document.getElementById("wishPlazaCanvas");
-    if (!this.canvas) return;
-
-    if (typeof THREE === "undefined") {
-      console.error("Three.js is not loaded.");
-      return;
+  class WishPlaza3DEngine {
+    constructor() {
+      this.container = null;
+      this.canvas = null;
+      this.renderer = null;
+      this.scene = null;
+      this.camera = null;
+      this.world = null;
+      this.clock = null;
+      this.isRunning = false;
+      this.animFrameId = null;
+      this.keys = { up: false, down: false, left: false, right: false };
+      this.cameraOrbit = { azimuth: 0, elevation: 0.09, distance: 10.5, isDragging: false, prevMouseX: 0, prevMouseY: 0 };
+      this.cameraGoal = null;     // 절하거나 등을 올릴 때 천천히 맞추는 시점
+      this.zoom = 1;              // 벽에 막히면 카메라가 다가온다
+      this.player = {
+        x: 0, y: 0, z: 17, vy: 0, isGrounded: true, speed: 0, held: 0, targetX: null, targetZ: null, stuck: 0,
+        rotationY: Math.PI, isMoving: false, isPraying: false, prayPhase: 0, bowIndex: 0, isGreeting: false, greetTimer: 0, greetTargetUser: null, busy: 0,
+        name: "월등재 도반"
+      };
+      this.lanterns = [];         // 줄에 건 연꽃등과 하늘의 풍등
+      this.lanternIds = "";
+      this.otherUsers = [];
+      this.nearbyOtherUser = null;
+      this.nearbyLantern = null;
+      this.isNearShrine = this.isNearBuddhaAltar = this.isNearWishBoard = this.isNearOtherWishBoard = this.isNearCoinPond = false;
+      this.fireworks = [];
+      this.launching = [];        // 하늘로 올라가는 소원 풍등
+      this.focusLaunch = null;
+      this.timeline = [];         // 조금 뒤에 할 일 {delay, fn}
+      this.fxList = [];           // 날아가는 동전 따위 {update(dt) → 끝났나}
+      this.sessionMyWishes = [];  // 이번 접속에서 내가 건 소원
+      this.coinCooldownUntil = 0;
+      this.coinHole = { x: POND.x, y: 0.97, z: POND.z };
+      this.weather = { mode: "auto", type: "clear", liveType: "clear", liveLabel: "서울 날씨 불러오는 중", tempC: null, snowAccumulation: 0, lastPlayerIndoor: false, lastHudUpdate: 0, fetchedOnce: false };
+      this.plazaFulfillments = [];
+      this.plazaPollTimer = null;
+      this.fulfillmentPanelEl = null;
+      this.fulfillmentPanelDismissed = false;
+      this.weatherHudEl = this.blessingEl = this.hintEl = null;
+      this.audioCtx = null;
     }
 
-    // 다시 들어올 때는 만들어 둔 광장을 그대로 쓴다. 또 만들면 키보드·터치 처리가 겹쳐 두 번씩 실행된다.
-    if (this.scene) {
+    /* ==========================================================================
+       들어오고 나가기
+       ========================================================================== */
+    /** 광장을 짓는다. 단계마다 onStep(0~1)을 부르며 화면에 숨 쉴 틈을 준다. 다시 들어오면 지어 둔 광장을 그대로 쓴다 */
+    async init(containerId = "wishPlazaSection", onStep = () => {}) {
+      this.container = document.getElementById(containerId);
+      this.canvas = document.getElementById("wishPlazaCanvas");
+      if (!this.container || !this.canvas) return;
+      if (!this.building) {
+        this.building = this.build(onStep).catch((e) => {
+          // 짓다가 멈추면 다음에 처음부터 다시 짓는다
+          this.building = this.scene = this.world = null;
+          throw e;
+        });
+      }
+      await this.building;
       this.initLanterns();
       this.refreshMyWishBoard();
-      return;
     }
 
-    this.clock = new THREE.Clock();
+    async build(onStep) {
+      if (!this.renderer) {
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+        const R = this.renderer;
+        R.shadowMap.enabled = true;
+        R.shadowMap.type = THREE.PCFSoftShadowMap;
+        R.shadowMap.autoUpdate = false;
+        R.outputEncoding = THREE.sRGBEncoding;
+        R.toneMapping = THREE.ACESFilmicToneMapping;
+        R.toneMappingExposure = 1;
+        R.physicallyCorrectLights = true;
+        this.ratio = Math.min(window.devicePixelRatio || 1, LOW ? 1.6 : 1.75);
+        this.canvas.addEventListener("webglcontextlost", (e) => {
+          e.preventDefault();
+          if (!this.isRunning) return;
+          window.App.closeWishPlaza();
+          ask({ title: "광장을 이어서 보여드리지 못했습니다", text: "기기의 그래픽 기능이 멈췄습니다. 다른 탭이나 앱을 닫고 광장을 다시 열어 주세요." });
+        });
+      }
+      const R = this.renderer, scene = new THREE.Scene(), pause = () => new Promise((next) => setTimeout(next, 0));
+      scene.fog = new THREE.FogExp2(0x1a2436, 0.0042);
+      this.camera = new THREE.PerspectiveCamera(50, 1, 0.12, 1200);
+      this.setSize();
+      window.PlazaArt.setup(R);
+      const w = this.world = new World(scene, R);
 
-    this.raycaster = new THREE.Raycaster();
-    this.mouse = new THREE.Vector2();
+      // 소원지는 사이트 글꼴로 쓴다. 글꼴이 늦으면 기다리지 않는다
+      const fonts = document.fonts ? Promise.race([Promise.all(['700 30px "Gowun Batang"', '400 16px "Gowun Batang"'].map((f) => document.fonts.load(f, "소원"))), new Promise((next) => setTimeout(next, 1500))]).catch(() => {}) : null;
 
-    // 1. Renderer setup
-    if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({
-        canvas: this.canvas,
-        antialias: true,
-        alpha: false,
-        powerPreference: "high-performance"
-      });
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.15;
+      const steps = [
+        () => { w.sky(); w.lights(); w.mountains(); }, () => { w.hills(); w.ground(); }, () => w.pines(), () => w.hall(), () => w.interior(),
+        () => { w.stoneLamp(); w.pagodas(); w.haetae(); }, () => { w.pond(); w.coinPond(); }, () => w.wings(), () => { w.shrubs(); w.details(); w.strings(); },
+        async () => { await fonts; w.fleets(); w.floats(); w.eaves(); w.boards(); w.finishLights(); w.weather(); },
+        () => this.buildPeople(scene)
+      ];
+      for (let k = 0; k < steps.length; k++) {
+        await steps[k]();
+        onStep((k + 1) / (steps.length + 2));
+        await pause();
+      }
+      this.slots = w.wishSlots();
+      this.puffs = this.buildBreath(scene);
+      this.star = this.buildShootingStar(scene);
+      this.buildSmoke(scene);
+      this.scene = scene;
+      this.clock = new THREE.Clock();
+      this.applyWeatherType(this.weather.type);
+      this.initLanterns();
+      this.refreshMyWishBoard();
+      this.refreshOtherWishBoard();
+      this.bindEvents();
+      window.addEventListener("resize", () => { if (this.isRunning) this.resize(); });
+
+      // 첫 장면을 미리 한 번 그려, 들어섰을 때 멈칫하지 않게 한다
+      this.update(0.001, 0);
+      R.shadowMap.needsUpdate = true;
+      R.compile(scene, this.camera);
+      onStep((steps.length + 1) / (steps.length + 2));
+      await pause();
+      R.render(scene, this.camera);
+      onStep(1);
+      await pause();
     }
 
-    // 2. Scene & Camera setup
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x040612); // Midnight temple sky
-    this.scene.fog = new THREE.FogExp2(0x060918, 0.0055);
-
-    this.camera = new THREE.PerspectiveCamera(
-      54,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      950
-    );
-    this.camera.position.set(0, 3.3, 30.6); // 따라다니는 자리에서 바로 시작(가까이서 시작하면 캐릭터 얼굴이 화면을 덮는다)
-
-    // 3. Procedural textures
-    this.initProceduralTextures();
-
-    // 4. Build Grand 3D Korean Temple Complex
-    this.buildLighting();
-    this.buildSkyAndStars();
-    this.buildGroundAndCourtyard();
-    this.buildGrandTempleHall();       // Significantly enlarged 2-story Daeungjeon
-    this.buildSidePavilionsAndCorridor(); // Flanking East Bell Tower & West Hall
-    this.buildStonePagodaAndShrine();
-    this.buildStoneLanterns();
-    this.buildLotusPondAndBridge();
-    this.buildPineTreesAndNature();
-    this.buildMyWishBoard();
-    this.buildOtherWishBoard();
-    this.buildCoinPond();
-    this.buildPlayerCharacter();
-    this.buildOtherUsers();
-    this.initLanterns();
-    this.initWeatherSystem();
-
-    // 5. Input Events
-    this.bindEvents();
-
-    window.addEventListener("resize", () => {
-      if (this.isRunning) this.resize();
-    });
-  }
-
-  start() {
-    this.isRunning = true;
-    if (this.container) {
+    start() {
+      this.isRunning = true;
       this.container.classList.remove("hidden");
+      this.resize();
+      const account = window.App && window.App.currentAccount;
+      this.player.name = (account && account.name) || "월등재 도반";
+      this.ensureOverlayUI();
+      this.ensureWeatherHUD();
+      if (!this.weather.fetchedOnce) this.fetchSeoulWeather();
+      this.refreshMyWishBoard();
+      this.refreshOtherWishBoard();
+      this.startPlazaServerSync();
+      this.updateHudCount();
+      this.clock.start();
+      this.loop();
     }
-    this.resize();
 
-    // Set player nickname from account if logged in
-    if (window.App && window.App.currentAccount && window.App.currentAccount.name) {
-      this.player.name = window.App.currentAccount.name;
-    } else {
-      this.player.name = "월등재 도반";
-    }
-    this.updatePlayerNameTag();
-
-    this.ensureOverlayUI();
-    this.ensureWeatherHUD();
-    if (!this.weather.fetchedOnce) {
-      this.fetchSeoulWeather();
-    }
-    this.refreshMyWishBoard();
-    this.refreshOtherWishBoard();
-    this.startPlazaServerSync();
-    this.updateHudCount();
-    if (this.clock) this.clock.start();
-    this.loop();
-  }
-
-  close() {
-    this.isRunning = false;
-    this.stopPlazaServerSync();
-    if (this.animFrameId) {
-      cancelAnimationFrame(this.animFrameId);
+    close() {
+      this.isRunning = false;
+      this.stopPlazaServerSync();
+      if (this.animFrameId) cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
+      Object.keys(this.keys).forEach((k) => { this.keys[k] = false; });
+      if (this.container) this.container.classList.add("hidden");
     }
-    if (this.container) {
-      this.container.classList.add("hidden");
+
+    setSize() {
+      const w = window.innerWidth, h = window.innerHeight, c = this.camera;
+      this.renderer.setPixelRatio(this.ratio);
+      this.renderer.setSize(w, h);
+      c.aspect = w / h;
+      c.fov = lerp(66, 50, clamp((c.aspect - 0.5) / 0.9)); // 세로 화면은 넓게 본다
+      c.updateProjectionMatrix();
+      if (this.world && this.world.stars) this.world.stars.material.uniforms.uPx.value = (this.ratio * h) / 760;
     }
-  }
 
-  resize() {
-    if (!this.canvas || !this.renderer || !this.camera) return;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
-  }
-
-  /* ==========================================================================
-     점프 (Jump Physics) 액션
-     ========================================================================== */
-  jump() {
-    if (this.player.isGrounded) {
-      this.player.vy = this.player.jumpSpeed;
-      this.player.isGrounded = false;
+    resize() {
+      if (this.renderer && this.camera) this.setSize();
     }
-  }
 
-  /* ==========================================================================
-     절 텍스처 및 조명 빌더
-     ========================================================================== */
-  initProceduralTextures() {
-    // 1. Granite Pavement Texture (절마당 화강암 박석)
-    const stoneCanvas = document.createElement("canvas");
-    stoneCanvas.width = 512;
-    stoneCanvas.height = 512;
-    const sctx = stoneCanvas.getContext("2d");
-    sctx.fillStyle = "#2d2621";
-    sctx.fillRect(0, 0, 512, 512);
+    loop() {
+      if (!this.isRunning) return;
+      const dt = Math.min(this.clock.getDelta(), 0.1);
+      this.update(dt, this.clock.elapsedTime);
+      // 그림자는 거의 멈춰 있으므로 폰에서는 세 장면에 한 번만 새로 그린다
+      this.frame = (this.frame || 0) + 1;
+      this.renderer.shadowMap.needsUpdate = this.frame % (LOW ? 3 : 1) === 0;
+      this.renderer.render(this.scene, this.camera);
+      this.keepSmooth(dt);
+      this.animFrameId = requestAnimationFrame(() => this.loop());
+    }
 
-    sctx.strokeStyle = "#17120e";
-    sctx.lineWidth = 4;
-    const tileSize = 64;
-    for (let x = 0; x < 512; x += tileSize) {
-      for (let y = 0; y < 512; y += tileSize) {
-        const noise = Math.floor(Math.random() * 25 - 12);
-        sctx.fillStyle = `rgb(${48 + noise},${42 + noise},${36 + noise})`;
-        sctx.fillRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
-        for (let k = 0; k < 18; k++) {
-          sctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.15)";
-          sctx.fillRect(x + Math.random() * tileSize, y + Math.random() * tileSize, 2, 2);
+    /** 느린 기기에서는 화면을 조금 덜 촘촘하게 그려 끊기지 않게 한다 */
+    keepSmooth(dt) {
+      const s = this.pace || (this.pace = { n: -20, t: 0 });
+      if (++s.n > 0) s.t += dt;
+      if (s.n < 45) return;
+      const fps = s.n / s.t, least = LOW ? 0.85 : 0.7;
+      s.n = s.t = 0;
+      if (fps > 33) return;
+      if (this.world.mirrorEvery !== 4) this.world.mirrorEvery = 4; // 물에 비친 풍경은 네 장면에 한 번
+      else if (this.ratio > least) { this.ratio = Math.max(least, this.ratio * 0.84); this.setSize(); }
+      s.n = -10;
+    }
+
+    /* ==========================================================================
+       걷기와 부딪힘
+       ========================================================================== */
+    checkCollision(px, pz, radius = 0.5) {
+      const X = Math.abs(px);
+      if (X > 43.6 - radius || pz > 44.9 - radius) return true;
+      // 연못은 다리로만 건넌다
+      if (pz > 21.6 - radius && X < 33.2 + radius && X > (pz > 42.4 ? 3.75 : 3.3) - radius) return true;
+      // 계단 양옆 꽃밭과 기단
+      if (pz < -23.6 && pz > HALL.front && X > (pz > -31.4 ? 9.6 : 31.2) - radius) return true;
+      for (const [a, b, c, d] of BOXES) if (px > a - radius && px < b + radius && pz > c - radius && pz < d + radius) return true;
+      for (const [x, z, r] of ROUNDS) if (Math.hypot(px - x, pz - z) < r + radius) return true;
+      return false;
+    }
+
+    /** 발밑 높이: 다리, 문 앞 디딤돌, 돌계단 11단, 법당 마루 */
+    getGroundElevation(px, pz) {
+      const X = Math.abs(px);
+      if (pz >= 22 && pz <= 42 && X <= 3.5) return 0.35 + Math.sin(((pz - 22) / 20) * Math.PI) * 0.55;
+      if (pz > 42 && X <= 3.95) return 0.35;
+      if (pz <= -21.91 && pz > -31.29 && X <= 9.7) return 0.38 + 0.347 * clamp(Math.floor((-21.91 - pz) / 0.84), 0, 10);
+      if (pz <= -31.29 && X <= 32) return HALL.floor;
+      return 0;
+    }
+
+    /** 처마 밑이나 법당 안인가(비와 눈이 닿지 않는 곳) */
+    isPointIndoors(px, pz) {
+      return pz <= -28.3 && Math.abs(px) <= 34;
+    }
+
+    inHall(px, pz) {
+      return pz < HALL.front && Math.abs(px) < HALL.half;
+    }
+
+    /** 곧장 걸어갈 수 있는 길인가 */
+    isClear(x0, z0, x1, z1, radius = 0.6) {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.45);
+      for (let k = 1; k <= n; k++) if (this.checkCollision(lerp(x0, x1, k / n), lerp(z0, z1, k / n), radius)) return false;
+      return true;
+    }
+
+    jump() {
+      const p = this.player;
+      if (!p.isGrounded || p.isPraying || p.isGreeting || p.busy > 0) return;
+      p.vy = JUMP;
+      p.isGrounded = false;
+    }
+
+    /** 벽에 닿으면 벽을 따라 미끄러지고, 석등이나 사람처럼 좁은 것은 옆으로 비켜 돈다. 실제로 옮긴 거리를 돌려준다 */
+    slide(who, vx, vz, dt, radius = 0.5) {
+      const v = Math.hypot(vx, vz), n = Math.max(1, Math.ceil((v * dt) / 0.15)), step = (v * dt) / n, ux = vx / v, uz = vz / v, x0 = who.x, z0 = who.z;
+      const free = (x, z) => !this.checkCollision(x, z, radius) && !this.bumps(who, x, z);
+      const go = (x, z) => free(x, z) && ((who.x = x), (who.z = z), true);
+      const opens = (s) => [0.7, 1.4, 2.1].some((w) => free(who.x - uz * s * w, who.z + ux * s * w) && free(who.x - uz * s * w + ux * 0.8, who.z + ux * s * w + uz * 0.8));
+      for (let k = 0; k < n && v > 0; k++) {
+        if (go(who.x + ux * step, who.z + uz * step)) continue;
+        if (Math.abs(ux) > 0.35 && go(who.x + ux * step, who.z)) continue;
+        if (Math.abs(uz) > 0.35 && go(who.x, who.z + uz * step)) continue;
+        const s = who.side || 1, side = opens(s) ? s : opens(-s) ? -s : 0;
+        if (!side) break;
+        who.side = side;
+        if (!go(who.x - uz * side * step, who.z + ux * side * step)) break;
+      }
+      return Math.hypot(who.x - x0, who.z - z0);
+    }
+
+    /** 다른 사람에게 다가가 부딪히는가(이미 겹쳤다면 멀어지는 쪽은 놓아준다) */
+    bumps(who, x, z) {
+      return [this.player, ...this.otherUsers].some((o) => {
+        if (o === who || Math.abs(o.y - who.y) > 1.5) return false;
+        const d = Math.hypot(o.x - x, o.z - z);
+        return d < 0.9 && d < Math.hypot(o.x - who.x, o.z - who.z);
+      });
+    }
+
+    movePlayer(dt) {
+      const p = this.player, k = this.keys, a = this.cameraOrbit.azimuth;
+      let dx = 0, dz = 0, near = 99;
+      const still = p.isPraying || p.isGreeting || p.busy > 0;
+      if (!still) {
+        const f = (k.up ? 1 : 0) - (k.down ? 1 : 0), s = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+        dx = -Math.sin(a) * f + Math.cos(a) * s;
+        dz = -Math.cos(a) * f - Math.sin(a) * s;
+        if (f || s) p.targetX = p.targetZ = null;
+        else if (p.targetX !== null) {
+          dx = p.targetX - p.x; dz = p.targetZ - p.z;
+          near = Math.hypot(dx, dz);
+          if (near < 0.25) { p.targetX = p.targetZ = null; dx = dz = 0; }
+        }
+      }
+      const l = Math.hypot(dx, dz), go = l > 0.001;
+      // 걷다가 계속 가면 걸음이 빨라진다. 도착할 때는 늦춘다
+      p.held = go ? p.held + dt : 0;
+      const want = go ? Math.min(lerp(WALK, RUN, smooth(0.9, 2.2, p.held)), near * 2.6 + 0.8) : 0;
+      p.speed += clamp(want - p.speed, -dt * 20, dt * 13);
+      if (go) p.rotationY = turnTo(p.rotationY, Math.atan2(dx, dz), 1 - Math.exp(-dt * 9));
+      if (p.speed > 0.05 && !still) {
+        const ux = go ? dx / l : Math.sin(p.rotationY), uz = go ? dz / l : Math.cos(p.rotationY), moved = this.slide(p, ux * p.speed, uz * p.speed, dt);
+        if (moved < p.speed * dt * 0.3) p.speed = Math.min(p.speed, 1.2);
+        // 가려던 곳이 막혀 있으면 그만둔다
+        p.stuck = p.targetX !== null && moved < p.speed * dt * 0.5 ? p.stuck + dt : 0;
+        if (p.stuck > 0.5) p.targetX = p.targetZ = null;
+      }
+      p.isMoving = p.speed > 0.25 && !still;
+
+      const ground = this.getGroundElevation(p.x, p.z);
+      if (!p.isGrounded) {
+        p.y += p.vy * dt;
+        p.vy -= GRAVITY * dt;
+        if (p.y <= ground) { p.y = ground; p.vy = 0; p.isGrounded = true; }
+      } else p.y += (ground - p.y) * (1 - Math.exp(-dt * 13)); // 계단에서 툭툭 튀지 않게
+      if (Math.abs(p.y - ground) < 0.004) p.y = ground;
+    }
+
+    /* ==========================================================================
+       사람들
+       ========================================================================== */
+    buildPeople(scene) {
+      const floor = (x, z) => this.getGroundElevation(x, z);
+      const me = this.me = new Person(LOOKS.me, scene, true);
+      me.ground = floor;
+      this.playerGroup = me.root;
+      this.handLantern = this.world.handLotus();
+      me.body.add(this.handLantern);
+      if (!LOW) { this.handLight = new THREE.PointLight(lin("#ffc4a0"), 9, 8, 2); scene.add(this.handLight); }
+
+      this.otherUsers = VISITORS.map((v, k) => {
+        const person = new Person(LOOKS[v.look], scene);
+        person.ground = floor;
+        const u = { ...v, y: floor(v.x, v.z), rotY: Math.random() * 6.28, person, v: 0, state: "stay", act: "idle", timer: 0, wait: 1.5 + k * 1.3, bowWait: v.wait || 0, greetCooldown: 3 + k * 1.5, greetTimer: 0, isGreeting: false, isBowing: false, blocked: 0 };
+        return u;
+      });
+      this.otherUsers.forEach((u) => this.placePerson(u.person, u.x, u.y, u.z, u.rotY));
+    }
+
+    placePerson(person, x, y, z, ry) {
+      person.root.position.set(x, y, z);
+      person.root.rotation.y = ry;
+    }
+
+    /** 다음에 머물 자리를 고른다: 곧장 갈 수 있고, 다른 사람이 없고, 지금 자리와 떨어진 곳 */
+    planVisitor(u) {
+      const spots = SPOTS[u.zone], raining = this.weather.type === "rain";
+      for (let k = 0; k < 30; k++) {
+        const [x0, z0, fx, fz, act] = pick(spots), x = x0 + (Math.random() - 0.5) * 0.9, z = z0 + (Math.random() - 0.5) * 0.9;
+        if (Math.hypot(x - u.x, z - u.z) < 3 || !this.isClear(u.x, u.z, x, z)) continue;
+        if ([this.player, ...this.otherUsers].some((o) => o !== u && Math.hypot((o.goal ? o.goal.x : o.x) - x, (o.goal ? o.goal.z : o.z) - z) < 2.4)) continue;
+        u.goal = { x, z, face: Math.atan2(fx - x, fz - z), act: act === "look" || (raining && u.zone === "courtyard") ? "idle" : act };
+        u.state = "walk";
+        u.timer = u.blocked = 0;
+        return;
+      }
+      u.state = "stay"; u.act = "idle"; u.timer = 0; u.wait = 2;
+    }
+
+    startNpcMutualGreeting(a, b) {
+      for (const [u, o] of [[a, b], [b, a]]) {
+        u.state = "greeting"; u.isGreeting = true; u.greetTimer = 0; u.v = 0; u.goal = null;
+        u.face = Math.atan2(o.x - u.x, o.z - u.z);
+        u.greetCooldown = 26 + Math.random() * 20;
+      }
+    }
+
+    updateOtherUsers(dt) {
+      const all = this.otherUsers, raining = this.weather.type === "rain";
+      // 가까이 마주친 두 사람은 서로 허리 숙여 인사한다
+      const free = (u) => (u.state === "walk" || u.state === "stay") && u.greetCooldown <= 0;
+      all.forEach((a, k) => all.slice(k + 1).forEach((b) => {
+        if (!free(a) || !free(b) || a.zone !== b.zone) return;
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        if (d < 3.6 && d > 2.1) this.startNpcMutualGreeting(a, b);
+      }));
+
+      all.forEach((u) => {
+        const p = u.person;
+        u.greetCooldown -= dt; u.bowWait -= dt; u.timer += dt;
+        let act = "idle", want = 0;
+        if (u.state === "greeting") {
+          u.greetTimer += dt;
+          act = "greet";
+          u.rotY = turnTo(u.rotY, u.face, 1 - Math.exp(-dt * 7));
+          if (u.greetTimer >= GREET_SEC) { u.isGreeting = false; u.state = "stay"; u.act = "idle"; u.timer = 0; u.wait = 1 + Math.random() * 1.5; }
+        } else if (u.state === "bowing") {
+          act = "bow";
+          u.rotY = turnTo(u.rotY, Math.PI, 1 - Math.exp(-dt * 6));
+          u.bowPhase += dt;
+          p.bowP = (u.bowPhase % BOW_SEC) / BOW_SEC;
+          if (u.bowPhase >= BOW_SEC * 3) { u.isBowing = false; u.state = "stay"; u.act = "palms"; u.timer = 0; u.wait = 3; u.bowWait = 40 + Math.random() * 30; }
+        } else if (u.state === "walk") {
+          const g = u.goal, dx = g.x - u.x, dz = g.z - u.z, d = Math.hypot(dx, dz);
+          if (d < 0.22) {
+            u.v = 0; u.timer = 0;
+            if (g.bow) { u.state = "bowing"; u.isBowing = true; u.bowPhase = 0; }
+            else { u.state = "stay"; u.act = g.act; u.face = g.face; u.wait = 5 + Math.random() * 6; }
+          } else {
+            want = Math.min(u.speed, d * 2 + 0.4);
+            act = "walk";
+            const to = Math.atan2(dx, dz), off = Math.abs(Math.atan2(Math.sin(to - u.rotY), Math.cos(to - u.rotY)));
+            u.rotY = turnTo(u.rotY, to, 1 - Math.exp(-dt * 5));
+            if (off > 0.9) want = Math.min(want, 0.7); // 먼저 돌아선 다음 걷는다
+          }
+        } else {
+          act = u.act;
+          if (u.face !== undefined) u.rotY = turnTo(u.rotY, u.face, 1 - Math.exp(-dt * 4));
+          if (u.timer > u.wait) {
+            // 법당 사람은 때가 되면 제 방석으로 가 절을 올린다
+            if (u.cushion && u.bowWait <= 0 && this.isClear(u.x, u.z, u.cushion, CUSHION, 0.5)) { u.goal = { x: u.cushion, z: CUSHION, bow: true }; u.state = "walk"; u.blocked = 0; }
+            else this.planVisitor(u);
+          }
+        }
+        u.v += clamp(want - u.v, -dt * 9, dt * 5);
+        if (u.v > 0.05 && u.state === "walk") {
+          const g = u.goal, d = Math.hypot(g.x - u.x, g.z - u.z), moved = this.slide(u, ((g.x - u.x) / d) * u.v, ((g.z - u.z) / d) * u.v, dt, 0.45);
+          u.blocked = moved < u.v * dt * 0.4 ? u.blocked + dt : 0;
+          if (u.blocked > 0.15) act = "idle";
+          if (u.blocked > 1.4) { u.v = 0; u.state = "stay"; u.act = "idle"; u.timer = 0; u.wait = 0.5; }
+        }
+        u.y += (this.getGroundElevation(u.x, u.z) - u.y) * (1 - Math.exp(-dt * 13));
+        const covered = this.isPointIndoors(u.x, u.z);
+        p.wantR = raining && !covered && u.state !== "greeting" && u.state !== "bowing" ? 1 : 0;
+        if (p.wantR && act !== "walk") act = act === "gaze" ? "gaze" : "idle";
+        p.v = u.v;
+        p.play(act, act === "bow" || act === "photo" ? 0.7 : 0.45);
+        this.placePerson(p, u.x, u.y, u.z, u.rotY);
+        p.update(dt);
+      });
+    }
+
+    /** 가까이 있는 사람과 마주 보고 90도로 인사한다 */
+    greetOtherUser(target) {
+      const p = this.player;
+      if (p.isPraying || p.isGreeting || p.busy > 0) return;
+      const u = target || this.nearbyOtherUser;
+      if (!u) return this.showToast("인사할 분에게 조금 더 가까이 다가가 주세요");
+      if (u.isBowing) return this.showToast(`${u.name} 님이 절을 올리고 있습니다. 잠시 뒤에 인사해 주세요`);
+      if (Math.hypot(u.x - p.x, u.z - p.z) > 6.5) return this.showToast(`${u.name} 님에게 조금 더 가까이 다가가 주세요`);
+
+      Object.assign(p, { isGreeting: true, greetTimer: 0, greetTargetUser: u, targetX: null, targetZ: null, speed: 0 });
+      Object.assign(u, { state: "greeting", isGreeting: true, greetTimer: 0, greetCooldown: 14, goal: null, v: 0, face: Math.atan2(p.x - u.x, p.z - u.z) });
+      this.playTempleBellSound();
+      this.showBlessing("🙇", `${u.name} 님과 서로 90도로 인사했습니다`, `“${u.reply}”`, 4500);
+    }
+
+    updateGreeting(dt) {
+      const p = this.player, u = p.greetTargetUser;
+      p.greetTimer += dt;
+      p.rotationY = turnTo(p.rotationY, Math.atan2(u.x - p.x, u.z - p.z), 1 - Math.exp(-dt * 8));
+      // 머리가 닿지 않게 한 걸음씩 물러난다
+      const d = Math.hypot(u.x - p.x, u.z - p.z) || 1;
+      if (d < 2.7 && p.greetTimer < 0.8) for (const [o, s] of [[p, -1], [u, 1]]) this.slide(o, (s * (u.x - p.x) / d) * 1.3, (s * (u.z - p.z) / d) * 1.3, dt, 0.5);
+      if (p.greetTimer >= GREET_SEC) { p.isGreeting = false; p.greetTargetUser = null; }
+    }
+
+    /* ==========================================================================
+       불단 앞 삼배
+       ========================================================================== */
+    offerPrayerAtBuddha() {
+      const p = this.player;
+      if (p.isPraying || p.isGreeting || p.busy > 0) return;
+      Object.assign(p, { isPraying: true, prayPhase: 0, bowIndex: 0, targetX: null, targetZ: null, speed: 0, toMat: true, isGrounded: true, vy: 0 });
+      // 불단 가까이에 있으면 방석까지 걸어가고, 멀리 있으면 방석 앞에서 시작한다
+      if (!this.inHall(p.x, p.z) || Math.hypot(p.x, p.z - CUSHION) > 10 || !this.isClear(p.x, p.z, 0, CUSHION, 0.4)) {
+        Object.assign(p, { x: 0, y: HALL.floor, z: CUSHION, rotationY: Math.PI });
+        this.snapCamera();
+      }
+      this.cameraGoal = { azimuth: 0.5, elevation: 0.1, distance: 8.4 };
+    }
+
+    updatePrayer(dt) {
+      const p = this.player;
+      if (p.toMat) {
+        const dx = -p.x, dz = CUSHION - p.z, d = Math.hypot(dx, dz);
+        if (d > 0.12) {
+          const v = Math.min(2.6, d * 3 + 0.3);
+          p.speed = v;
+          p.x += (dx / d) * Math.min(d, v * dt); p.z += (dz / d) * Math.min(d, v * dt);
+          p.rotationY = turnTo(p.rotationY, d > 0.7 ? Math.atan2(dx, dz) : Math.PI, 1 - Math.exp(-dt * 8));
+          return "walk";
+        }
+        p.speed = 0;
+        p.rotationY = turnTo(p.rotationY, Math.PI, 1 - Math.exp(-dt * 7));
+        if (Math.abs(Math.sin(p.rotationY - Math.PI)) > 0.06) return "palms";
+        p.toMat = false;
+      }
+      const n = Math.floor(p.prayPhase / BOW_SEC);
+      if (n >= 3) {
+        p.isPraying = false;
+        this.showToast("정성스레 삼배를 올렸습니다. 만복이 깃드시길 바랍니다");
+        openDialog(document.getElementById("buddhaBlessingModal"));
+        return "palms";
+      }
+      if (n + 1 !== p.bowIndex) {
+        p.bowIndex = n + 1;
+        this.playTempleBellSound();
+        this.showToast(["첫 번째 절. 마음의 번뇌를 내려놓습니다", "두 번째 절. 지혜와 자비의 빛을 구합니다", "세 번째 절. 간절한 소원이 이루어지기를 발원합니다"][n]);
+      }
+      this.me.bowP = (p.prayPhase % BOW_SEC) / BOW_SEC;
+      p.prayPhase += dt;
+      return "bow";
+    }
+
+    /** 내 몸짓을 지금 하는 일에 맞춘다 */
+    animatePlayer(dt) {
+      const p = this.player, me = this.me;
+      let act = "idle";
+      p.busy = Math.max(0, p.busy - dt);
+      if (p.isPraying) act = this.updatePrayer(dt);
+      else if (p.isGreeting) { act = "greet"; this.updateGreeting(dt); }
+      else if (p.busy > 0) act = p.doing;
+      else if (!p.isGrounded) act = "jump";
+      else if (p.isMoving) act = "walk";
+      me.air = clamp((p.y - this.getGroundElevation(p.x, p.z)) / 0.5);
+      me.v = p.speed;
+      const hands = p.isPraying || p.isGreeting || p.busy > 0, wet = this.weather.type === "rain" && !this.isPointIndoors(p.x, p.z);
+      me.wantL = hands ? 0 : 1;
+      me.wantR = !hands && wet ? 1 : 0;
+      me.play(act, act === "jump" ? 0.12 : act === "toss" ? 0.12 : act === "bow" ? 0.6 : 0.3);
+      this.placePerson(me, p.x, p.y, p.z, p.rotationY);
+      me.update(dt);
+
+      // 막대 끝에서 흔들리는 연꽃등
+      const g = this.handLantern, k = me.holdL, s = g.userData.swing;
+      g.visible = k > 0.03;
+      if (g.visible) {
+        g.position.copy(me.bones[5].position);
+        g.rotation.y = 0.75;
+        g.scale.setScalar(0.3 + 0.7 * k);
+        const step = me.phase * Math.PI * 4, w = clamp(p.speed / 3);
+        s.rotation.set(0.07 * Math.sin(this.time * 1.7) + 0.13 * w * Math.sin(step) - p.speed * 0.03, 0, 0.05 * Math.sin(this.time * 1.3) + 0.08 * w * Math.sin(step / 2));
+      }
+      if (this.handLight) {
+        g.updateMatrixWorld(true);
+        this.handLight.position.set(0, -0.6, 0.2).applyMatrix4(s.matrixWorld);
+        this.handLight.intensity = 9 * k;
+      }
+    }
+
+    /* ==========================================================================
+       소원 등: 줄에 건 연꽃등과 하늘의 풍등
+       ========================================================================== */
+    /** 하늘에서 떠 있을 자리. 법당 지붕에 걸리지 않게 띄운다 */
+    skyPosForIndex(i) {
+      const a = i * 2.399 + 0.6, r = 13 + (i % 6) * 6.4, x = Math.cos(a) * r * 1.15, z = -14 + Math.sin(a) * r;
+      const y = 19 + ((i * 5) % 7) * 3.1;
+      return { x, y: z < -26 && Math.abs(x) < 38 ? Math.max(y, 33 + (i % 5) * 3) : y, z };
+    }
+
+    lanternOf(wish, more) {
+      return { id: wish.id, category: wish.category, author: wish.author, text: wish.text, cheers: wish.cheers || 0, date: wish.date || "", isDefaultLight: false, isSky: false, seed: Math.random() * 6.28, center: V3(), ...more };
+    }
+
+    /** 걸린 소원에 맞춰 등을 달고 내린다. 이미 있는 등은 제자리를 지킨다 */
+    initLanterns() {
+      const W = this.world;
+      if (!W || !this.slots) return;
+      let wishes = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "null");
+        if (Array.isArray(saved)) wishes = saved;
+      } catch (e) {}
+      this.lanternIds = wishes.map((w) => w.id).join();
+      const order = new Map(wishes.map((w, k) => [w.id, k])), room = this.slots.length;
+      this.lanterns = this.lanterns.filter((l) => {
+        const k = l.isDefaultLight ? undefined : order.get(l.id);
+        if (k !== undefined && k < (l.isSky ? SKY_MAX : room)) {
+          Object.assign(l, { cheers: wishes[k].cheers || 0, author: wishes[k].author, text: wishes[k].text });
+          return true;
+        }
+        this.takeDown(l);
+        return false;
+      });
+      const notes = W.kit.notes, up = new Set(this.lanterns.filter((l) => l.isSky).map((l) => l.id)), hung = new Map(this.lanterns.filter((l) => !l.isSky).map((l) => [l.id, l]));
+      const open = this.slots.filter((s) => !this.lanterns.some((l) => l.slot === s));
+      const hang = (l, hex, cell) => {
+        const s = l.slot;
+        l.item = W.lotus.take(hex, cell === null ? null : notes.cell(cell));
+        l.group = l.item.group;
+        l.group.position.set(s.x, s.y, s.z);
+        l.center.set(s.x, s.y - 1.15, s.z);
+        this.lanterns.push(l);
+      };
+      wishes.slice(0, room).forEach((w) => {
+        if (hung.has(w.id) || !open.length) return;
+        const slot = open.shift(), l = this.lanternOf(w, { slot });
+        notes.write(slot.slotIndex, w.text, w.author);
+        hang(l, wishColor(w.category), slot.slotIndex);
+        hung.set(w.id, l);
+      });
+      // 남은 자리에는 절에서 단 흰 연등
+      open.forEach((slot) => hang(this.lanternOf({ id: 9000 + slot.slotIndex, category: "절에서 단 연등", author: "월등재", text: "절 마당을 밝히려고 달아 둔 등입니다. 소원을 적으면 새 풍등이 하늘로 올라가 축복을 전해요." }, { slot, isDefaultLight: true }), "#ffe2c0", null));
+      wishes.slice(0, SKY_MAX).forEach((w, k) => {
+        if (up.has(w.id) || this.launching.some((o) => o.wish.id === w.id) || !hung.has(w.id)) return;
+        const item = W.skies.take("#ff9f4a", notes.cell(hung.get(w.id).slot.slotIndex));
+        if (item) this.lanterns.push(this.lanternOf(w, { isSky: true, item, group: item.group, home: V3(...Object.values(this.skyPosForIndex(k))), glow: this.takeGlow() }));
+      });
+      // 하늘로 올린 등의 글은 줄에 건 등과 같은 소원지를 쓴다
+      this.lanterns.forEach((l) => { if (l.isSky && hung.has(l.id)) W.skies.page(l.item, notes.cell(hung.get(l.id).slot.slotIndex)); });
+      this.updateHudCount();
+    }
+
+    takeDown(l) {
+      (l.isSky ? this.world.skies : this.world.lotus).drop(l.item);
+      if (l.glow !== undefined) this.freeGlow(l.glow);
+    }
+
+    /* 풍등이 번지는 빛 */
+    takeGlow() {
+      if (!this.glowList) this.glowList = Array.from({ length: 40 }, (_, k) => this.world.glowFree + k);
+      return this.glowList.pop();
+    }
+    freeGlow(k) {
+      this.world.glow.userData.set(k, 0, -50, 0, 0, lin("#000000"));
+      this.glowList.push(k);
+    }
+
+    updateLanterns(dt, t) {
+      const glow = this.world.glow.userData, warm = this.warm || (this.warm = lin("#ff9a45"));
+      this.lanterns.forEach((l) => {
+        const g = l.group, s = l.seed;
+        if (l.isSky) {
+          const h = l.home;
+          g.position.set(h.x + Math.sin(t * 0.11 + s) * 3.2 * (l.settle || 1), h.y + Math.sin(t * 0.31 + s) * 0.7, h.z + Math.cos(t * 0.09 + s) * 3.2 * (l.settle || 1));
+          g.rotation.set(0.05 * Math.sin(t * 0.7 + s), s + t * 0.05, 0.05 * Math.cos(t * 0.6 + s));
+          l.center.copy(g.position);
+          glow.set(l.glow, g.position.x, g.position.y - 0.3, g.position.z, 5.4, warm, 0.3 + 0.03 * Math.sin(t * 7 + s * 9));
+        } else {
+          g.rotation.set(0.035 * Math.sin(t * 1.1 + s), 0.28 * Math.sin(t * 0.33 + s) * (l.isDefaultLight ? 2 : 1), 0.035 * Math.cos(t * 0.9 + s * 1.7));
+        }
+      });
+      this.world.lotus.sync();
+      this.world.skies.sync();
+    }
+
+    /** 소원 하나를 하늘로 올린다. 창이 열려 있으면 닫힐 때까지 기다린다 */
+    addPlayerNewLantern(newWish, fromMyBoard = false) {
+      this.sessionMyWishes.unshift(newWish);
+      this.refreshMyWishBoard();
+      this.refreshOtherWishBoard();
+      const o = { wish: newWish, fromMyBoard, wait: true, t: 0, targetY: 31 + Math.random() * 4, phase: Math.random() * 6.28 };
+      this.launching.push(o);
+      this.focusLaunch = o;
+      this.showToast("소원이 이루어졌다면, 다시 와서 알려주세요!");
+    }
+
+    beginLaunch(o) {
+      const p = this.player, W = this.world, notes = W.kit.notes, cell = 28 + ((this.launchCount = (this.launchCount || 0) + 1) % 3);
+      if (p.isPraying || p.isGreeting || p.busy > 0 || !p.isGrounded || this.fading) return;
+      const go = () => {
+        notes.write(cell, o.wish.text, o.wish.author);
+        o.item = W.skies.take("#ffa050", notes.cell(cell));
+        if (!o.item) { // 하늘이 꽉 찼으면 가장 오래된 등을 내린다
+          const old = this.lanterns.filter((l) => l.isSky).pop();
+          this.lanterns.splice(this.lanterns.indexOf(old), 1);
+          this.takeDown(old);
+          o.item = W.skies.take("#ffa050", notes.cell(cell));
+        }
+        o.group = o.item.group;
+        o.group.scale.setScalar(0.01);
+        o.glow = this.takeGlow();
+        o.wait = false;
+        Object.assign(p, { targetX: null, targetZ: null, speed: 0, busy: 4.5, doing: "release" });
+        const c = this.cameraOrbit;
+        c.azimuth = Math.atan2(Math.sin(c.azimuth), Math.cos(c.azimuth));
+        this.cameraGoal = { azimuth: 0, elevation: 0.0, distance: Math.max(9.5, Math.min(c.distance, 12)) };
+        this.playTempleBellSound();
+      };
+      // 법당 안에서 건 소원은 마당으로 나가 올리고 제자리로 돌아온다
+      if (this.isPointIndoors(p.x, p.z)) {
+        const c = this.cameraOrbit;
+        o.back = { p: { x: p.x, y: p.y, z: p.z, rotationY: p.rotationY }, c: { azimuth: c.azimuth, elevation: c.elevation, distance: c.distance } };
+        this.fade(() => {
+          Object.assign(p, { x: 0, y: 0, z: 6.5, rotationY: Math.PI });
+          Object.assign(c, { azimuth: 0, elevation: 0.02, distance: 11 });
+          this.snapCamera();
+          go();
+        });
+      } else go();
+    }
+
+    /** 화면을 잠깐 어둡게 했다가 장면을 바꾼다 */
+    fade(change) {
+      const s = this.canvas.style;
+      this.fading = true;
+      s.transition = "opacity .35s";
+      s.opacity = 0;
+      this.timeline.push({ delay: 0.4, fn: () => { this.fading = false; change(); s.opacity = 1; } });
+    }
+
+    updateLaunch(dt, t) {
+      for (let i = this.launching.length - 1; i >= 0; i--) {
+        const o = this.launching[i], g = o.group, p = this.player;
+        if (o.wait) {
+          if (!document.querySelector("dialog[open]")) this.beginLaunch(o);
+          continue;
+        }
+        o.t += dt;
+        if (o.t < 2.15) {
+          // 두 손으로 받쳐 들었다가 머리 위로 올린다
+          p.rotationY = turnTo(p.rotationY, Math.PI, 1 - Math.exp(-dt * 6));
+          const a = this.me.handAt(1, V3()), b = this.me.handAt(-1, V3());
+          g.position.copy(a).add(b).multiplyScalar(0.5);
+          g.position.y += 0.4;
+          g.rotation.y = 0;
+          g.scale.setScalar(0.62 * smooth(0.15, 0.8, o.t) + 0.01);
+          o.vy = 0.5;
+        } else {
+          o.vy = Math.min(4.5, 0.5 + (o.t - 2.15) * 0.62);
+          const y = (g.position.y += o.vy * dt);
+          // 줄에 건 등에 닿지 않게 가운데 길 위로 흘러가며 오른다
+          const lane = y < 10.5 && Math.abs(g.position.x) < 14 && g.position.z > -22 && g.position.z < 19 ? clamp(g.position.x, -3.4, 3.4) : g.position.x;
+          g.position.x += (lane - g.position.x) * (1 - Math.exp(-dt * 1.4)) + Math.sin(o.t * 0.6 + o.phase) * 0.28 * dt;
+          g.position.z += Math.cos(o.t * 0.5 + o.phase) * 0.28 * dt;
+          g.rotation.set(0.05 * Math.sin(o.t * 0.9), 0.12 * Math.sin(o.t * 0.4), 0.05 * Math.cos(o.t * 0.8));
+          g.scale.setScalar(Math.min(1.1, g.scale.x + dt * 0.16));
+        }
+        this.world.glow.userData.set(o.glow, g.position.x, g.position.y - 0.3, g.position.z, 2.2 + 3.4 * g.scale.x, lin("#ffa050"), 0.34 * g.scale.x);
+        if (g.position.y >= o.targetY) {
+          this.launching.splice(i, 1);
+          this.burstLaunchedLantern(o);
         }
       }
     }
-    const stoneTex = new THREE.CanvasTexture(stoneCanvas);
-    stoneTex.wrapS = THREE.RepeatWrapping;
-    stoneTex.wrapT = THREE.RepeatWrapping;
-    stoneTex.repeat.set(24, 24);
-    this.textures.stone = stoneTex;
 
-    // 2. Korean Dancheong Texture (단청)
-    const dancheongCanvas = document.createElement("canvas");
-    dancheongCanvas.width = 256;
-    dancheongCanvas.height = 64;
-    const dctx = dancheongCanvas.getContext("2d");
-    const colors = ["#8c1d1d", "#1b493f", "#d4a359", "#1e3a8a", "#8c1d1d"];
-    colors.forEach((col, idx) => {
-      dctx.fillStyle = col;
-      dctx.fillRect(idx * 51.2, 0, 51.2, 64);
-      dctx.strokeStyle = "#ffe8b3";
-      dctx.lineWidth = 2;
-      dctx.strokeRect(idx * 51.2 + 2, 2, 47.2, 60);
-    });
-    this.textures.dancheong = new THREE.CanvasTexture(dancheongCanvas);
-
-    // 3. Hanji Paper Texture for Lanterns
-    const hanjiCanvas = document.createElement("canvas");
-    hanjiCanvas.width = 256;
-    hanjiCanvas.height = 256;
-    const hctx = hanjiCanvas.getContext("2d");
-    hctx.fillStyle = "#fff7ed";
-    hctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 200; i++) {
-      hctx.strokeStyle = "rgba(217, 119, 6, 0.08)";
-      hctx.beginPath();
-      hctx.moveTo(Math.random() * 256, Math.random() * 256);
-      hctx.lineTo(Math.random() * 256, Math.random() * 256);
-      hctx.stroke();
-    }
-    this.textures.hanji = new THREE.CanvasTexture(hanjiCanvas);
-
-    // 4. Korean Temple Wood Floor (우물마루 바닥 텍스처)
-    const woodCanvas = document.createElement("canvas");
-    woodCanvas.width = 256;
-    woodCanvas.height = 256;
-    const wctx = woodCanvas.getContext("2d");
-    wctx.fillStyle = "#3e2415";
-    wctx.fillRect(0, 0, 256, 256);
-    wctx.strokeStyle = "#25140b";
-    wctx.lineWidth = 3;
-    for (let y = 0; y < 256; y += 32) {
-      wctx.strokeRect(0, y, 256, 32);
-      for (let x = 0; x < 256; x += 64) {
-        wctx.strokeRect(x, y, 64, 32);
-      }
-    }
-    const woodTex = new THREE.CanvasTexture(woodCanvas);
-    woodTex.wrapS = THREE.RepeatWrapping;
-    woodTex.wrapT = THREE.RepeatWrapping;
-    woodTex.repeat.set(12, 8);
-    this.textures.woodFloor = woodTex;
-
-    // 5. Buddhist Temple Mural / Mandala (불교 사찰 벽화 & 광배 텍스처)
-    const muralCanvas = document.createElement("canvas");
-    muralCanvas.width = 256;
-    muralCanvas.height = 256;
-    const mctx = muralCanvas.getContext("2d");
-    mctx.fillStyle = "#2c170d";
-    mctx.fillRect(0, 0, 256, 256);
-    mctx.strokeStyle = "#d4af37";
-    mctx.lineWidth = 6;
-    mctx.strokeRect(8, 8, 240, 240);
-    mctx.fillStyle = "#d4af37";
-    mctx.beginPath();
-    mctx.arc(128, 128, 54, 0, Math.PI * 2);
-    mctx.fill();
-    mctx.fillStyle = "#8c1d1d";
-    mctx.beginPath();
-    mctx.arc(128, 128, 36, 0, Math.PI * 2);
-    mctx.fill();
-    mctx.fillStyle = "#fef08a";
-    mctx.beginPath();
-    mctx.arc(128, 128, 18, 0, Math.PI * 2);
-    mctx.fill();
-    this.textures.mural = new THREE.CanvasTexture(muralCanvas);
-
-    // 6. Japanese Chochin (提灯) Washi Ribbed Texture with 奉納 Calligraphy
-    const chochinCanvas = document.createElement("canvas");
-    chochinCanvas.width = 256;
-    chochinCanvas.height = 256;
-    const cctx = chochinCanvas.getContext("2d");
-    cctx.fillStyle = "#fffbf0";
-    cctx.fillRect(0, 0, 256, 256);
-
-    // Horizontal bamboo ribbing (다케히고 竹ひご)
-    cctx.strokeStyle = "rgba(40, 25, 15, 0.22)";
-    cctx.lineWidth = 2.5;
-    for (let y = 10; y < 256; y += 15) {
-      cctx.beginPath();
-      cctx.moveTo(0, y);
-      cctx.lineTo(256, y);
-      cctx.stroke();
-    }
-
-    // Vertical washi paper fibers
-    for (let i = 0; i < 180; i++) {
-      cctx.strokeStyle = "rgba(180, 130, 80, 0.08)";
-      cctx.beginPath();
-      cctx.moveTo(Math.random() * 256, Math.random() * 256);
-      cctx.lineTo(Math.random() * 256, Math.random() * 256);
-      cctx.stroke();
-    }
-
-    // Traditional Japanese Temple Kanji: 奉納 (Hōnō)
-    cctx.fillStyle = "rgba(22, 12, 6, 0.92)";
-    cctx.font = "bold 64px 'Noto Serif JP', 'Noto Serif KR', serif";
-    cctx.textAlign = "center";
-    cctx.textBaseline = "middle";
-    cctx.fillText("奉", 128, 75);
-    cctx.fillText("納", 128, 175);
-    this.textures.chochin = new THREE.CanvasTexture(chochinCanvas);
-  }
-
-  buildLighting() {
-    const ambientLight = new THREE.AmbientLight(0x2d3655, 1.5);
-    this.scene.add(ambientLight);
-
-    const moonLight = new THREE.DirectionalLight(0xb2d6ff, 2.0);
-    moonLight.position.set(-80, 120, -130);
-    moonLight.castShadow = true;
-    moonLight.shadow.mapSize.width = 2048;
-    moonLight.shadow.mapSize.height = 2048;
-    moonLight.shadow.camera.near = 0.5;
-    moonLight.shadow.camera.far = 400;
-    const d = 80;
-    moonLight.shadow.camera.left = -d;
-    moonLight.shadow.camera.right = d;
-    moonLight.shadow.camera.top = d;
-    moonLight.shadow.camera.bottom = -d;
-    moonLight.shadow.bias = -0.0004;
-    this.scene.add(moonLight);
-
-    // Warm sanctuary light radiating from Daeungjeon
-    const templeSanctuaryLight = new THREE.PointLight(0xffa83e, 3.2, 90);
-    templeSanctuaryLight.position.set(0, 14, -44);
-    this.scene.add(templeSanctuaryLight);
-  }
-
-  /* ==========================================================================
-     밤하늘, 별무리, 보름달, 별똥별(유성)
-     ========================================================================== */
-  buildSkyAndStars() {
-    const starCount = 2800;
-    const starGeo = new THREE.BufferGeometry();
-    const positions = new Float32Array(starCount * 3);
-    const colors = new Float32Array(starCount * 3);
-
-    for (let i = 0; i < starCount; i++) {
-      const u = Math.random();
-      const v = Math.random();
-      const theta = u * 2.0 * Math.PI;
-      const phi = Math.acos(2.0 * v - 1.0) * 0.5;
-      const r = 380 + Math.random() * 100;
-
-      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 15;
-      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-
-      const tone = Math.random();
-      if (tone > 0.8) {
-        colors[i * 3] = 1.0; colors[i * 3 + 1] = 0.92; colors[i * 3 + 2] = 0.75; // Gold
-      } else if (tone > 0.6) {
-        colors[i * 3] = 0.78; colors[i * 3 + 1] = 0.88; colors[i * 3 + 2] = 1.0; // Cyan
-      } else {
-        colors[i * 3] = 0.96; colors[i * 3 + 1] = 0.96; colors[i * 3 + 2] = 1.0; // White
-      }
-    }
-
-    starGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    starGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-
-    const starMat = new THREE.PointsMaterial({
-      size: 1.9,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.92
-    });
-    this.starPoints = new THREE.Points(starGeo, starMat);
-    this.scene.add(this.starPoints);
-
-    // Full Moon (보름달)
-    const moonGeo = new THREE.SphereGeometry(15, 32, 32);
-    const moonMat = new THREE.MeshBasicMaterial({ color: 0xfff7e4 });
-    const moon = new THREE.Mesh(moonGeo, moonMat);
-    moon.position.set(-95, 130, -170);
-    this.scene.add(moon);
-
-    // Moon halo
-    const haloGeo = new THREE.PlaneGeometry(75, 75);
-    const haloCanvas = document.createElement("canvas");
-    haloCanvas.width = 128;
-    haloCanvas.height = 128;
-    const hctx = haloCanvas.getContext("2d");
-    const grad = hctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, "rgba(255, 246, 218, 0.75)");
-    grad.addColorStop(0.35, "rgba(254, 215, 140, 0.3)");
-    grad.addColorStop(0.7, "rgba(147, 197, 253, 0.08)");
-    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    hctx.fillStyle = grad;
-    hctx.fillRect(0, 0, 128, 128);
-
-    const haloTex = new THREE.CanvasTexture(haloCanvas);
-    const haloMat = new THREE.MeshBasicMaterial({
-      map: haloTex,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    const moonHalo = new THREE.Mesh(haloGeo, haloMat);
-    moonHalo.position.copy(moon.position);
-    moonHalo.lookAt(0, 0, 0);
-    this.scene.add(moonHalo);
-  }
-
-  spawnShootingStar() {
-    const startX = (Math.random() - 0.5) * 160 - 20;
-    const startY = 85 + Math.random() * 40;
-    const startZ = -140 - Math.random() * 60;
-
-    const linePoints = [
-      new THREE.Vector3(startX, startY, startZ),
-      new THREE.Vector3(startX - 22, startY - 13, startZ + 16)
-    ];
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePoints);
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 1.0,
-      linewidth: 2
-    });
-    const line = new THREE.Line(lineGeo, lineMat);
-    this.scene.add(line);
-
-    this.shootingStars.push({
-      mesh: line,
-      vx: -3.2,
-      vy: -1.9,
-      vz: 2.3,
-      life: 1.0,
-      maxLife: 1.0
-    });
-  }
-
-  /* ==========================================================================
-     절 마당(Courtyard) 및 바닥
-     ========================================================================== */
-  buildGroundAndCourtyard() {
-    const groundGeo = new THREE.PlaneGeometry(240, 240);
-    const groundMat = new THREE.MeshStandardMaterial({
-      map: this.textures.stone,
-      roughness: 0.85,
-      metalness: 0.12
-    });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    // Central Ceremonial Pathway (답도 / 어도)
-    const pathGeo = new THREE.PlaneGeometry(7.5, 95);
-    const pathCanvas = document.createElement("canvas");
-    pathCanvas.width = 128;
-    pathCanvas.height = 512;
-    const pctx = pathCanvas.getContext("2d");
-    pctx.fillStyle = "#3e3227";
-    pctx.fillRect(0, 0, 128, 512);
-    pctx.strokeStyle = "#d4a359";
-    pctx.lineWidth = 4;
-    pctx.strokeRect(6, 6, 116, 500);
-    for (let y = 16; y < 512; y += 32) {
-      pctx.beginPath();
-      pctx.arc(64, y, 7, 0, Math.PI * 2);
-      pctx.stroke();
-    }
-    const pathTex = new THREE.CanvasTexture(pathCanvas);
-    pathTex.wrapT = THREE.RepeatWrapping;
-    pathTex.repeat.set(1, 6);
-
-    const pathMat = new THREE.MeshStandardMaterial({
-      map: pathTex,
-      roughness: 0.65,
-      metalness: 0.2
-    });
-    const path = new THREE.Mesh(pathGeo, pathMat);
-    path.rotation.x = -Math.PI / 2;
-    path.position.set(0, 0.03, -8);
-    path.receiveShadow = true;
-    this.scene.add(path);
-  }
-
-  /* ==========================================================================
-     대형 한국 전통 사찰 대웅전 (중층 전각 月燈齋) - 내부 진입 가능 & 대형화 및 실재감 극대화
-     ========================================================================== */
-  buildGrandTempleHall() {
-    const hallGroup = new THREE.Group();
-    // Hall placed at z = -52.0 (Front entrance at z = -33.5, Back wall at z = -72.5)
-    hallGroup.position.set(0, 0, -52.0);
-
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3d352e, roughness: 0.88 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x221711, roughness: 0.8 });
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x851717, roughness: 0.6 }); // Dancheong Vermilion
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x182028, roughness: 0.72, metalness: 0.25 }); // Korean Clay Tile
-
-    // 1. Double-deck Stone Platform (기단 & 월대)
-    // 하단 기단: world z -78 ~ -30 (상면 y=2.0) / 상단 월대: world z -75 ~ -31.2 (상면 y=3.85)
-    const lowerPlatform = new THREE.Mesh(new THREE.BoxGeometry(70, 2.0, 48), stoneMat);
-    lowerPlatform.position.set(0, 1.0, -2.0);
-    lowerPlatform.castShadow = true;
-    lowerPlatform.receiveShadow = true;
-    hallGroup.add(lowerPlatform);
-
-    const upperPlatform = new THREE.Mesh(new THREE.BoxGeometry(64, 1.85, 43.8), stoneMat);
-    upperPlatform.position.set(0, 2.925, -1.1);
-    upperPlatform.castShadow = true;
-    upperPlatform.receiveShadow = true;
-    hallGroup.add(upperPlatform);
-
-    // Grand Ceremonial Stairs (중앙 대석계단 - 11단, 속이 꽉 찬 석재 단)
-    // 각 단은 지면부터 단 상면까지 채워진 블록 → 계단 아래가 비거나 캐릭터가 파고들지 않음
-    // 단 i 상면 높이 = 0.38 + 0.347*i, 중심 world z = -22.4 - 0.84*i, 깊이 0.98
-    for (let i = 0; i < 11; i++) {
-      const topY = 0.38 + 0.347 * i;
-      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(19.2, topY, 0.98), stoneMat);
-      stepMesh.position.set(0, topY / 2, 29.6 - i * 0.84);
-      stepMesh.castShadow = true;
-      stepMesh.receiveShadow = true;
-      hallGroup.add(stepMesh);
-    }
-
-    // 2 Guardian Stone Lions (해태상) flanking the base of the stairs (world z = -23.0)
-    for (let s of [-10.5, 10.5]) {
-      const lionBase = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 2.4), stoneMat);
-      lionBase.position.set(s, 0.6, 29.0);
-      hallGroup.add(lionBase);
-
-      const lionBody = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.0, 1.8), stoneMat);
-      lionBody.position.set(s, 2.2, 29.0);
-      hallGroup.add(lionBody);
-
-      const lionHead = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 14), stoneMat);
-      lionHead.position.set(s, 3.4, 29.3);
-      hallGroup.add(lionHead);
-    }
-
-    // 2. Interior Wooden Floor (우물마루 바닥 - 깊은 온기의 대형 목재 전각 마루)
-    // Width: 60m, Depth: 40m (World z from -33.5 to -72.5)
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: this.textures.woodFloor,
-      color: 0x5a341e,
-      roughness: 0.35,
-      metalness: 0.12
-    });
-    const templeFloor = new THREE.Mesh(new THREE.BoxGeometry(60, 0.3, 40), floorMat);
-    templeFloor.position.set(0, 3.85, -1.0);
-    templeFloor.receiveShadow = true;
-    hallGroup.add(templeFloor);
-
-    // 3. Walls (외벽 및 정면 개방 대문)
-    // Back Wall (후벽 at local z = -20.5, world z = -72.5)
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(60.5, 12.5, 1.4), wallMat);
-    backWall.position.set(0, 10.0, -20.5);
-    backWall.castShadow = true;
-    backWall.receiveShadow = true;
-    hallGroup.add(backWall);
-
-    // Buddhist Altar Main Painting Tapestry behind Buddha (영산회상도 탱화)
-    const mainMuralMat = new THREE.MeshStandardMaterial({ map: this.textures.mural, roughness: 0.5 });
-    const mainMural = new THREE.Mesh(new THREE.PlaneGeometry(24.0, 8.5), mainMuralMat);
-    mainMural.position.set(0, 10.5, -19.7);
-    hallGroup.add(mainMural);
-
-    // West & East Side Walls (좌우 측벽 at local x = ±29.5)
-    for (let sx of [-29.5, 29.5]) {
-      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12.5, 40), wallMat);
-      sideWall.position.set(sx, 10.0, -1.0);
-      sideWall.castShadow = true;
-      sideWall.receiveShadow = true;
-      hallGroup.add(sideWall);
-
-      // Buddhist murals on side walls (신중탱화 / 감로탱화)
-      const mural = new THREE.Mesh(new THREE.PlaneGeometry(16.0, 6.5), mainMuralMat);
-      mural.position.set(sx > 0 ? 28.7 : -28.7, 10.2, -1.0);
-      mural.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
-      hallGroup.add(mural);
-    }
-
-    // Front Walls & Open Central Gate (정면 외벽 at local z = 18.5, world z = -33.5)
-    const frontWallLeft = new THREE.Mesh(new THREE.BoxGeometry(22, 12.5, 1.2), wallMat);
-    frontWallLeft.position.set(-18.5, 10.0, 18.5);
-    frontWallLeft.castShadow = true;
-    frontWallLeft.receiveShadow = true;
-    hallGroup.add(frontWallLeft);
-
-    const frontWallRight = new THREE.Mesh(new THREE.BoxGeometry(22, 12.5, 1.2), wallMat);
-    frontWallRight.position.set(18.5, 10.0, 18.5);
-    frontWallRight.castShadow = true;
-    frontWallRight.receiveShadow = true;
-    hallGroup.add(frontWallRight);
-
-    // Top Entrance Lintel (정면 문설주 상인방)
-    const frontLintel = new THREE.Mesh(new THREE.BoxGeometry(16, 4.2, 1.4), wallMat);
-    frontLintel.position.set(0, 14.2, 18.5);
-    hallGroup.add(frontLintel);
-
-    // Open Paper Lattice Doors (활짝 열린 꽃살 창호문 양편 배치)
-    const doorGeo = new THREE.PlaneGeometry(4.0, 8.5);
-    const doorCanvas = document.createElement("canvas");
-    doorCanvas.width = 128;
-    doorCanvas.height = 256;
-    const dctx = doorCanvas.getContext("2d");
-    dctx.fillStyle = "#ffeedd";
-    dctx.fillRect(0, 0, 128, 256);
-    dctx.strokeStyle = "#5a3219";
-    dctx.lineWidth = 5;
-    dctx.strokeRect(4, 4, 120, 248);
-    for (let y = 16; y < 256; y += 22) {
-      dctx.beginPath();
-      dctx.moveTo(4, y);
-      dctx.lineTo(124, y);
-      dctx.stroke();
-    }
-    for (let x = 16; x < 128; x += 22) {
-      dctx.beginPath();
-      dctx.moveTo(x, 4);
-      dctx.lineTo(x, 252);
-      dctx.stroke();
-    }
-    const doorTex = new THREE.CanvasTexture(doorCanvas);
-    const doorMat = new THREE.MeshStandardMaterial({
-      map: doorTex,
-      emissive: 0xff9933,
-      emissiveIntensity: 0.45,
-      roughness: 0.55
-    });
-
-    const openDoorLeft = new THREE.Mesh(doorGeo, doorMat);
-    openDoorLeft.position.set(-8.2, 8.2, 19.1);
-    openDoorLeft.rotation.y = -Math.PI / 3;
-    hallGroup.add(openDoorLeft);
-
-    const openDoorRight = new THREE.Mesh(doorGeo, doorMat);
-    openDoorRight.position.set(8.2, 8.2, 19.1);
-    openDoorRight.rotation.y = Math.PI / 3;
-    hallGroup.add(openDoorRight);
-
-    // Decorative closed doors on left and right front walls
-    for (let d of [-5, -4, -3, 3, 4, 5]) {
-      const closedDoor = new THREE.Mesh(doorGeo, doorMat);
-      closedDoor.position.set(d * 4.6, 8.4, 19.1);
-      hallGroup.add(closedDoor);
-    }
-
-    // Outer Front Colonnade Pillars with carved stone plinths (주춧돌 & 기둥)
-    const plinthMat = stoneMat;
-    for (let p of [-6, -5, -4, -3, -2, 2, 3, 4, 5, 6]) {
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.6, 16), plinthMat);
-      plinth.position.set(p * 4.6, 4.15, 19.5);
-      hallGroup.add(plinth);
-
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 12.0, 16), pillarMat);
-      pillar.position.set(p * 4.6, 10.4, 19.5);
-      pillar.castShadow = true;
-      hallGroup.add(pillar);
-    }
-
-    // 8 Grand Interior Pillars (내진주 8기 with 주춧돌)
-    for (let ix of [-18, 18]) {
-      for (let iz of [-14, -6, 2, 10]) {
-        const inPlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 16), plinthMat);
-        inPlinth.position.set(ix, 4.1, iz);
-        hallGroup.add(inPlinth);
-
-        const inPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, 12.2, 16), pillarMat);
-        inPillar.position.set(ix, 10.4, iz);
-        inPillar.castShadow = true;
-        hallGroup.add(inPillar);
-      }
-    }
-
-    // Exposed Dancheong Timber Beams & Coffered Ceiling (우물천장 대들보)
-    for (let bz of [-14, -6, 2, 10]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(60, 1.1, 1.4), new THREE.MeshStandardMaterial({
-        map: this.textures.dancheong,
-        roughness: 0.5
-      }));
-      beam.position.set(0, 14.8, bz);
-      hallGroup.add(beam);
-    }
-
-    // 4. Buddha Altar & Sacred Sanctuary (대형 삼존불 수미단: 석가모니불 + 문수·보현보살)
-    this.buddhaGroup = new THREE.Group();
-    // In hallGroup, placed at local z = -12.5 (world z = -64.5)
-    this.buddhaGroup.position.set(0, 3.85, -12.5);
-
-    // Sumidan Altar Table (3단 목조 옻칠 조각 수미단 - 폭 22m, 깊이 8.5m)
-    const altarMat = new THREE.MeshStandardMaterial({ color: 0x5c1111, roughness: 0.5, metalness: 0.2 });
-    const altarBase = new THREE.Mesh(new THREE.BoxGeometry(22, 1.4, 8.5), altarMat);
-    altarBase.position.y = 0.7;
-    altarBase.castShadow = true;
-    this.buddhaGroup.add(altarBase);
-
-    const altarTop = new THREE.Mesh(new THREE.BoxGeometry(20, 0.6, 7.5), new THREE.MeshStandardMaterial({
-      color: 0x991b1b,
-      roughness: 0.4
-    }));
-    altarTop.position.y = 1.7;
-    this.buddhaGroup.add(altarTop);
-
-    // Golden Lotus Pedestal (중앙 연화대좌)
-    const lotusMat = new THREE.MeshStandardMaterial({
-      color: 0xd4a359,
-      emissive: 0x926620,
-      emissiveIntensity: 0.35,
-      roughness: 0.3,
-      metalness: 0.6
-    });
-    const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 1.3, 22), lotusMat);
-    lotusBase.position.y = 2.65;
-    this.buddhaGroup.add(lotusBase);
-
-    // Grand Golden Shakyamuni Buddha (중앙 대형 황금 석가모니불)
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xffd700,
-      emissive: 0xb48210,
-      emissiveIntensity: 0.45,
-      roughness: 0.26,
-      metalness: 0.85
-    });
-
-    const buddhaLegs = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.0, 2.0, 18), goldMat);
-    buddhaLegs.position.y = 4.3;
-    this.buddhaGroup.add(buddhaLegs);
-
-    const buddhaTorso = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 2.0), goldMat);
-    buddhaTorso.position.y = 6.8;
-    this.buddhaGroup.add(buddhaTorso);
-
-    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.45, 2.4, 8), goldMat);
-    leftArm.position.set(-1.55, 5.7, 0.45);
-    leftArm.rotation.z = 0.5;
-    leftArm.rotation.x = -0.3;
-    this.buddhaGroup.add(leftArm);
-
-    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.45, 2.4, 8), goldMat);
-    rightArm.position.set(1.55, 5.7, 0.45);
-    rightArm.rotation.z = -0.5;
-    rightArm.rotation.x = 0.4;
-    this.buddhaGroup.add(rightArm);
-
-    const buddhaHead = new THREE.Mesh(new THREE.SphereGeometry(1.35, 22, 22), goldMat);
-    buddhaHead.position.y = 9.4;
-    this.buddhaGroup.add(buddhaHead);
-
-    const buddhaUsnisa = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 14), goldMat);
-    buddhaUsnisa.position.y = 10.8;
-    this.buddhaGroup.add(buddhaUsnisa);
-
-    // Golden Halo / Mandorla (대형 황금 광배 / 신광 & 두광)
-    const haloMat = new THREE.MeshStandardMaterial({
-      color: 0xffe680,
-      emissive: 0xffaa00,
-      emissiveIntensity: 0.75,
-      roughness: 0.25,
-      metalness: 0.5,
-      side: THREE.DoubleSide
-    });
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 5.2, 32), haloMat);
-    halo.position.set(0, 8.8, -1.3);
-    this.buddhaGroup.add(halo);
-
-    // Flanking Attendant Bodhisattvas (좌우 협시보살 2위: 문수보살 & 보현보살)
-    for (let bSide of [-6.5, 6.5]) {
-      const bLotus = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 1.0, 16), lotusMat);
-      bLotus.position.set(bSide, 2.5, 0.2);
-      this.buddhaGroup.add(bLotus);
-
-      const bBody = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.6, 4.2, 12), goldMat);
-      bBody.position.set(bSide, 5.1, 0.2);
-      this.buddhaGroup.add(bBody);
-
-      const bHead = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 16), goldMat);
-      bHead.position.set(bSide, 7.6, 0.2);
-      this.buddhaGroup.add(bHead);
-
-      const bCrown = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.1, 8), new THREE.MeshStandardMaterial({
-        color: 0xffeb3b,
-        emissive: 0xf59e0b,
-        emissiveIntensity: 0.6,
-        metalness: 0.9
-      }));
-      bCrown.position.set(bSide, 8.6, 0.2);
-      this.buddhaGroup.add(bCrown);
-
-      const bHalo = new THREE.Mesh(new THREE.RingGeometry(0.3, 2.8, 20), haloMat);
-      bHalo.position.set(bSide, 7.2, -0.6);
-      this.buddhaGroup.add(bHalo);
-    }
-
-    // Incense Burner (불단 앞 청동 향로)
-    const burnerMat = new THREE.MeshStandardMaterial({ color: 0x4a5568, metalness: 0.85, roughness: 0.3 });
-    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.65, 1.0, 14), burnerMat);
-    burner.position.set(0, 2.5, 2.8);
-    this.buddhaGroup.add(burner);
-
-    // Glowing incense embers inside burner
-    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), new THREE.MeshStandardMaterial({
-      color: 0xff4500,
-      emissive: 0xff2200,
-      emissiveIntensity: 1.0
-    }));
-    ember.position.set(0, 2.95, 2.8);
-    this.buddhaGroup.add(ember);
-
-    // Candlesticks & Flickering Candle Lights (좌우 촛대)
-    const candleMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
-    for (let cx of [-5.5, 5.5]) {
-      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.5, 1.4, 8), burnerMat);
-      stand.position.set(cx, 2.7, 2.7);
-      this.buddhaGroup.add(stand);
-
-      const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.75, 8), candleMat);
-      candle.position.set(cx, 3.75, 2.7);
-      this.buddhaGroup.add(candle);
-
-      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshStandardMaterial({
-        color: 0xffa500,
-        emissive: 0xff6600,
-        emissiveIntensity: 1.2
-      }));
-      flame.position.set(cx, 4.25, 2.7);
-      this.buddhaGroup.add(flame);
-
-      const cLight = new THREE.PointLight(0xff9922, 1.8, 14);
-      cLight.position.set(cx, 4.4, 2.7);
-      this.buddhaGroup.add(cLight);
-      if (cx < 0) this.candleLightLeft = cLight;
-      else this.candleLightRight = cLight;
-    }
-
-    // Wooden Fish Gong (목탁과 목탁채)
-    const moktak = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), new THREE.MeshStandardMaterial({
-      color: 0x8b5a2b,
-      roughness: 0.4
-    }));
-    moktak.scale.set(1.1, 0.85, 1.0);
-    moktak.position.set(-2.8, 2.35, 2.8);
-    this.buddhaGroup.add(moktak);
-
-    // Singing Bowl on silk ring cushion (인경 / 싱잉볼)
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.28, 0.35, 16), new THREE.MeshStandardMaterial({
-      color: 0xd4a359,
-      metalness: 0.9,
-      roughness: 0.2
-    }));
-    bowl.position.set(2.8, 2.3, 2.8);
-    this.buddhaGroup.add(bowl);
-
-    // 5 Prayer Cushions (연화문 삼배 방석 5좌)
-    // In buddhaGroup, placed at local z = 7.0 (world z = -55.5)
-    const cushionMat = new THREE.MeshStandardMaterial({
-      color: 0x8c1d1d,
-      emissive: 0x3d0b0b,
-      roughness: 0.7
-    });
-    for (let c of [-6.4, -3.2, 0, 3.2, 6.4]) {
-      const cushion = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.18, 16), cushionMat);
-      cushion.position.set(c, 0.12, 7.0);
-      cushion.receiveShadow = true;
-      this.buddhaGroup.add(cushion);
-
-      const lotusCenter = new THREE.Mesh(new THREE.CircleGeometry(0.46, 12), new THREE.MeshStandardMaterial({
-        color: 0xfde047,
-        roughness: 0.5
-      }));
-      lotusCenter.rotation.x = -Math.PI / 2;
-      lotusCenter.position.set(c, 0.22, 7.0);
-      this.buddhaGroup.add(lotusCenter);
-    }
-
-    // Sacred Buddha Spotlight & Sanctuary Ambient Light
-    const buddhaSpot = new THREE.SpotLight(0xfff5cc, 3.2, 42, Math.PI / 3.2, 0.35);
-    buddhaSpot.position.set(0, 15, 6);
-    buddhaSpot.target = lotusBase;
-    this.buddhaGroup.add(buddhaSpot);
-
-    const sanctuaryLight = new THREE.PointLight(0xffaa44, 2.2, 34);
-    sanctuaryLight.position.set(0, 8.0, 2);
-    this.buddhaGroup.add(sanctuaryLight);
-
-    hallGroup.add(this.buddhaGroup);
-
-    // Dharma Drum (법고 / 대형 사찰 북) at East interior (local x = 22, z = -8)
-    const drumGroup = new THREE.Group();
-    drumGroup.position.set(22.0, 3.85, -8.0);
-    const drumStand = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.4, 3.2), altarMat);
-    drumStand.position.y = 0.7;
-    drumGroup.add(drumStand);
-
-    const drumBody = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 2.8, 16), new THREE.MeshStandardMaterial({
-      color: 0x991b1b,
-      roughness: 0.4
-    }));
-    drumBody.rotation.z = Math.PI / 2;
-    drumBody.position.y = 2.6;
-    drumGroup.add(drumBody);
-
-    const drumSkinMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 });
-    for (let ds of [-1.41, 1.41]) {
-      const skin = new THREE.Mesh(new THREE.CircleGeometry(1.76, 16), drumSkinMat);
-      skin.rotation.y = ds > 0 ? Math.PI / 2 : -Math.PI / 2;
-      skin.position.set(ds, 2.6, 0);
-      drumGroup.add(skin);
-    }
-    hallGroup.add(drumGroup);
-
-    // Wooden Fish Drum (목어) at West interior (local x = -22, z = -8)
-    const fishGroup = new THREE.Group();
-    fishGroup.position.set(-22.0, 3.85, -8.0);
-    const fishStand = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.4, 3.2), altarMat);
-    fishStand.position.y = 0.7;
-    fishGroup.add(fishStand);
-
-    const fishBody = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 1.4), new THREE.MeshStandardMaterial({
-      color: 0x8b5a2b,
-      roughness: 0.5
-    }));
-    fishBody.position.y = 2.4;
-    fishGroup.add(fishBody);
-    hallGroup.add(fishGroup);
-
-    // Incense Smoke Particles System
-    this.initIncenseParticles(hallGroup);
-
-    // 5. Lower Dancheong Bracket System & Eaves
-    const lowerBracket = new THREE.Mesh(new THREE.BoxGeometry(64, 1.5, 44), new THREE.MeshStandardMaterial({
-      map: this.textures.dancheong,
-      roughness: 0.5
-    }));
-    lowerBracket.position.y = 16.0;
-    hallGroup.add(lowerBracket);
-
-    const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(50, 8.5, 4, 1), roofMat);
-    lowerRoof.rotation.y = Math.PI / 4;
-    lowerRoof.scale.set(1.25, 0.65, 0.88);
-    lowerRoof.position.y = 20.2;
-    lowerRoof.castShadow = true;
-    hallGroup.add(lowerRoof);
-
-    // 6. Second Floor Hall (중층 2층 전각) & Upper Roof
-    const upperWalls = new THREE.Mesh(new THREE.BoxGeometry(42, 9.5, 26), wallMat);
-    upperWalls.position.y = 24.5;
-    upperWalls.castShadow = true;
-    hallGroup.add(upperWalls);
-
-    const upperBracket = new THREE.Mesh(new THREE.BoxGeometry(45, 1.3, 29), new THREE.MeshStandardMaterial({
-      map: this.textures.dancheong,
-      roughness: 0.5
-    }));
-    upperBracket.position.y = 29.8;
-    hallGroup.add(upperBracket);
-
-    const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(38, 10.5, 4, 1), roofMat);
-    upperRoof.rotation.y = Math.PI / 4;
-    upperRoof.scale.set(1.18, 0.72, 0.82);
-    upperRoof.position.y = 35.0;
-    upperRoof.castShadow = true;
-    hallGroup.add(upperRoof);
-
-    // Golden Dragon Ridge & Chiwi
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, metalness: 0.65, roughness: 0.28 });
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(42, 1.1, 1.2), ridgeMat);
-    ridge.position.set(0, 40.2, 0);
-    hallGroup.add(ridge);
-
-    // 7. Grand Golden Temple Plaque (현판: 天 命 殿)
-    const plaqueCanvas = document.createElement("canvas");
-    plaqueCanvas.width = 384;
-    plaqueCanvas.height = 144;
-    const plctx = plaqueCanvas.getContext("2d");
-    plctx.fillStyle = "#120a05";
-    plctx.fillRect(0, 0, 384, 144);
-    plctx.strokeStyle = "#f59e0b";
-    plctx.lineWidth = 8;
-    plctx.strokeRect(8, 8, 368, 128);
-    plctx.fillStyle = "#fde047";
-    plctx.font = "bold 56px 'Noto Serif KR', serif";
-    plctx.textAlign = "center";
-    plctx.textBaseline = "middle";
-    plctx.fillText("天  命  殿", 192, 72);
-
-    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
-    const plaqueGeo = new THREE.PlaneGeometry(9.0, 3.4);
-    const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.35 });
-    const plaque = new THREE.Mesh(plaqueGeo, plaqueMat);
-    plaque.position.set(0, 15.2, 21.4);
-    hallGroup.add(plaque);
-
-    this.scene.add(hallGroup);
-  }
-
-  initIncenseParticles(parentGroup) {
-    this.incenseParticles = [];
-    const count = 30;
-    const pMat = new THREE.MeshBasicMaterial({
-      color: 0xcccccc,
-      transparent: true,
-      opacity: 0.45
-    });
-
-    for (let i = 0; i < count; i++) {
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.08 + Math.random() * 0.06, 6, 6), pMat);
-      p.position.set(
-        (Math.random() - 0.5) * 0.25,
-        6.7 + Math.random() * 2.8,
-        -9.7 + (Math.random() - 0.5) * 0.25
-      );
-      p.userData = {
-        baseY: 6.7,
-        speed: 0.6 + Math.random() * 0.5,
-        swaySpeed: 1.5 + Math.random() * 1.5,
-        swayAmp: 0.08 + Math.random() * 0.08,
-        offset: Math.random() * Math.PI * 2
-      };
-      parentGroup.add(p);
-      this.incenseParticles.push(p);
-    }
-  }
-
-  /* ==========================================================================
-     부속 전각 (동편 범종각 & 서편 명부전 & 둘레 회랑)
-     ========================================================================== */
-  buildSidePavilionsAndCorridor() {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3d352e, roughness: 0.9 });
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x851717, roughness: 0.6 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x182028, roughness: 0.72, metalness: 0.25 });
-
-    // 1. East Pavilion: 범종각 (Bell Pavilion with Bronze Bell) at x = 40, z = -18
-    const bellPavilion = new THREE.Group();
-    bellPavilion.position.set(40, 0, -18);
-
-    const bpBase = new THREE.Mesh(new THREE.BoxGeometry(16, 1.8, 16), stoneMat);
-    bpBase.position.y = 0.9;
-    bellPavilion.add(bpBase);
-
-    // 4 Corner Pillars
-    for (let cx of [-6, 6]) {
-      for (let cz of [-6, 6]) {
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 8.5, 12), pillarMat);
-        p.position.set(cx, 6.0, cz);
-        bellPavilion.add(p);
-      }
-    }
-
-    // Temple Bell (범종 / 동종)
-    const bellMat = new THREE.MeshStandardMaterial({ color: 0x8a6438, metalness: 0.85, roughness: 0.3 });
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, 3.6, 16), bellMat);
-    bell.position.set(0, 6.5, 0);
-    bellPavilion.add(bell);
-
-    // Roof
-    const bpRoof = new THREE.Mesh(new THREE.ConeGeometry(14, 4.5, 4), roofMat);
-    bpRoof.rotation.y = Math.PI / 4;
-    bpRoof.position.y = 12.5;
-    bellPavilion.add(bpRoof);
-    this.scene.add(bellPavilion);
-
-    // 2. West Pavilion: 명부전 (West Hall) at x = -40, z = -18
-    const westHall = new THREE.Group();
-    westHall.position.set(-40, 0, -18);
-
-    const whBase = new THREE.Mesh(new THREE.BoxGeometry(18, 1.8, 16), stoneMat);
-    whBase.position.y = 0.9;
-    westHall.add(whBase);
-
-    const whWalls = new THREE.Mesh(new THREE.BoxGeometry(16, 7.5, 14), new THREE.MeshStandardMaterial({ color: 0x221711, roughness: 0.8 }));
-    whWalls.position.y = 5.5;
-    westHall.add(whWalls);
-
-    const whRoof = new THREE.Mesh(new THREE.ConeGeometry(15, 5.2, 4), roofMat);
-    whRoof.rotation.y = Math.PI / 4;
-    whRoof.position.y = 11.5;
-    westHall.add(whRoof);
-    this.scene.add(westHall);
-
-    // 3. Side Corridors (회랑) enclosing the perimeter
-    for (let side of [-48, 48]) {
-      const corridor = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.2, 80), stoneMat);
-      corridor.position.set(side, 2.1, -12);
-      this.scene.add(corridor);
-
-      const cRoof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.8, 80.5), roofMat);
-      cRoof.position.set(side, 4.5, -12);
-      this.scene.add(cRoof);
-    }
-  }
-
-  /* ==========================================================================
-     삼층대석탑 및 주간 1위 대황금연등 제단
-     ========================================================================== */
-  buildStonePagodaAndShrine() {
-    this.shrineGroup = new THREE.Group();
-    this.shrineGroup.position.set(0, 0, -10);
-
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4d453d, roughness: 0.85 });
-
-    // 1. Two-tier Pagoda Base (하대석 & 상대석) - Scaled Up
-    const base1 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.3, 9.6), stoneMat);
-    base1.position.y = 0.65;
-    base1.castShadow = true;
-    base1.receiveShadow = true;
-    this.shrineGroup.add(base1);
-
-    const base2 = new THREE.Mesh(new THREE.BoxGeometry(7.4, 1.1, 7.4), stoneMat);
-    base2.position.y = 1.85;
-    base2.castShadow = true;
-    this.shrineGroup.add(base2);
-
-    // 2. Three Pagoda Tiers (탑신 & 옥개석)
-    for (let tier = 0; tier < 3; tier++) {
-      const scale = 1.0 - tier * 0.22;
-      const bodyH = 1.6 * scale;
-      const bodyW = 3.6 * scale;
-      const eaveW = 5.8 * scale;
-
-      const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyW), stoneMat);
-      body.position.y = 2.4 + tier * 2.4 + bodyH / 2;
-      body.castShadow = true;
-      this.shrineGroup.add(body);
-
-      const eave = new THREE.Mesh(new THREE.ConeGeometry(eaveW, 0.95 * scale, 4), stoneMat);
-      eave.rotation.y = Math.PI / 4;
-      eave.position.y = 2.4 + tier * 2.4 + bodyH + 0.45;
-      eave.castShadow = true;
-      this.shrineGroup.add(eave);
-    }
-
-    // 3. Pagoda Finial Spire (상륜부 / 보주)
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.45, 2.6, 8), stoneMat);
-    spire.position.y = 10.2;
-    this.shrineGroup.add(spire);
-
-    const jewelMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, roughness: 0.25 });
-    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 16), jewelMat);
-    jewel.position.y = 11.6;
-    this.shrineGroup.add(jewel);
-
-    // 4. Grand Golden Crown Lantern (주간 1위 소원 대황금연등)
-    this.grandLantern = new THREE.Group();
-    this.grandLantern.position.set(0, 15.2, 0);
-
-    const bodyGeo = new THREE.CylinderGeometry(2.4, 2.1, 3.6, 8);
-    const grandMat = new THREE.MeshStandardMaterial({
-      color: 0xffd700,
-      emissive: 0xffaa00,
-      emissiveIntensity: 0.88,
-      roughness: 0.28,
-      metalness: 0.45
-    });
-    const grandBody = new THREE.Mesh(bodyGeo, grandMat);
-    this.grandLantern.add(grandBody);
-
-    // Royal Golden Crown (금관)
-    const crownGroup = new THREE.Group();
-    crownGroup.position.y = 2.2;
-    const bandGeo = new THREE.CylinderGeometry(2.1, 2.1, 0.55, 16, 1, true);
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0xffdf00, metalness: 0.92, roughness: 0.18 });
-    const band = new THREE.Mesh(bandGeo, crownMat);
-    crownGroup.add(band);
-
-    for (let c = 0; c < 5; c++) {
-      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.5, 0.24), crownMat);
-      const angle = (c * Math.PI * 2) / 5;
-      prong.position.set(Math.cos(angle) * 2.05, 0.95, Math.sin(angle) * 2.05);
-      crownGroup.add(prong);
-    }
-    this.grandLantern.add(crownGroup);
-
-    this.grandLight = new THREE.PointLight(0xffb703, 3.8, 50);
-    this.grandLantern.add(this.grandLight);
-
-    // Ground Golden Proximity Ring
-    const ringGeo = new THREE.RingGeometry(4.2, 4.8, 36);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
-    this.shrineRing = new THREE.Mesh(ringGeo, ringMat);
-    this.shrineRing.rotation.x = -Math.PI / 2;
-    this.shrineRing.position.set(0, 0.05, 0);
-    this.shrineGroup.add(this.shrineRing);
-
-    this.shrineGroup.add(this.grandLantern);
-    this.scene.add(this.shrineGroup);
-  }
-
-  /* ==========================================================================
-     석등 및 연화지(Lotus Pond) & 홍예교(Bridge)
-     ========================================================================== */
-  /* ==========================================================================
-     일본 사찰식 연등 기둥(提灯柱) 및 기둥-기둥 공중 연결선(로프) 시스템
-     (바닥에 석등을 두지 않고, 기둥과 기둥을 연결한 공중 선에 연등을 매달아 띄움)
-     ========================================================================== */
-  getRopeSpans() {
-    // 8기의 대형 목조 기둥 상단 매듭 높이: y = 8.9m
-    // 좌측 열: x = -11.0, z = 16, 3, -9, -21
-    // 우측 열: x = +11.0, z = 16, 3, -9, -21
-    return [
-      // 좌측 기둥-기둥 세로 연결선 (3구간)
-      { p1: { x: -11.0, y: 8.9, z: 16.0 },  p2: { x: -11.0, y: 8.9, z: 3.0 },   sag: 0.75, count: 3, zone: "좌측 기둥 공중선 (남)" },
-      { p1: { x: -11.0, y: 8.9, z: 3.0 },   p2: { x: -11.0, y: 8.9, z: -9.0 },  sag: 0.75, count: 3, zone: "좌측 기둥 공중선 (중)" },
-      { p1: { x: -11.0, y: 8.9, z: -9.0 },  p2: { x: -11.0, y: 8.9, z: -21.0 }, sag: 0.75, count: 3, zone: "좌측 기둥 공중선 (북)" },
-
-      // 우측 기둥-기둥 세로 연결선 (3구간)
-      { p1: { x: 11.0, y: 8.9, z: 16.0 },   p2: { x: 11.0, y: 8.9, z: 3.0 },    sag: 0.75, count: 3, zone: "우측 기둥 공중선 (남)" },
-      { p1: { x: 11.0, y: 8.9, z: 3.0 },    p2: { x: 11.0, y: 8.9, z: -9.0 },   sag: 0.75, count: 3, zone: "우측 기둥 공중선 (중)" },
-      { p1: { x: 11.0, y: 8.9, z: -9.0 },   p2: { x: 11.0, y: 8.9, z: -21.0 },  sag: 0.75, count: 3, zone: "우측 기둥 공중선 (북)" },
-
-      // 좌우 기둥을 가로질러 마당 하늘 위를 연결하는 횡단 공중선 (3구간)
-      { p1: { x: -11.0, y: 8.9, z: 16.0 },  p2: { x: 11.0, y: 8.9, z: 16.0 },   sag: 1.05, count: 4, zone: "참배로 상공 횡단선 (남)" },
-      { p1: { x: -11.0, y: 8.9, z: 3.0 },   p2: { x: 11.0, y: 8.9, z: 3.0 },    sag: 1.05, count: 4, zone: "참배로 상공 횡단선 (중)" },
-      { p1: { x: -11.0, y: 8.9, z: -21.0 }, p2: { x: 11.0, y: 8.9, z: -21.0 },  sag: 1.05, count: 4, zone: "계단 앞 상공 횡단선 (북)" },
-
-      // 북측 기둥에서 대웅전(본당) 전면 처마 기둥으로 이어지는 상공 연결선 (2구간)
-      { p1: { x: -11.0, y: 8.9, z: -21.0 }, p2: { x: -9.2, y: 12.2, z: -32.8 }, sag: 0.85, count: 2, zone: "본당 처마 연결선 (좌)" },
-      { p1: { x: 11.0, y: 8.9, z: -21.0 },  p2: { x: 9.2, y: 12.2, z: -32.8 },  sag: 0.85, count: 2, zone: "본당 처마 연결선 (우)" }
-    ];
-  }
-
-  buildStoneLanterns() {
-    // 바닥 석등 대신, 일본 사찰처럼 기둥을 세우고 기둥과 기둥 사이에 공중 로프(선)를 묶어 연결
-    const pillarCoords = [
-      { x: -11.0, z: 16.0 }, { x: 11.0, z: 16.0 },
-      { x: -11.0, z: 3.0 },  { x: 11.0, z: 3.0 },
-      { x: -11.0, z: -9.0 }, { x: 11.0, z: -9.0 },
-      { x: -11.0, z: -21.0 },{ x: 11.0, z: -21.0 }
-    ];
-
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4a423a, roughness: 0.88 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x23140c, roughness: 0.55 });
-    const knotMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, metalness: 0.85, roughness: 0.25 });
-    const ropeMat = new THREE.MeshStandardMaterial({ color: 0x3b2313, emissive: 0x1a0e06, roughness: 0.7 });
-
-    pillarCoords.forEach((pos) => {
-      const pGroup = new THREE.Group();
-      pGroup.position.set(pos.x, 0, pos.z);
-
-      // 1) 화강암 주춧돌 기단 (바닥에는 기둥 받침만 깔끔하게 위치)
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.45, 0.95), stoneMat);
-      plinth.position.y = 0.225;
-      pGroup.add(plinth);
-
-      // 2) 높이 9.5m의 흑갈색 편백나무 기둥 (提灯柱)
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, 9.2, 12), woodMat);
-      pole.position.y = 4.8;
-      pole.castShadow = true;
-      pGroup.add(pole);
-
-      // 3) 기둥 상단 로프 묶음 매듭 (y = 8.9m)
-      const knot = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.065, 8, 18), knotMat);
-      knot.rotation.x = Math.PI / 2;
-      knot.position.y = 8.9;
-      pGroup.add(knot);
-
-      // 4) 기둥 꼭대기 황동 보주 캡
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.45, 12), goldMat);
-      cap.position.y = 9.55;
-      pGroup.add(cap);
-
-      this.scene.add(pGroup);
-    });
-
-    // 기둥과 기둥을 연결하는 공중 현수선(Catenary Ropes) 생성
-    const spans = this.getRopeSpans();
-    spans.forEach((sp) => {
-      const v1 = new THREE.Vector3(sp.p1.x, sp.p1.y, sp.p1.z);
-      const v2 = new THREE.Vector3(sp.p2.x, sp.p2.y, sp.p2.z);
-      const midY = (sp.p1.y + sp.p2.y) * 0.5 - 2.0 * sp.sag;
-      const vMid = new THREE.Vector3(
-        (sp.p1.x + sp.p2.x) * 0.5,
-        midY,
-        (sp.p1.z + sp.p2.z) * 0.5
-      );
-      const curve = new THREE.QuadraticBezierCurve3(v1, vMid, v2);
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.045, 6, false);
-      const ropeMesh = new THREE.Mesh(tubeGeo, ropeMat);
-      this.scene.add(ropeMesh);
-    });
-  }
-
-    buildLotusPondAndBridge() {
-    const pondGroup = new THREE.Group();
-    pondGroup.position.set(0, 0, 32);
-
-    const waterGeo = new THREE.BoxGeometry(64, 0.4, 20);
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x071b2b,
-      roughness: 0.1,
-      metalness: 0.85,
-      transparent: true,
-      opacity: 0.9
-    });
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.position.y = 0.05;
-    pondGroup.add(water);
-
-    // Stone border
-    const borderMat = new THREE.MeshStandardMaterial({ color: 0x3d352e, roughness: 0.9 });
-    const b1 = new THREE.Mesh(new THREE.BoxGeometry(65, 0.5, 1.4), borderMat);
-    b1.position.set(0, 0.25, -10.2);
-    const b2 = new THREE.Mesh(new THREE.BoxGeometry(65, 0.5, 1.4), borderMat);
-    b2.position.set(0, 0.25, 10.2);
-    pondGroup.add(b1);
-    pondGroup.add(b2);
-
-    // Floating Lotus flowers
-    for (let l = 0; l < 24; l++) {
-      const pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.65, 0.65, 0.06, 12),
-        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.6 })
-      );
-      const lx = (Math.random() - 0.5) * 56;
-      const lz = (Math.random() - 0.5) * 16;
-      if (Math.abs(lx) > 4.5) {
-        pad.position.set(lx, 0.22, lz);
-        pondGroup.add(pad);
-
-        const blossom = new THREE.Mesh(
-          new THREE.ConeGeometry(0.32, 0.42, 6),
-          new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xdb2777, emissiveIntensity: 0.35 })
-        );
-        blossom.position.set(lx, 0.42, lz);
-        pondGroup.add(blossom);
-      }
-    }
-
-    // Stone Arch Bridge (홍예교) - 지형 고도 함수와 동일한 곡선을 따라 휘어진 석교
-    // 상면 높이 e(z) = 0.35 + sin(norm*PI)*0.55  (world z 22 ~ 42)
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0x4a4138, roughness: 0.85 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x3d352e, roughness: 0.85 });
-    const SEG = 20;
-    for (let s = 0; s < SEG; s++) {
-      const zc = -10 + s + 0.5;
-      const norm = (zc + 10) / 20;
-      const topY = 0.35 + Math.sin(norm * Math.PI) * 0.55;
-      const slope = Math.cos(norm * Math.PI) * 0.55 * Math.PI / 20;
-      const tilt = -Math.atan(slope);
-
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.6, 1.08), deckMat);
-      slab.position.set(0, topY - 0.3, zc);
-      slab.rotation.x = tilt;
-      slab.receiveShadow = true;
-      slab.castShadow = true;
-      pondGroup.add(slab);
-
-      for (let side of [-3.4, 3.4]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.85, 1.08), railMat);
-        rail.position.set(side, topY + 0.42, zc);
-        rail.rotation.x = tilt;
-        pondGroup.add(rail);
-      }
-    }
-    this.scene.add(pondGroup);
-  }
-
-  buildPineTreesAndNature() {
-    // 소나무 배치: 대웅전 내부/연화지 수면/월대 위에 겹치지 않는 경내 외곽 위치
-    const treeCoords = [
-      { x: -25, z: -10 }, { x: 25, z: -10 },
-      { x: -32, z: 8 },   { x: 32, z: 8 },
-      { x: -28, z: 16 },  { x: 28, z: 16 },
-      { x: -41, z: -40 }, { x: 41, z: -40 },
-      { x: -41, z: -58 }, { x: 41, z: -58 }
-    ];
-    this.treeCoords = treeCoords;
-
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x452311, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x143e26, roughness: 0.7 });
-
-    treeCoords.forEach((tc) => {
-      const pine = new THREE.Group();
-      pine.position.set(tc.x, 0, tc.z);
-
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.05, 9.5, 8), trunkMat);
-      trunk.position.set(0.4, 4.75, 0);
-      trunk.rotation.z = -0.09;
-      trunk.castShadow = true;
-      pine.add(trunk);
-
-      for (let i = 0; i < 3; i++) {
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(4.5 - i * 0.9, 3.2, 8), leafMat);
-        crown.position.set(0, 7.8 + i * 2.2, 0);
-        crown.castShadow = true;
-        pine.add(crown);
-      }
-      this.scene.add(pine);
-    });
-  }
-
-  /* ==========================================================================
-     3D 캐릭터 아바타 빌더 (앞(+Z)/뒤(-Z) 명확한 얼굴·한복·관절 분리 구조)
-     - Local +Z = 정면 (눈, 눈썹, 코, 미소, 갓끈, 동정, 옷고름, 발끝)
-     - Local -Z = 뒷면 (검은 뒷머리, 도포 뒷자락)
-     - Local +X = 왼쪽 / Local -X = 오른쪽
-     ========================================================================== */
-  createCharacterAvatar(options = {}) {
-    const robeColor = options.robeColor || 0x1b2d4f;
-    const accentColor = options.accentColor || 0x8c1d1d;
-    const hasHat = options.hasHat !== false;
-    const hasLantern = options.hasLantern === true;
-
-    const root = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.68 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.78 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.85 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfaf7f0, roughness: 0.7 });
-    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: 0.6 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55 });
-
-    // --- Upper Body Pivot at Waist (y = 0.78m) ---
-    // +rotation.x bends torso FORWARD toward +Z (90도 인사 = Math.PI / 2)
-    const upperBody = new THREE.Group();
-    upperBody.position.set(0, 0.78, 0);
-
-    // 1. Hanbok Robe Torso (도포 상체)
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.54, 1.15, 16), bodyMat);
-    torso.position.y = 0.58;
-    torso.castShadow = true;
-    upperBody.add(torso);
-
-    // White Hanbok V-collar (동정) strictly on FRONT (+Z)
-    const collarL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.06), whiteMat);
-    collarL.position.set(0.11, 1.03, 0.36);
-    collarL.rotation.z = 0.42;
-    upperBody.add(collarL);
-
-    const collarR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.06), whiteMat);
-    collarR.position.set(-0.11, 1.03, 0.36);
-    collarR.rotation.z = -0.42;
-    upperBody.add(collarR);
-
-    // Traditional Hanbok Goreum ribbon (옷고름) on FRONT chest (+Z)
-    const goreumKnot = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), accentMat);
-    goreumKnot.position.set(-0.08, 0.88, 0.40);
-    upperBody.add(goreumKnot);
-    const goreumTail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.03), accentMat);
-    goreumTail.position.set(-0.12, 0.66, 0.43);
-    goreumTail.rotation.z = -0.14;
-    upperBody.add(goreumTail);
-
-    // Waist Sash (세조대 허리띠)
-    const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.47, 0.11, 16), accentMat);
-    sash.position.y = 0.34;
-    upperBody.add(sash);
-
-    // 2. Head & Clear Front Face (+Z) vs Back Hair (-Z)
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.48, 0);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 18, 18), skinMat);
-    head.castShadow = true;
-    headGroup.add(head);
-
-    // Back Hair hemisphere covering -Z (뒷머리)
-    const backHair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.345, 16, 16, Math.PI, Math.PI, 0, Math.PI * 0.78),
-      hairMat
-    );
-    headGroup.add(backHair);
-
-    // Top hair cap
-    const topHair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.342, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
-      hairMat
-    );
-    headGroup.add(topHair);
-
-    // Front Face Features strictly on +Z!
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
-    const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    for (const ex of [-0.11, 0.11]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), eyeMat);
-      eye.position.set(ex, 0.03, 0.30);
-      headGroup.add(eye);
-
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), eyeHighlightMat);
-      glint.position.set(ex + 0.012, 0.045, 0.335);
-      headGroup.add(glint);
-
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.02), hairMat);
-      brow.position.set(ex, 0.115, 0.305);
-      headGroup.add(brow);
-    }
-
-    // Subtle Nose (+Z)
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.07, 6), skinMat);
-    nose.rotation.x = Math.PI / 2;
-    nose.position.set(0, -0.025, 0.345);
-    headGroup.add(nose);
-
-    // Warm Gentle Smile (+Z)
-    const smile = new THREE.Mesh(
-      new THREE.TorusGeometry(0.065, 0.014, 6, 12, Math.PI),
-      new THREE.MeshBasicMaterial({ color: 0x9a3434 })
-    );
-    smile.rotation.z = Math.PI;
-    smile.position.set(0, -0.095, 0.308);
-    headGroup.add(smile);
-
-    // 3. Traditional Korean Hat (갓) + Front Chinstrap (갓끈 on +Z)
-    if (hasHat) {
-      const hatGroup = new THREE.Group();
-      hatGroup.position.set(0, 0.24, 0);
-      const gatBrim = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.05, 1.05, 0.035, 24),
-        new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: 0.32 })
-      );
-      hatGroup.add(gatBrim);
-      const gatCrown = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.36, 0.44, 0.58, 16),
-        new THREE.MeshStandardMaterial({ color: 0x070707, roughness: 0.32 })
-      );
-      gatCrown.position.y = 0.29;
-      hatGroup.add(gatCrown);
-      headGroup.add(hatGroup);
-
-      // Front beaded chinstrap (갓끈) visible on the front (+Z)
-      const strap = new THREE.Mesh(
-        new THREE.TorusGeometry(0.24, 0.016, 6, 16, Math.PI),
-        new THREE.MeshStandardMaterial({ color: 0xd4a359, metalness: 0.7, roughness: 0.3 })
-      );
-      strap.rotation.z = Math.PI;
-      strap.position.set(0, -0.18, 0.20);
-      headGroup.add(strap);
-    }
-
-    upperBody.add(headGroup);
-
-    // 4. Shoulder-Pivoted Arms (어깨 관절 피벗: -rotation.x 가 앞(+Z)으로 뻗음!)
-    const leftShoulder = new THREE.Group();
-    leftShoulder.position.set(0.45, 1.08, 0);
-    const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.72, 10), bodyMat);
-    leftArmMesh.position.set(0, -0.34, 0);
-    leftArmMesh.castShadow = true;
-    leftShoulder.add(leftArmMesh);
-    const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), skinMat);
-    leftHand.position.set(0, -0.73, 0);
-    leftShoulder.add(leftHand);
-    upperBody.add(leftShoulder);
-
-    const rightShoulder = new THREE.Group();
-    rightShoulder.position.set(-0.45, 1.08, 0);
-    const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.72, 10), bodyMat);
-    rightArmMesh.position.set(0, -0.34, 0);
-    rightArmMesh.castShadow = true;
-    rightShoulder.add(rightArmMesh);
-    const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), skinMat);
-    rightHand.position.set(0, -0.73, 0);
-    rightShoulder.add(rightHand);
-    upperBody.add(rightShoulder);
-
-    // 5. Optional Hand Lantern on Right Hand (-X side, held in front +Z)
-    let handLight = null;
-    let handLanternGroup = null;
-    if (hasLantern) {
-      handLanternGroup = new THREE.Group();
-      handLanternGroup.position.set(0, -0.82, 0.24);
-      const lbody = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.22, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffaa33, emissive: 0xff8800, emissiveIntensity: 0.9 })
-      );
-      handLanternGroup.add(lbody);
-      handLight = new THREE.PointLight(0xffb042, 1.5, 12);
-      handLanternGroup.add(handLight);
-      rightShoulder.add(handLanternGroup);
-    }
-
-    root.add(upperBody);
-
-    // 6. Articulated Legs (고관절 + 무릎 관절 + 정강이 + 앞(+Z)을 향하는 신발)
-    const buildLeg = (xPos) => {
-      const hip = new THREE.Group();
-      hip.position.set(xPos, 0.78, 0);
-
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.40, 10), whiteMat);
-      thigh.position.set(0, -0.20, 0);
-      hip.add(thigh);
-
-      const knee = new THREE.Group();
-      knee.position.set(0, -0.40, 0);
-
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.38, 10), whiteMat);
-      shin.position.set(0, -0.19, 0);
-      knee.add(shin);
-
-      // Shoe pointing strictly toward +Z (front)
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.28), shoeMat);
-      shoe.position.set(0, -0.35, 0.06);
-      knee.add(shoe);
-
-      hip.add(knee);
-      root.add(hip);
-      return { hip, knee };
-    };
-
-    const leftLegJoint = buildLeg(0.19);
-    const rightLegJoint = buildLeg(-0.19);
-
-    // 4. 전통 지우산 (비 올 때 야외에서 자동 펼침, 대웅전 실내 진입 시 자동 사라짐)
-    const umbrellaGroup = this.createUmbrellaMesh(options.umbrellaColor || accentColor || 0x991b1b);
-    umbrellaGroup.position.set(0.42, 0.36, 0.16);
-    umbrellaGroup.visible = false;
-    upperBody.add(umbrellaGroup);
-
-    return {
-      root,
-      upperBody,
-      headGroup,
-      leftArm: leftShoulder,
-      rightArm: rightShoulder,
-      leftLeg: leftLegJoint.hip,
-      leftKnee: leftLegJoint.knee,
-      rightLeg: rightLegJoint.hip,
-      rightKnee: rightLegJoint.knee,
-      handLight,
-      handLanternGroup,
-      umbrellaGroup
-    };
-  }
-
-  createUmbrellaMesh(canopyColor = 0x991b1b) {
-    const g = new THREE.Group();
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a2a14, roughness: 0.75 });
-    const canopyMat = new THREE.MeshStandardMaterial({
-      color: canopyColor,
-      emissive: canopyColor,
-      emissiveIntensity: 0.12,
-      roughness: 0.55,
-      side: THREE.DoubleSide
-    });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
-
-    // 대나무 우산대
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.72, 8), woodMat);
-    shaft.position.set(0, 0.78, 0);
-    g.add(shaft);
-
-    // 전통 지우산 갓(우산살 포함)
-    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.12, 0.36, 14, 1, true), canopyMat);
-    canopy.position.set(0, 1.56, 0);
-    canopy.castShadow = true;
-    g.add(canopy);
-
-    // 우산 테두리 금선
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.10, 0.022, 6, 20), rimMat);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, 1.39, 0);
-    g.add(rim);
-
-    // 우산 꼭지
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), woodMat);
-    finial.position.set(0, 1.76, 0);
-    g.add(finial);
-
-    return g;
-  }
-
-  buildPlayerCharacter() {
-    const avatar = this.createCharacterAvatar({
-      robeColor: 0x1b2d4f,
-      accentColor: 0x8c1d1d,
-      umbrellaColor: 0x991b1b,
-      hasHat: true,
-      hasLantern: true
-    });
-    this.playerGroup = avatar.root;
-    this.playerGroup.position.set(this.player.x, this.player.y, this.player.z);
-
-    this.player.upperBody = avatar.upperBody;
-    this.player.headGroup = avatar.headGroup;
-    this.player.leftArm = avatar.leftArm;
-    this.player.rightArm = avatar.rightArm;
-    this.player.leftLeg = avatar.leftLeg;
-    this.player.leftKnee = avatar.leftKnee;
-    this.player.rightLeg = avatar.rightLeg;
-    this.player.rightKnee = avatar.rightKnee;
-    this.player.handLight = avatar.handLight;
-    this.player.handLanternGroup = avatar.handLanternGroup;
-    this.player.umbrellaGroup = avatar.umbrellaGroup;
-
-    // 3D Name Tag Sprite
-    this.player.nameTagSprite = this.createNameTagSprite(this.player.name);
-    this.player.nameTagSprite.position.set(0, 3.2, 0);
-    this.playerGroup.add(this.player.nameTagSprite);
-
-    this.scene.add(this.playerGroup);
-  }
-
-  /* ==========================================================================
-     다른 도반 유저들 (최대 5명 NPC: 무작위 이동 · NPC끼리 90도 인사 · 절하기)
-     ========================================================================== */
-  buildOtherUsers() {
-    const MAX_NPCS = 5;
-    const visitors = [
-      {
-        id: "visitor_1",
-        name: "김서연",
-        robeColor: 0x1b4d3e, // 비취청록 도포
-        accentColor: 0xd4a359,
-        zone: "courtyard",
-        x: 3.0, y: 0, z: 11.2,
-        rotY: -0.9,
-        speed: 2.25,
-        bowCushionX: -3.2,
-        initialBowCooldown: 14,
-        greetingReply: "반갑습니다! 오늘도 평안하고 좋은 일만 가득하시길 바랍니다 ✨"
-      },
-      {
-        id: "visitor_2",
-        name: "박지훈",
-        robeColor: 0x4c1d4b, // 연자주 도포
-        accentColor: 0xfbbf24,
-        zone: "courtyard",
-        x: -2.4, y: 0, z: 9.8,
-        rotY: 0.9,
-        speed: 2.35,
-        bowCushionX: 3.2,
-        initialBowCooldown: 18,
-        greetingReply: "안녕하세요 도반님! 간절히 품은 소원이 꼭 이루어지길 응원합니다 🏮"
-      },
-      {
-        id: "visitor_3",
-        name: "이하늘",
-        robeColor: 0x5c3a1e, // 황토갈색 도포
-        accentColor: 0x991b1b,
-        zone: "temple",
-        x: 4.0, y: 3.85, z: -47.0,
-        rotY: -1.1,
-        speed: 2.15,
-        bowCushionX: 3.2,
-        initialBowCooldown: 3.5,
-        greetingReply: "월등재전 본당에서 뵙게 되어 반갑습니다! 부처님 가피가 함께하길 기원합니다 🪷"
-      },
-      {
-        id: "visitor_4",
-        name: "정민수",
-        robeColor: 0x1e3a5f, // 남청색 도포
-        accentColor: 0x38bdf8,
-        zone: "courtyard",
-        x: 6.4, y: 0, z: 1.5,
-        rotY: -0.4,
-        speed: 2.2,
-        bowCushionX: -6.4,
-        initialBowCooldown: 12,
-        greetingReply: "연등이 참 아름답네요! 걸음마다 행운이 함께하시길 기원합니다 🌕"
-      },
-      {
-        id: "visitor_5",
-        name: "최수아",
-        robeColor: 0x7f1d1d, // 단청홍색 도포
-        accentColor: 0xfde047,
-        zone: "temple",
-        x: -4.2, y: 3.85, z: -45.5,
-        rotY: 0.8,
-        speed: 2.1,
-        bowCushionX: -3.2,
-        initialBowCooldown: 9.5,
-        greetingReply: "평온한 산사에서 만나 반갑습니다! 간절한 기도가 꼭 닿기를 바랍니다 🙏"
-      }
-    ].slice(0, MAX_NPCS);
-
-    this.otherUsers = [];
-    visitors.forEach((v, idx) => {
-      const av = this.createCharacterAvatar({
-        robeColor: v.robeColor,
-        accentColor: v.accentColor,
-        hasHat: true,
-        hasLantern: false
+    /** 풍등이 하늘에 닿으면 바로 그 뒤에서 불꽃이 터지고, 풍등은 다른 소원들 곁에 머문다 */
+    burstLaunchedLantern(o) {
+      const at = o.group.position.clone(), way = at.clone().sub(this.camera.position).normalize(), side = V3(-way.z, 0, way.x).normalize(), over = side.clone().cross(way).normalize();
+      if (over.y < 0) over.negate();
+      this.lanterns.push(this.lanternOf(o.wish, { isSky: true, item: o.item, group: o.group, glow: o.glow, home: at.clone(), settle: 0.4, seed: 0 }));
+      [[24, 0, 1, "#ffd48a", 210, 15], [34, -14, -5, "#ff93a8", 140, 12.5], [32, 13, -3, "#9ccbff", 140, 12.5], [30, -7, 8, "#b6edc4", 130, 12], [40, 4, 11, "#fff0cc", 170, 14, true]].forEach(([d, x, y, hex, count, speed, willow], k) => {
+        const c = at.clone().addScaledVector(way, d).addScaledVector(side, x).addScaledVector(over, y);
+        this.timeline.push({ delay: k * 0.55, fn: () => this.spawnFirework(c, hex, count, speed, willow) });
+        this.timeline.push({ delay: k * 0.55 + 0.22, fn: () => this.playFireworkSound() }); // 소리는 빛보다 늦게 닿는다
       });
-      const groundY = this.getGroundElevation(v.x, v.z);
-      av.root.position.set(v.x, groundY, v.z);
-      av.root.rotation.y = v.rotY;
-
-      const tag = this.createOtherUserTagSprite(v.name, "");
-      tag.position.set(0, 3.15, 0);
-      av.root.add(tag);
-
-      this.scene.add(av.root);
-      const npc = {
-        ...v,
-        y: groundY,
-        avatar: av,
-        tagSprite: tag,
-        tagStatus: "",
-        state: "wander",
-        isGreeting: false,
-        isBowing: false,
-        greetTimer: 0,
-        greetCooldown: 2.5 + idx * 0.8,
-        greetPartner: null,
-        bowPhase: 0,
-        bowCount: 2,
-        bowCooldown: v.initialBowCooldown,
-        targetX: v.x,
-        targetZ: v.z,
-        stateTimer: 0,
-        idleDuration: 1.5 + Math.random() * 2.0,
-        walkPhase: idx * 2.1,
-        wanderOffset: idx * 1.9
-      };
-      this.pickNpcWaypoint(npc);
-      this.otherUsers.push(npc);
-    });
-  }
-
-  createOtherUserTagSprite(name, statusText = "") {
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = statusText ? 96 : 64;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "rgba(18, 22, 32, 0.86)";
-    ctx.strokeStyle = statusText ? "#fbbf24" : "#38bdf8";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(8, 8, 304, canvas.height - 16, 12);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#e0f2fe";
-    ctx.font = "bold 20px 'Noto Serif KR', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    if (statusText) {
-      ctx.fillText(`도반 ${name}`, 160, 34);
-      ctx.fillStyle = "#fde047";
-      ctx.font = "bold 17px 'Noto Serif KR', sans-serif";
-      ctx.fillText(statusText, 160, 64);
-    } else {
-      ctx.fillText(`도반 ${name}`, 160, 32);
+      this.timeline.push({
+        delay: 0.9,
+        fn: () => this.showBlessing("🎆", "당신의 소원이 하늘에 닿았어요", pick([
+          "좋은 일만 있을 거예요. 소원이 이루어졌다면, 다시 와서 알려주세요",
+          "당신의 소원, 하늘이 꼭 들어줄 거예요. 이루어지면 다시 와서 알려주세요",
+          "곧 환하게 웃는 날이 올 거예요. 소원이 이루어졌다면 다시 찾아와 알려주세요",
+          "걸음마다 행운이 함께할 거예요. 소원이 이루어지면 다시 와서 기쁨을 나눠주세요"
+        ]), 6500)
+      });
+      this.timeline.push({ delay: 3.4, fn: () => { this.initLanterns(); this.refreshMyWishBoard(); this.refreshOtherWishBoard(); } });
+      this.timeline.push({
+        delay: 5.2,
+        fn: () => {
+          const end = () => { if (this.focusLaunch === o) this.focusLaunch = null; };
+          if (!o.back) return end();
+          this.fade(() => { Object.assign(this.player, o.back.p); Object.assign(this.cameraOrbit, o.back.c); this.cameraGoal = null; end(); this.snapCamera(); });
+        }
+      });
     }
-    const tex = new THREE.CanvasTexture(canvas);
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-    sprite.scale.set(3.2, statusText ? 0.96 : 0.68, 1);
-    return sprite;
-  }
 
-  setNpcTagStatus(npc, statusText) {
-    if (!npc || !npc.avatar || npc.tagStatus === statusText) return;
-    npc.tagStatus = statusText;
-    if (npc.tagSprite) {
-      npc.avatar.root.remove(npc.tagSprite);
-      if (npc.tagSprite.material && npc.tagSprite.material.map) {
-        npc.tagSprite.material.map.dispose();
-      }
-      if (npc.tagSprite.material) npc.tagSprite.material.dispose();
+    spawnFirework(pos, hex, count = 150, speed = 12, willow = false) {
+      this.fireworks.push(this.world.firework(pos.x, pos.y, pos.z, hex, { count, speed, willow, life: willow ? 4.4 : 3.3 }));
+      this.world.flash = Math.min(1, (this.world.flash || 0) + count / 260); // 불꽃이 마당을 잠깐 밝힌다
     }
-    const nextTag = this.createOtherUserTagSprite(npc.name, statusText);
-    nextTag.position.set(0, statusText ? 3.28 : 3.15, 0);
-    npc.avatar.root.add(nextTag);
-    npc.tagSprite = nextTag;
-  }
 
-  pickNpcWaypoint(npc) {
-    for (let attempt = 0; attempt < 24; attempt++) {
-      let tx, tz;
-      if (npc.zone === "temple") {
-        // 대웅전 실내 자유 거닐기 영역
-        tx = (Math.random() * 2 - 1) * 12.5;
-        tz = -55.0 + Math.random() * 17.5; // -55.0 ~ -37.5
-      } else {
-        // 사찰 마당 자유 거닐기 영역 (연등 기둥 안쪽 마당)
-        tx = (Math.random() * 2 - 1) * 9.2;
-        tz = -3.0 + Math.random() * 20.5; // -3.0 ~ 17.5
-      }
-      if (!this.checkCollision(tx, tz, 0.85) && Math.hypot(tx - npc.x, tz - npc.z) > 2.2) {
-        npc.targetX = tx;
-        npc.targetZ = tz;
-        npc.state = "wander";
-        npc.stateTimer = 0;
-        return;
+    /** 응원하거나 동전이 들어갔을 때 작은 불티가 흩어진다 */
+    spawnCheerSparkles(pos) {
+      this.fireworks.push(this.world.firework(pos.x, pos.y + 0.3, pos.z, "#ffd38a", { count: 34, speed: 1.7, life: 1.3 }));
+    }
+
+    updateSkyEffects(dt) {
+      this.fireworks = this.fireworks.filter((f) => { if (!f.step(dt)) return true; f.end(); return false; });
+      const due = this.timeline.filter((e) => (e.delay -= dt) <= 0);
+      this.timeline = this.timeline.filter((e) => e.delay > 0);
+      due.forEach((e) => { try { e.fn(); } catch (err) { console.warn(err); } });
+      this.fxList = this.fxList.filter((f) => !f.update(dt));
+    }
+
+    /* ==========================================================================
+       소리
+       ========================================================================== */
+    ensureAudio() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!this.audioCtx) this.audioCtx = new AC();
+        if (this.audioCtx.state === "suspended") this.audioCtx.resume();
+        return this.audioCtx;
+      } catch (e) {
+        return null;
       }
     }
-    npc.state = "idle";
-    npc.stateTimer = 0;
-    npc.idleDuration = 1.5;
-  }
 
-  startNpcMutualGreeting(u1, u2) {
-    const dx = u2.x - u1.x;
-    const dz = u2.z - u1.z;
-    u1.rotY = Math.atan2(dx, dz);
-    u2.rotY = Math.atan2(-dx, -dz);
-    u1.avatar.root.rotation.y = u1.rotY;
-    u2.avatar.root.rotation.y = u2.rotY;
+    playFireworkSound() {
+      const ctx = this.ensureAudio();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const og = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(40, now + 0.4);
+        og.gain.setValueAtTime(0.5, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(og);
+        og.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.5);
 
-    [u1, u2].forEach((u) => {
-      u.state = "greeting";
-      u.isGreeting = true;
-      u.isBowing = false;
-      u.greetTimer = 0;
-      u.greetCooldown = 14 + Math.random() * 8;
-      this.setNpcTagStatus(u, "🙇 90도 인사 중");
-    });
-    u1.greetPartner = u2;
-    u2.greetPartner = u1;
-
-    this.spawnCheerSparkles({
-      x: (u1.x + u2.x) * 0.5,
-      y: Math.max(u1.y, u2.y) + 1.5,
-      z: (u1.z + u2.z) * 0.5
-    });
-  }
-
-  /* 다른 유저와 만나면 서로 마주 보고 90도 인사하기! */
-  greetOtherUser(targetUser) {
-    if (this.player.isPraying || this.player.isGreeting) return;
-    const user = targetUser || this.nearbyOtherUser;
-    if (!user) {
-      this.showToast("🙇 인사할 도반에게 조금 더 가까이 다가가 주세요!");
-      return;
+        const len = Math.floor(ctx.sampleRate * 0.7);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const decay = Math.pow(1 - i / len, 2.2);
+          data[i] = (Math.random() * 2 - 1) * decay * (Math.random() > 0.55 ? 1 : 0.25);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 900;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.32;
+        src.connect(hp);
+        hp.connect(ng);
+        ng.connect(ctx.destination);
+        src.start(now + 0.03);
+      } catch (e) {}
     }
 
-    if (user.isBowing) {
-      this.showToast("🪷 도반 " + user.name + " 님이 정성껏 절을 올리는 중입니다. 잠시 후 인사해 주세요!");
-      return;
-    }
-
-    const dx = user.x - this.player.x;
-    const dz = user.z - this.player.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 6.5) {
-      this.showToast("🙇 도반 " + user.name + " 님에게 조금 더 가까이 다가가 주세요!");
-      return;
-    }
-
-    // 1. 서로 정면(+Z)으로 마주 보도록 회전
-    this.player.rotationY = Math.atan2(dx, dz);
-    user.rotY = Math.atan2(-dx, -dz);
-    user.avatar.root.rotation.y = user.rotY;
-
-    // 2. 양쪽 모두 90도 인사 시퀀스 시작
-    this.player.isGreeting = true;
-    this.player.greetTimer = 0;
-    this.player.greetTargetUser = user;
-    this.player.targetX = null;
-    this.player.targetZ = null;
-
-    user.state = "greeting";
-    user.isGreeting = true;
-    user.isBowing = false;
-    user.greetTimer = 0;
-    user.greetPartner = null;
-    user.greetCooldown = 10;
-    this.setNpcTagStatus(user, "🙇 90도 인사 중");
-
-    this.playTempleBellSound();
-    this.spawnCheerSparkles({
-      x: (this.player.x + user.x) * 0.5,
-      y: this.player.y + 1.5,
-      z: (this.player.z + user.z) * 0.5
-    });
-
-    this.showBlessing(
-      "🙇",
-      "도반 " + user.name + " 님과 서로 90도로 인사했습니다!",
-      "[" + user.name + "]: \"" + user.greetingReply + "\"",
-      4500
-    );
-  }
-
-    createNameTagSprite(text) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 64;
-    const ctx = canvas.getContext("2d");
-
-    ctx.fillStyle = "rgba(18, 10, 6, 0.85)";
-    ctx.strokeStyle = "#d4a359";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(8, 8, 240, 48, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#fde047";
-    ctx.font = "bold 20px 'Noto Serif KR', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text.endsWith("도반") ? `${text} (나)` : `도반 ${text} (나)`, 128, 32);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-    const sprite = new THREE.Sprite(spriteMat);
-    sprite.scale.set(3.2, 0.8, 1);
-    return sprite;
-  }
-
-  updatePlayerNameTag() {
-    if (!this.player.nameTagSprite) return;
-    this.playerGroup.remove(this.player.nameTagSprite);
-    this.player.nameTagSprite = this.createNameTagSprite(this.player.name);
-    this.player.nameTagSprite.position.set(0, 3.5, 0);
-    this.playerGroup.add(this.player.nameTagSprite);
-  }
-
-  /* ==========================================================================
-     사찰 조명 및 소원 연등 시스템 (일본 절 느낌 · 내부 최소화 2기 · 정제된 16대 슬롯)
-     ========================================================================== */
-  initLanternSlots() {
-    this.lanternSlots = [];
-    let slotIdx = 0;
-    const add = (x, y, z, zone, type, extra) =>
-      this.lanternSlots.push(Object.assign({ slotIndex: slotIdx++, x, y, z, zone, type }, extra || {}));
-
-    // 1. 본당 내부: 불단 좌우 츠리도로 2기 (공중 매달림)
-    add(-7.0, 8.2, -59.5, "본당 불단 츠리도로 (좌)", "hanging", { cordLen: 6.2 });
-    add(7.0, 8.2, -59.5, "본당 불단 츠리도로 (우)", "hanging", { cordLen: 6.2 });
-
-    // 2. 본당 정문 처마 대형 제등 2기 (처마 아래 공중 매달림)
-    add(-5.0, 8.8, -33.2, "본당 정문 제등 (좌)", "hanging", { cordLen: 3.4 });
-    add(5.0, 8.8, -33.2, "본당 정문 제등 (우)", "hanging", { cordLen: 3.4 });
-
-    // 3. 기둥과 기둥을 연결한 공중 선(Rope Spans)에 주렁주렁 매달린 공중 연등들 (바닥 연등 0개!)
-    const spans = this.getRopeSpans();
-    spans.forEach((sp) => {
-      const n = sp.count || 3;
-      for (let k = 1; k <= n; k++) {
-        const t = k / (n + 1);
-        const rx = sp.p1.x + (sp.p2.x - sp.p1.x) * t;
-        const rz = sp.p1.z + (sp.p2.z - sp.p1.z) * t;
-        // 2차 베지어 곡선 상의 정확한 로프 높이: y(t) = (1-t)*y1 + t*y2 - 4*sag*t*(1-t)
-        const ropeY = (1 - t) * sp.p1.y + t * sp.p2.y - 4 * sp.sag * t * (1 - t);
-        const dropLen = 1.05; // 로프에서 아래로 매달리는 끈 길이
-        const lanternY = ropeY - dropLen - 0.72; // 연등 중심 높이 (공중 y ≈ 6.3m ~ 8.8m)
-        add(rx, lanternY, rz, sp.zone, "rope_hanging", {
-          cordLen: dropLen,
-          ropeY: ropeY,
-          hasLight: (k === Math.ceil(n / 2)) // 각 로프 구간 중앙 연등에 대표 광원 부여
+    playCoinChime() {
+      const ctx = this.ensureAudio();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        [[1760, 0, 0.9], [2349, 0.14, 1.2], [1175, 0.3, 1.6]].forEach(([f, d, len]) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = "sine";
+          o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, now + d);
+          g.gain.exponentialRampToValueAtTime(0.28, now + d + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + d + len);
+          o.connect(g);
+          g.connect(ctx.destination);
+          o.start(now + d);
+          o.stop(now + d + len + 0.05);
         });
-      }
-    });
-  }
-
-    /* 소원 등불이 하늘에 머무는 위치 (바닥이 아니라 밤하늘 높이 흩어져 떠 있음) */
-  skyPosForIndex(i) {
-    const ang = i * 2.399;
-    const r = 8 + (i % 6) * 5.2;
-    return {
-      x: Math.cos(ang) * r,
-      y: 17 + ((i * 5) % 7) * 2.6,
-      z: -6 + Math.sin(ang) * r * 0.85
-    };
-  }
-
-  pickLanternColors(cat) {
-    cat = cat || "";
-    if (cat.includes("건강")) return { hex: 0x34d399, emissive: 0x059669 };
-    if (cat.includes("시험") || cat.includes("합격")) return { hex: 0xfde047, emissive: 0xd97706 };
-    if (cat.includes("재물") || cat.includes("사업")) return { hex: 0xfbbf24, emissive: 0xb45309 };
-    if (cat.includes("애정") || cat.includes("인연")) return { hex: 0xf472b6, emissive: 0xdb2777 };
-    if (cat.includes("마음") || cat.includes("평안")) return { hex: 0x818cf8, emissive: 0x4f46e5 };
-    return { hex: 0xffb347, emissive: 0xff8800 };
-  }
-
-  getGlowTexture() {
-    if (this.glowTexture) return this.glowTexture;
-    const cv = document.createElement("canvas");
-    cv.width = 128;
-    cv.height = 128;
-    const cx = cv.getContext("2d");
-    const g = cx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, "rgba(255,255,255,0.95)");
-    g.addColorStop(0.3, "rgba(255,255,255,0.35)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    cx.fillStyle = g;
-    cx.fillRect(0, 0, 128, 128);
-    this.glowTexture = new THREE.CanvasTexture(cv);
-    return this.glowTexture;
-  }
-
-  /* 열기구/천등처럼 아래가 열린 소원 등불 메쉬 (조명 광원 없이 발광 재질만 사용 → 성능 안정) */
-  buildSkyLanternGroup(wishData, scale) {
-    const col = this.pickLanternColors(wishData.category);
-    const group = new THREE.Group();
-
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.46, 1.25, 14, 1, true),
-      new THREE.MeshBasicMaterial({ color: col.hex, side: THREE.DoubleSide, transparent: true, opacity: 0.93 })
-    );
-    group.add(body);
-
-    const topDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.62, 14),
-      new THREE.MeshBasicMaterial({ color: col.emissive })
-    );
-    topDisc.rotation.x = -Math.PI / 2;
-    topDisc.position.y = 0.625;
-    group.add(topDisc);
-
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.47, 0.03, 6, 16),
-      new THREE.MeshBasicMaterial({ color: 0x3a2012 })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = -0.62;
-    group.add(ring);
-
-    const flame = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff1b8 })
-    );
-    flame.position.y = -0.3;
-    group.add(flame);
-
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.getGlowTexture(),
-      color: col.hex,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    }));
-    glow.scale.set(5.2, 5.2, 1);
-    glow.position.y = -0.1;
-    group.add(glow);
-
-    group.scale.setScalar(scale || 1);
-    return group;
-  }
-
-  createSkyWishLantern(wishData, idx, fadeIn) {
-    const pos = this.skyPosForIndex(idx);
-    const group = this.buildSkyLanternGroup(wishData, 1.0);
-    group.position.set(pos.x, pos.y, pos.z);
-    if (fadeIn) group.scale.setScalar(0.05);
-    this.scene.add(group);
-    return {
-      id: wishData.id,
-      category: wishData.category,
-      author: wishData.author,
-      text: wishData.text,
-      cheers: wishData.cheers || 0,
-      date: wishData.date || "",
-      isDefaultLight: false,
-      isSky: true,
-      group: group,
-      streamer: null,
-      pLight: null,
-      baseY: pos.y,
-      homeX: pos.x,
-      homeZ: pos.z,
-      floatSpeed: 0.4 + Math.random() * 0.3,
-      floatAmp: 0.7,
-      floatOffset: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.15,
-      spawnAge: fadeIn ? 0 : 1
-    };
-  }
-
-  initLanterns() {
-    this.initLanternSlots();
-
-    this.lanterns.forEach((l) => {
-      this.scene.remove(l.group);
-      l.group.traverse((o) => {
-        if (o.geometry && !o.isSprite) o.geometry.dispose();
-        [].concat(o.material || []).forEach((m) => {
-          if (m.map) m.map.dispose();
-          m.dispose();
-        });
-      });
-    });
-    this.lanterns = [];
-
-    let communityData = [];
-    try {
-      const saved = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "null");
-      if (saved && Array.isArray(saved)) communityData = saved;
-    } catch (e) {
-      communityData = [];
-    }
-    this.lanternIds = communityData.map((w) => w.id).join();
-
-    // 기둥과 기둥을 연결한 공중 로프 슬롯들에 도반들의 소원 연등과 사찰 제등을 매달아 띄움 (바닥 배치 없음!)
-    this.lanternSlots.forEach((slot, idx) => {
-      // 앞쪽 4개(본당 내부 2 + 본당 처마 2)는 사찰 고정 제등, 이후 기둥 연결선 슬롯에는 소원 연등들을 우선 매달고 남은 자리는 봉납 제등으로 채움
-      const wishIdx = idx - 4;
-      if (wishIdx >= 0 && wishIdx < communityData.length) {
-        const wish = communityData[wishIdx];
-        this.lanterns.push(this.createLanternMesh(wish, slot, false));
-      } else {
-        const defaultWish = {
-          id: 9000 + idx,
-          category: "🕊️ 사찰 제등",
-          author: "월등재",
-          text: "절 마당을 밝히려고 달아 둔 등입니다. 소원을 적으면 새 연등이 하늘로 올라가 터지며 축복을 전해요.",
-          cheers: 0,
-          date: "",
-          isDefaultLight: true
-        };
-        this.lanterns.push(this.createLanternMesh(defaultWish, slot, true));
-      }
-    });
-
-    // 추가로 밤하늘 더 높은 상공에도 열기구 소원 등불들이 은은하게 떠다니도록 배치
-    communityData.slice(0, 18).forEach((w, i) => {
-      this.lanterns.push(this.createSkyWishLantern(w, i, false));
-    });
-
-    this.updateHudCount();
-  }
-
-  createLanternMesh(wishData, slot, isDefaultLight) {
-    const group = new THREE.Group();
-    group.position.set(slot.x, slot.y, slot.z);
-
-    let hexColor = 0xffd175;
-    let emissiveColor = 0xff9922;
-
-    if (!isDefaultLight) {
-      const cat = wishData.category || "";
-      if (cat.includes("건강")) {
-        hexColor = 0x34d399; emissiveColor = 0x059669;
-      } else if (cat.includes("시험") || cat.includes("합격")) {
-        hexColor = 0xfde047; emissiveColor = 0xd97706;
-      } else if (cat.includes("재물") || cat.includes("사업")) {
-        hexColor = 0xfbbf24; emissiveColor = 0xb45309;
-      } else if (cat.includes("애정") || cat.includes("인연")) {
-        hexColor = 0xf472b6; emissiveColor = 0xdb2777;
-      } else if (cat.includes("마음") || cat.includes("평안")) {
-        hexColor = 0x818cf8; emissiveColor = 0x4f46e5;
-      }
+      } catch (e) {}
     }
 
-    // 1. 공중 로프/처마에 매달리는 연결 끈 및 매듭 (바닥 기둥 없음 - 모두 하늘/공중에 매달림!)
-    const cordLen = slot.cordLen || 1.2;
-    const cordGeo = new THREE.CylinderGeometry(0.02, 0.02, cordLen, 6);
-    const cordMat = new THREE.MeshStandardMaterial({ color: 0x26150c, roughness: 0.6 });
-    const cord = new THREE.Mesh(cordGeo, cordMat);
-    cord.position.set(0, 0.75 + cordLen / 2, 0);
-    group.add(cord);
-
-    // 연등 상단 황동 고리
-    const ringGeo = new THREE.TorusGeometry(0.12, 0.03, 8, 16);
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, metalness: 0.85, roughness: 0.25 });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.position.set(0, 0.78, 0);
-    group.add(ring);
-
-    // 기둥-기둥 연결 로프와 맞닿는 상단 붉은 매듭 고리
-    if (slot.type === "rope_hanging") {
-      const topKnot = new THREE.Mesh(
-        new THREE.TorusGeometry(0.08, 0.035, 6, 12),
-        new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 })
-      );
-      topKnot.position.set(0, 0.75 + cordLen, 0);
-      group.add(topKnot);
-    }
-
-    // 2. Japanese Chochin (提灯) Body
-    const bodyGeo = new THREE.CylinderGeometry(0.68, 0.60, 1.40, 16);
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: hexColor,
-      emissive: emissiveColor,
-      emissiveIntensity: isDefaultLight ? 0.68 : 0.88,
-      map: isDefaultLight ? this.textures.chochin : this.textures.hanji,
-      roughness: 0.35
-    });
-    const body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.castShadow = false;
-    group.add(body);
-
-    // Black Lacquered Collars (黒漆 縁) top and bottom
-    const collarMat = new THREE.MeshStandardMaterial({
-      color: 0x111111,
-      roughness: 0.35,
-      metalness: 0.15
-    });
-    const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.12, 16), collarMat);
-    topCap.position.y = 0.74;
-    const botCap = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.12, 16), collarMat);
-    botCap.position.y = -0.74;
-    group.add(topCap);
-    group.add(botCap);
-
-    // 3. Hanging Streamer (소원지) or Silk Tassel (술)
-    let streamer = null;
-    if (!isDefaultLight) {
-      const streamerGeo = new THREE.PlaneGeometry(0.36, 1.15);
-      const streamerCanvas = document.createElement("canvas");
-      streamerCanvas.width = 64;
-      streamerCanvas.height = 128;
-      const sctx = streamerCanvas.getContext("2d");
-      sctx.fillStyle = "#fffbeb";
-      sctx.fillRect(0, 0, 64, 128);
-      sctx.fillStyle = "#8c1d1d";
-      sctx.font = "bold 20px 'Noto Serif KR', sans-serif";
-      sctx.textAlign = "center";
-      sctx.fillText("소", 32, 40);
-      sctx.fillText("원", 32, 80);
-      const streamerTex = new THREE.CanvasTexture(streamerCanvas);
-      const streamerMat = new THREE.MeshBasicMaterial({
-        map: streamerTex,
-        side: THREE.DoubleSide,
-        transparent: true
-      });
-      streamer = new THREE.Mesh(streamerGeo, streamerMat);
-      streamer.position.set(0, -1.36, 0);
-      group.add(streamer);
-    } else {
-      const tasselGeo = new THREE.CylinderGeometry(0.04, 0.12, 0.65, 8);
-      const tasselMat = new THREE.MeshStandardMaterial({ color: 0x851717, roughness: 0.6 });
-      const tassel = new THREE.Mesh(tasselGeo, tasselMat);
-      tassel.position.set(0, -1.08, 0);
-      group.add(tassel);
-    }
-
-    // 4. Illumination Point Light (성능과 자연스러운 공중 조명을 위해 대표 슬롯들에 광원 배치)
-    let pLight = null;
-    if (slot.type === "hanging" || slot.hasLight) {
-      pLight = new THREE.PointLight(hexColor, isDefaultLight ? 1.3 : 1.6, 16.0);
-      pLight.castShadow = false;
-      group.add(pLight);
-    }
-
-    // 5. Billboard Name Sprite
-    const labelSprite = this.createWishLabelSprite(wishData, isDefaultLight);
-    labelSprite.position.set(0, -1.95, 0);
-    group.add(labelSprite);
-
-    this.scene.add(group);
-
-    return {
-      id: wishData.id,
-      category: wishData.category,
-      author: wishData.author,
-      text: wishData.text,
-      cheers: wishData.cheers || 0,
-      date: wishData.date || "",
-      isDefaultLight: isDefaultLight,
-      isRopeHung: slot.type === "rope_hanging",
-      slot: slot,
-      group: group,
-      streamer: streamer,
-      pLight: pLight,
-      baseY: slot.y,
-      floatSpeed: 1.1 + Math.random() * 0.4,
-      floatAmp: 0.05,
-      floatOffset: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.15
-    };
-  }
-
-    createWishLabelSprite(wishData, isDefaultLight) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 64;
-    const ctx = canvas.getContext("2d");
-
-    if (isDefaultLight) {
-      ctx.fillStyle = "rgba(18, 14, 10, 0.78)";
-      ctx.strokeStyle = "#d4a359";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(8, 8, 240, 48, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#fef3c7";
-      ctx.font = "bold 14px 'Noto Serif JP', 'Noto Serif KR', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("🕊️ 사찰 제등 (奉納)", 128, 32);
-    } else {
-      ctx.fillStyle = "rgba(22, 14, 9, 0.88)";
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(8, 8, 240, 48, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#fed7aa";
-      ctx.font = "bold 14px 'Noto Serif JP', 'Noto Serif KR', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`${wishData.category} · ${wishData.author}`, 128, 32);
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-    const sprite = new THREE.Sprite(spriteMat);
-    sprite.scale.set(2.6, 0.65, 1);
-    return sprite;
-  }
-
-  cheerLantern(wishId) {
-    const lantern = this.lanterns.find((l) => l.id === wishId);
-    if (!lantern) return;
-
-    // 응원은 소원마다 한 번만
-    try {
-      if (JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]").includes(wishId)) {
-        this.showToast("❤️ 이미 응원한 소원입니다.");
-        return;
-      }
-    } catch (e) {}
-
-    lantern.cheers = (lantern.cheers || 0) + 1;
-    fetch(`/api/plaza/wishes/${wishId}/cheer`, { method: "POST" }).catch(() => {});
-
-    try {
-      let cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
-      cheeredIds.push(wishId);
-      localStorage.setItem("chunmyung_cheered_wish_ids", JSON.stringify(cheeredIds));
-    } catch (e) {}
-
-    const countEl = document.getElementById("wishDetailCheerCount");
-    if (countEl) countEl.textContent = lantern.cheers;
-    this.renderCheerButton("응원했어요", "on");
-
-    this.spawnCheerSparkles(lantern.group.position);
-    this.showToast("🙏 도반님의 소원에 따뜻한 응원을 보냈습니다!");
-  }
-
-  renderCheerButton(label, tone) {
-    const btn = document.getElementById("wishDetailCheerBtn");
-    if (!btn) return;
-    btn.textContent = label;
-    btn.className = "pz-btn " + tone;
-  }
-
-  /* ==========================================================================
-     오버레이 UI (축복 문구 배너 / 상호작용 힌트)
-     ========================================================================== */
-  ensureOverlayUI() {
-    this.blessingEl = document.getElementById("wishPlazaBlessing");
-    this.hintEl = document.getElementById("wishPlazaHint");
-  }
-
-  showBlessing(icon, title, message, ms) {
-    this.ensureOverlayUI();
-    this.ensureWeatherHUD();
-    if (!this.weather.fetchedOnce) {
-      this.fetchSeoulWeather();
-    }
-    const el = this.blessingEl;
-    if (!el) return;
-    const t = document.createElement("small");
-    t.textContent = icon + " " + title;
-    const m = document.createElement("strong");
-    m.textContent = message;
-    el.replaceChildren(t, m);
-    el.classList.add("on");
-    clearTimeout(this._blessTimer);
-    this._blessTimer = setTimeout(() => el.classList.remove("on"), ms || 5200);
-  }
-
-  /* ==========================================================================
-     사운드 (폭죽 / 동전 / 물소리)
-     ========================================================================== */
-  ensureAudio() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      if (!this.audioCtx) this.audioCtx = new AC();
-      if (this.audioCtx.state === "suspended") this.audioCtx.resume();
-      return this.audioCtx;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  playFireworkSound() {
-    const ctx = this.ensureAudio();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const og = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(150, now);
-      osc.frequency.exponentialRampToValueAtTime(40, now + 0.4);
-      og.gain.setValueAtTime(0.5, now);
-      og.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-      osc.connect(og);
-      og.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.5);
-
-      const len = Math.floor(ctx.sampleRate * 0.7);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        const decay = Math.pow(1 - i / len, 2.2);
-        data[i] = (Math.random() * 2 - 1) * decay * (Math.random() > 0.55 ? 1 : 0.25);
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const hp = ctx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 900;
-      const ng = ctx.createGain();
-      ng.gain.value = 0.32;
-      src.connect(hp);
-      hp.connect(ng);
-      ng.connect(ctx.destination);
-      src.start(now + 0.03);
-    } catch (e) {}
-  }
-
-  playCoinChime() {
-    const ctx = this.ensureAudio();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      [[1760, 0, 0.9], [2349, 0.14, 1.2], [1175, 0.3, 1.6]].forEach(([f, d, len]) => {
+    playSplashSound() {
+      const ctx = this.ensureAudio();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
         const o = ctx.createOscillator();
         const g = ctx.createGain();
         o.type = "sine";
-        o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, now + d);
-        g.gain.exponentialRampToValueAtTime(0.28, now + d + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + d + len);
+        o.frequency.setValueAtTime(700, now);
+        o.frequency.exponentialRampToValueAtTime(180, now + 0.2);
+        g.gain.setValueAtTime(0.22, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
         o.connect(g);
         g.connect(ctx.destination);
-        o.start(now + d);
-        o.stop(now + d + len + 0.05);
-      });
-    } catch (e) {}
-  }
-
-  playSplashSound() {
-    const ctx = this.ensureAudio();
-    if (!ctx) return;
-    try {
-      const now = ctx.currentTime;
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(700, now);
-      o.frequency.exponentialRampToValueAtTime(180, now + 0.2);
-      g.gain.setValueAtTime(0.22, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      o.connect(g);
-      g.connect(ctx.destination);
-      o.start(now);
-      o.stop(now + 0.3);
-    } catch (e) {}
-  }
-
-  /** 광장 서버에 보내고 결과를 돌려준다. 받아 주지 않으면 까닭을 알리고 null을 준다(적은 글은 그대로 둔다) */
-  async send(failTitle, method, path, body) {
-    // 답을 기다리는 동안 다시 눌러 두 번 보내지 않게 한다
-    const buttons = document.querySelectorAll("dialog[open] .cta:enabled, dialog[open] .pz-btn:enabled");
-    buttons.forEach((b) => { b.disabled = true; });
-    let reason = "인터넷 연결을 확인하고 다시 눌러 주세요.";
-    try {
-      const res = await fetch("/api/plaza/" + path, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: body && JSON.stringify(body)
-      });
-      const result = await res.json();
-      if (result.success) return result.data;
-      reason = result.message || reason;
-    } catch (e) {
-      console.warn("광장 서버에 보내지 못했습니다:", e);
-    } finally {
-      buttons.forEach((b) => { b.disabled = false; });
-    }
-    await ask({ title: failTitle, text: reason });
-    return null;
-  }
-
-  /** 소원 걸기. 서버가 받아 준 소원만 이 기기의 두 소원함에 담고 등불로 띄운다 */
-  async hangWish(wish, fromMyBoard = false) {
-    const saved = await this.send("소원을 걸지 못했습니다", "POST", "wishes", wish);
-    if (!saved) return null;
-    for (const [key, max] of [["chunmyung_wishes", 40], ["chunmyung_community_wishes", 60]]) {
-      try {
-        const list = JSON.parse(localStorage.getItem(key) || "[]").filter((w) => w.id !== saved.id);
-        localStorage.setItem(key, JSON.stringify([saved, ...list].slice(0, max)));
+        o.start(now);
+        o.stop(now + 0.3);
       } catch (e) {}
     }
-    if (window.App) {
-      window.App.initCommunityWishes();
-      if (!window.App.communityWishes.some((w) => w.id === saved.id)) window.App.communityWishes.unshift(saved);
-      window.App.renderHomeCommunityWishes(0);
-    }
-    this.addPlayerNewLantern(saved, fromMyBoard);
-    this.fetchPlazaServerState();
-    return saved;
-  }
 
-  /* ==========================================================================
-     소원 등불 발사: 열기구처럼 천천히 하늘로 → 폭죽처럼 터짐 → 축복 문구
-     ========================================================================== */
-  addPlayerNewLantern(newWish, fromMyBoard = false) {
-    this.sessionMyWishes.unshift(newWish);
-    this.refreshMyWishBoard();
-    this.refreshOtherWishBoard();
-
-    const inHall = this.player.z < -33 && Math.abs(this.player.x) < 30;
-    const start = inHall
-      ? { x: 0, y: 5.5, z: -27 }
-      : {
-          x: this.player.x + Math.sin(this.player.rotationY) * 2.2,
-          y: this.player.y + 1.7,
-          z: this.player.z + Math.cos(this.player.rotationY) * 2.2
-        };
-
-    const group = this.buildSkyLanternGroup(newWish, 1.0);
-    group.position.set(start.x, start.y, start.z);
-    this.scene.add(group);
-
-    const obj = {
-      group: group,
-      wish: newWish,
-      t: 0,
-      vy: 0.9,
-      startX: start.x,
-      startY: start.y,
-      startZ: start.z,
-      targetY: 34 + Math.random() * 4,
-      phase: Math.random() * Math.PI * 2
-    };
-    this.launching.push(obj);
-    this.focusLaunch = obj;
-
-    if (!fromMyBoard) {
-      this.cameraOrbit.elevation = 0.08;
-      this.cameraOrbit.distance = Math.max(this.cameraOrbit.distance, 14);
+    /** 동전이 돌에 부딪는 소리 */
+    playClink() {
+      const ctx = this.ensureAudio();
+      if (!ctx) return;
+      [[3100, 0.16], [4700, 0.1], [7300, 0.05]].forEach(([f, g]) => this.ring(ctx, f * (0.97 + Math.random() * 0.06), g, 0.22));
     }
 
-    this.playTempleBellSound();
-    this.showToast("🏮 소원이 이루어졌다면, 다시 와서 알려주세요! (소원 등불이 하늘로 올라갑니다)");
-  }
-
-  burstLaunchedLantern(obj) {
-    const p = obj.group.position.clone();
-    this.scene.remove(obj.group);
-
-    const cols = [0xffd166, 0xff7aa8, 0x7dd3fc, 0xa7f3d0, 0xfff1a8];
-    const offs = [[0, 0, 0], [-5, -2, 3], [5, -1, -3], [0, 3, 0], [-3, 1, -4]];
-    offs.forEach((o, i) => {
-      this.timeline.push({
-        delay: i * 0.45,
-        fn: () => {
-          this.spawnFirework({ x: p.x + o[0], y: p.y + o[1], z: p.z + o[2] }, cols[i], i === 0 ? 190 : 120, i === 0 ? 10 : 8);
-          this.playFireworkSound();
-        }
-      });
-    });
-
-    const BLESS = [
-      "좋은 일만 있을 거예요 ✨ (소원이 이루어졌다면, 다시 와서 알려주세요)",
-      "당신의 소원, 하늘이 꼭 들어줄 거예요 · 이루어지면 다시 와서 알려주세요!",
-      "곧 환하게 웃는 날이 올 거예요 · 소원이 이루어졌다면 다시 찾아와 알려주세요",
-      "걸음마다 행운이 함께할 거예요 · 소원이 이루어지면 다시 와서 기쁨을 나눠주세요"
-    ];
-    const msg = BLESS[Math.floor(Math.random() * BLESS.length)];
-    this.timeline.push({
-      delay: 0.9,
-      fn: () => this.showBlessing("🎆", "당신의 소원이 하늘에 닿았어요", msg, 6500)
-    });
-
-    this.timeline.push({
-      delay: 3.4,
-      fn: () => {
-        this.initLanterns();
-        this.refreshMyWishBoard();
-        this.refreshOtherWishBoard();
-        this.updateHudCount();
-      }
-    });
-    this.timeline.push({
-      delay: 4.2,
-      fn: () => {
-        if (this.focusLaunch === obj) this.focusLaunch = null;
-      }
-    });
-  }
-
-  spawnFirework(pos, hex, count, speed) {
-    count = count || 150;
-    speed = speed || 9;
-    const geo = new THREE.BufferGeometry();
-    const positions = new Float32Array(count * 3);
-    const vel = [];
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = pos.x;
-      positions[i * 3 + 1] = pos.y;
-      positions[i * 3 + 2] = pos.z;
-      const u = Math.random() * 2 - 1;
-      const th = Math.random() * Math.PI * 2;
-      const s = Math.sqrt(1 - u * u);
-      const sp = speed * (0.55 + Math.random() * 0.45);
-      vel.push(s * Math.cos(th) * sp, u * sp, s * Math.sin(th) * sp);
-    }
-    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: hex,
-      size: 1.1,
-      transparent: true,
-      opacity: 1,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const pts = new THREE.Points(geo, mat);
-    pts.frustumCulled = false;
-    this.scene.add(pts);
-    this.fireworks.push({ mesh: pts, vel: vel, life: 2.6, maxLife: 2.6 });
-  }
-
-  updateSkyEffects(dt, elapsedTime) {
-    for (let i = this.launching.length - 1; i >= 0; i--) {
-      const o = this.launching[i];
-      o.t += dt;
-      o.vy = Math.min(4.2, 0.9 + o.t * 0.65);
-      const g = o.group;
-      g.position.y += o.vy * dt;
-      const rise = g.position.y - o.startY;
-      const sway = 0.6 + rise * 0.05;
-      g.position.x = o.startX + Math.sin(o.t * 0.6 + o.phase) * sway;
-      g.position.z = o.startZ + Math.cos(o.t * 0.5 + o.phase) * sway;
-      g.rotation.y += dt * 0.4;
-      g.scale.setScalar(1 + Math.min(0.9, rise / 40));
-      if (g.position.y >= o.targetY) {
-        this.launching.splice(i, 1);
-        this.burstLaunchedLantern(o);
-      }
+    /** 범종 소리: 배음이 조금씩 어긋난 두 소리가 겹쳐 길게 울렁인다 */
+    playTempleBellSound() {
+      const ctx = this.ensureAudio();
+      if (!ctx) return;
+      [[131, 0.2, 7], [131.9, 0.17, 7], [262, 0.13, 5.2], [314, 0.1, 4.2], [315.3, 0.08, 4.2], [398, 0.06, 3], [541, 0.045, 2], [788, 0.03, 1.2], [1130, 0.02, 0.6]].forEach(([f, g, d]) => this.ring(ctx, f, g, d));
     }
 
-    for (let i = this.fireworks.length - 1; i >= 0; i--) {
-      const fw = this.fireworks[i];
-      const attr = fw.mesh.geometry.attributes.position;
-      const v = fw.vel;
-      const drag = Math.max(0, 1 - 0.9 * dt);
-      for (let k = 0; k < attr.count; k++) {
-        v[k * 3] *= drag;
-        v[k * 3 + 1] = v[k * 3 + 1] * drag - 3.0 * dt;
-        v[k * 3 + 2] *= drag;
-        attr.setXYZ(k, attr.getX(k) + v[k * 3] * dt, attr.getY(k) + v[k * 3 + 1] * dt, attr.getZ(k) + v[k * 3 + 2] * dt);
-      }
-      attr.needsUpdate = true;
-      fw.life -= dt;
-      fw.mesh.material.opacity = Math.max(0, Math.pow(fw.life / fw.maxLife, 1.2));
-      if (fw.life <= 0) {
-        this.scene.remove(fw.mesh);
-        fw.mesh.geometry.dispose();
-        fw.mesh.material.dispose();
-        this.fireworks.splice(i, 1);
-      }
+    ring(ctx, f, power, sec) {
+      try {
+        const o = ctx.createOscillator(), g = ctx.createGain(), now = ctx.currentTime;
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(power, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + sec);
+        o.connect(g).connect(ctx.destination);
+        o.start(now);
+        o.stop(now + sec + 0.05);
+      } catch (e) {}
     }
 
-    for (let i = this.timeline.length - 1; i >= 0; i--) {
-      const ev = this.timeline[i];
-      ev.delay -= dt;
-      if (ev.delay <= 0) {
-        this.timeline.splice(i, 1);
-        try { ev.fn(); } catch (e) { console.warn(e); }
-      }
-    }
-
-    for (let i = this.fxList.length - 1; i >= 0; i--) {
-      if (this.fxList[i].update(dt)) this.fxList.splice(i, 1);
-    }
-  }
-
-  /* ==========================================================================
-     연등광장 내부 전용 서버 동기화 & 소원 성취 실시간 축하 보드 (연등광장 내부에서만 동작)
-     ========================================================================== */
-  startPlazaServerSync() {
-    this.ensureFulfillmentPlazaPanel();
-    this.fetchPlazaServerState();
-    if (this.plazaPollTimer) clearInterval(this.plazaPollTimer);
-    this.plazaPollTimer = setInterval(() => {
-      if (this.isRunning) {
-        this.fetchPlazaServerState();
-      }
-    }, 4000);
-  }
-
-  stopPlazaServerSync() {
-    if (this.plazaPollTimer) {
-      clearInterval(this.plazaPollTimer);
-      this.plazaPollTimer = null;
-    }
-  }
-
-  ensureFulfillmentPlazaPanel() {
-    this.fulfillmentPanelEl = document.getElementById("wishPlazaFulfillmentPanel");
-    this.renderFulfillmentPlazaPanel();
-  }
-
-  fetchPlazaServerState() {
-    if (!this.isRunning) return;
-    fetch("/api/plaza/state")
-      .then((r) => r.json())
-      .then((res) => {
-        if (!res || !res.success || !res.data) return;
-        const serverWishes = res.data.wishes || [];
-        const serverFulfillments = res.data.fulfillments || [];
-
-        // 서버 목록을 기준으로 한다. 서버에 없는 소원은 내 것만 남긴다(남의 소원은 작성자가 지운 것이다).
-        if (serverWishes.length > 0) {
-          try {
-            const mine = new Set(this.loadMyWishes().map((w) => w.id));
-            const onServer = new Set(serverWishes.map((w) => w.id));
-            const localOnly = this.loadOtherWishes().filter((w) => mine.has(w.id) && !onServer.has(w.id));
-            const merged = [...serverWishes, ...localOnly];
-            localStorage.setItem("chunmyung_community_wishes", JSON.stringify(merged.slice(0, 60)));
-            if (window.App) {
-              window.App.communityWishes = merged;
-            }
-            // 누가 소원을 걸거나 지우면 하늘의 연등도 바꾼다(내 소원이 올라가는 중에는 기다린다)
-            const ids = merged.slice(0, 60).map((w) => w.id).join();
-            if (!this.focusLaunch && ids !== this.lanternIds) this.initLanterns();
-          } catch (e) {}
-          this.syncCheers(serverWishes);
-          this.refreshOtherWishBoard();
-        }
-
-        // 새로운 성취 소식이 도착했는지 확인
-        if (serverFulfillments.length > this.plazaFulfillments.length) {
-          this.fulfillmentPanelDismissed = false;
-          const newest = serverFulfillments[0];
-          this.spawnFirework({ x: this.player.x, y: this.player.y + 16, z: this.player.z - 10 }, 0xffd166, 160, 9);
-          this.playFireworkSound();
-          this.showBlessing(
-            "🎊",
-            "[연등광장 소원 성취] " + newest.author + " 도반님의 소원이 이루어졌습니다!",
-            "\"" + newest.fulfillmentStory + "\"",
-            6000
-          );
-        }
-        this.plazaFulfillments = serverFulfillments;
-        this.renderFulfillmentPlazaPanel();
-      })
-      .catch(() => {});
-  }
-
-  /* 다른 사람이 보낸 응원 수를 떠 있는 연등과 내 소원함에 반영 */
-  syncCheers(serverWishes) {
-    const cheers = new Map(serverWishes.map((w) => [w.id, w.cheers]));
-    const apply = (w) => {
-      if (!cheers.has(w.id) || cheers.get(w.id) === w.cheers) return false;
-      w.cheers = cheers.get(w.id);
-      return true;
-    };
-    this.lanterns.forEach(apply);
-    this.sessionMyWishes.forEach(apply);
-    try {
-      const mine = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
-      if (mine.filter(apply).length > 0) {
-        localStorage.setItem("chunmyung_wishes", JSON.stringify(mine));
-        this.refreshMyWishBoard();
-      }
-    } catch (e) {}
-  }
-
-  getMyCongratsMap() {
-    try {
-      const obj = JSON.parse(localStorage.getItem("chunmyung_congrats_counts") || "{}");
-      return (obj && typeof obj === "object" && !Array.isArray(obj)) ? obj : {};
-    } catch (e) {
-      return {};
-    }
-  }
-
-  renderFulfillmentPlazaPanel() {
-    if (!this.fulfillmentPanelEl) return;
-    const list = (this.plazaFulfillments || []).slice(0, 2);
-
-    // 이루어진 소원이 있을 때만 보여준다
-    const hide = list.length === 0 || this.fulfillmentPanelDismissed;
-    this.fulfillmentPanelEl.classList.toggle("hidden", !!hide);
-    if (hide) return;
-
-    const countsMap = this.getMyCongratsMap();
-    const MAX_PER_USER = 3;
-    this.fulfillmentPanelEl.innerHTML = `
-      <div class="pz-head">
-        <h3>소원이 이루어졌어요</h3>
-        <button type="button" class="pz-close" aria-label="닫기" onclick="WishPlaza.fulfillmentPanelDismissed=true;WishPlaza.renderFulfillmentPlazaPanel();">✕</button>
-      </div>
-      ${list.map((f) => {
-        const mine = Number(countsMap[f.id] || 0);
-        const full = mine >= MAX_PER_USER;
-        return `
-          <div class="pz-card done">
-            <div class="pz-meta"><span>${escapeHtml(f.category || "소원 성취")} · ${escapeHtml(f.author)}</span><span>${escapeHtml(f.date)}</span></div>
-            <p>${escapeHtml(f.fulfillmentStory)}</p>
-            <div class="pz-meta">
-              <span>축하 ${Number(f.congratsCount) || 1}번</span>
-              <button type="button" class="pz-btn ${full ? "on" : "primary"}" onclick="WishPlaza.congratulateFulfillment(${Number(f.id)})">${full ? "축하했어요" : `축하하기 ${mine}/${MAX_PER_USER}`}</button>
-            </div>
-          </div>`;
-      }).join("")}
-    `;
-  }
-
-  congratulateFulfillment(fulfillId) {
-    const MAX_PER_USER = 3;
-    const countsMap = this.getMyCongratsMap();
-    const currentMyCnt = Number(countsMap[fulfillId] || 0);
-
-    if (currentMyCnt >= MAX_PER_USER) {
-      this.showToast("🙏 축하는 한 분께 세 번까지 보낼 수 있어요.");
-      return;
-    }
-
-    fetch("/api/plaza/fulfillments/" + fulfillId + "/congratulate", {
-      method: "POST"
-    })
-      .then((r) => r.json())
-      .then((res) => {
-        if (!res || !res.success || !res.data) {
-          this.showToast((res && res.message) || "🙏 축하는 한 분께 세 번까지 보낼 수 있어요.");
-          countsMap[fulfillId] = MAX_PER_USER;
-          try { localStorage.setItem("chunmyung_congrats_counts", JSON.stringify(countsMap)); } catch (e) {}
-          this.renderFulfillmentPlazaPanel();
-          return;
-        }
-        const updated = res.data;
-        const nextMyCnt = Math.min(MAX_PER_USER, currentMyCnt + 1);
-        countsMap[fulfillId] = nextMyCnt;
-        try {
-          localStorage.setItem("chunmyung_congrats_counts", JSON.stringify(countsMap));
-        } catch (e) {}
-
-        const idx = this.plazaFulfillments.findIndex((f) => f.id === fulfillId);
-        if (idx !== -1) this.plazaFulfillments[idx] = updated;
-        this.renderFulfillmentPlazaPanel();
-
-        this.playTempleBellSound();
-        this.spawnFirework({ x: this.player.x, y: this.player.y + 12, z: this.player.z - 6 }, 0xffd166, 120, 8);
-        this.showToast("👏 " + updated.author + " 님의 소원 성취를 축하했습니다.");
-      })
-      .catch(() => {});
-  }
-
-  async deleteMyWish(wishId) {
-    const idNum = Number(wishId);
-    const idStr = String(wishId);
-    if (!await this.send("소원을 지우지 못했습니다", "DELETE", `wishes/${encodeURIComponent(idStr)}`)) return;
-
-    // 1. 세션 목록에서 제거
-    if (Array.isArray(this.sessionMyWishes)) {
-      this.sessionMyWishes = this.sessionMyWishes.filter((w) => w.id !== idNum && String(w.id) !== idStr);
-    }
-
-    // 2. localStorage (내 소원함 & 타 이용자 소원함)에서 제거
-    let removedText = "";
-    try {
-      const savedMine = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
-      const target = savedMine.find((w) => w.id === idNum || String(w.id) === idStr);
-      if (target && target.text) removedText = target.text;
-      const nextMine = savedMine.filter((w) => w.id !== idNum && String(w.id) !== idStr);
-      localStorage.setItem("chunmyung_wishes", JSON.stringify(nextMine));
-
-      const savedComm = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "[]");
-      const nextComm = savedComm.filter((w) => {
-        if (w.id === idNum || String(w.id) === idStr) return false;
-        if (removedText && w.text === removedText) return false;
-        return true;
-      });
-      localStorage.setItem("chunmyung_community_wishes", JSON.stringify(nextComm));
-    } catch (e) {}
-
-    // 3. 연등광장 서버 캐시 & 성취 목록 & 3D 씬 연등 제거
-    if (Array.isArray(this.plazaWishes)) {
-      this.plazaWishes = this.plazaWishes.filter((w) => w.id !== idNum && String(w.id) !== idStr);
-    }
-    if (Array.isArray(this.plazaFulfillments)) {
-      this.plazaFulfillments = this.plazaFulfillments.filter((f) => f.wishId !== idNum && String(f.wishId) !== idStr);
-    }
-    this.initLanterns();
-
-    this.fetchPlazaServerState();
-
-    // 4. 3D 에마 소원판 & 축하 패널 & App 목록 동기화
-    this.refreshMyWishBoard();
-    this.refreshOtherWishBoard();
-    this.renderFulfillmentPlazaPanel();
-
-    if (window.App) {
-      if (Array.isArray(window.App.communityWishes)) {
-        window.App.communityWishes = window.App.communityWishes.filter((w) => {
-          if (w.id === idNum || String(w.id) === idStr) return false;
-          if (removedText && w.text === removedText) return false;
-          return true;
+    /* ==========================================================================
+       소원 보내고 받기: 광장 서버와 4초마다 맞춘다
+       ========================================================================== */
+    /** 광장 서버에 보내고 결과를 돌려준다. 받아 주지 않으면 까닭을 알리고 null을 준다(적은 글은 그대로 둔다) */
+    async send(failTitle, method, path, body) {
+      // 답을 기다리는 동안 다시 눌러 두 번 보내지 않게 한다
+      const buttons = document.querySelectorAll("dialog[open] .cta:enabled, dialog[open] .pz-btn:enabled");
+      buttons.forEach((b) => { b.disabled = true; });
+      let reason = "인터넷 연결을 확인하고 다시 눌러 주세요.";
+      try {
+        const res = await fetch("/api/plaza/" + path, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: body && JSON.stringify(body)
         });
+        const result = await res.json();
+        if (result.success) return result.data;
+        reason = result.message || reason;
+      } catch (e) {
+        console.warn("광장 서버에 보내지 못했습니다:", e);
+      } finally {
+        buttons.forEach((b) => { b.disabled = false; });
       }
-      if (typeof window.App.renderWishHistory === "function") window.App.renderWishHistory();
-      if (typeof window.App.renderWishPlaza === "function") window.App.renderWishPlaza();
-      if (typeof window.App.renderHomeCommunityWishes === "function") window.App.renderHomeCommunityWishes(0);
+      await ask({ title: failTitle, text: reason });
+      return null;
     }
 
-    // 5. 열린 모달 즉시 갱신
-    const modal = document.getElementById("myWishBoardModal");
-    if (modal && modal.open) {
-      this.openMyWishModal();
-    }
-    const otherModal = document.getElementById("otherWishBoardModal");
-    if (otherModal && otherModal.open && typeof this.openOtherWishesListModal === "function") {
-      this.openOtherWishesListModal(this.otherWishesOffset || 0);
+    /** 소원 걸기. 서버가 받아 준 소원만 이 기기의 두 소원함에 담고 등불로 띄운다 */
+    async hangWish(wish, fromMyBoard = false) {
+      const saved = await this.send("소원을 걸지 못했습니다", "POST", "wishes", wish);
+      if (!saved) return null;
+      for (const [key, max] of [["chunmyung_wishes", 40], ["chunmyung_community_wishes", 60]]) {
+        try {
+          const list = JSON.parse(localStorage.getItem(key) || "[]").filter((w) => w.id !== saved.id);
+          localStorage.setItem(key, JSON.stringify([saved, ...list].slice(0, max)));
+        } catch (e) {}
+      }
+      if (window.App) {
+        window.App.initCommunityWishes();
+        if (!window.App.communityWishes.some((w) => w.id === saved.id)) window.App.communityWishes.unshift(saved);
+        window.App.renderHomeCommunityWishes(0);
+      }
+      this.addPlayerNewLantern(saved, fromMyBoard);
+      this.fetchPlazaServerState();
+      return saved;
     }
 
-    this.showToast("소원을 지웠습니다.");
-  }
-
-  async reportWishFulfilled(wishId, storyText) {
-    const story = (storyText || "").trim();
-    if (!story) {
-      alert("소원이 어떻게 이루어졌는지 한 줄 적어주세요.");
-      return;
+    startPlazaServerSync() {
+      this.ensureFulfillmentPlazaPanel();
+      this.fetchPlazaServerState();
+      if (this.plazaPollTimer) clearInterval(this.plazaPollTimer);
+      this.plazaPollTimer = setInterval(() => {
+        if (this.isRunning) {
+          this.fetchPlazaServerState();
+        }
+      }, 4000);
     }
-    const target = this.loadMyWishes().find((w) => w.id === wishId) || {};
-    const news = await this.send("소식을 전하지 못했습니다", "POST", "fulfillments", {
-      wishId,
-      author: target.author || this.player.name || "월등재 도반",
-      category: target.category,
-      wishText: target.text,
-      fulfillmentStory: story
-    });
-    if (!news) return;
 
-    for (const key of ["chunmyung_wishes", "chunmyung_community_wishes"]) {
+    stopPlazaServerSync() {
+      if (this.plazaPollTimer) {
+        clearInterval(this.plazaPollTimer);
+        this.plazaPollTimer = null;
+      }
+    }
+
+    fetchPlazaServerState() {
+      if (!this.isRunning) return;
+      fetch("/api/plaza/state")
+        .then((r) => r.json())
+        .then((res) => {
+          if (!res || !res.success || !res.data) return;
+          const serverWishes = res.data.wishes || [];
+          const serverFulfillments = res.data.fulfillments || [];
+
+          // 서버 목록을 기준으로 한다. 서버에 없는 소원은 내 것만 남긴다(남의 소원은 작성자가 지운 것이다).
+          if (serverWishes.length > 0) {
+            try {
+              const mine = new Set(this.loadMyWishes().map((w) => w.id));
+              const onServer = new Set(serverWishes.map((w) => w.id));
+              const localOnly = this.loadOtherWishes().filter((w) => mine.has(w.id) && !onServer.has(w.id));
+              const merged = [...serverWishes, ...localOnly];
+              localStorage.setItem("chunmyung_community_wishes", JSON.stringify(merged.slice(0, 60)));
+              if (window.App) {
+                window.App.communityWishes = merged;
+              }
+              // 누가 소원을 걸거나 지우면 하늘의 연등도 바꾼다(내 소원이 올라가는 중에는 기다린다)
+              const ids = merged.slice(0, 60).map((w) => w.id).join();
+              if (!this.focusLaunch && ids !== this.lanternIds) this.initLanterns();
+            } catch (e) {}
+            this.syncCheers(serverWishes);
+            this.refreshOtherWishBoard();
+          }
+
+          // 새로운 성취 소식이 도착했는지 확인
+          if (serverFulfillments.length > this.plazaFulfillments.length) {
+            this.fulfillmentPanelDismissed = false;
+            const newest = serverFulfillments[0];
+            this.celebrate();
+            this.showBlessing(
+              "🎊",
+              "[연등광장 소원 성취] " + newest.author + " 도반님의 소원이 이루어졌습니다!",
+              "\"" + newest.fulfillmentStory + "\"",
+              6000
+            );
+          }
+          this.plazaFulfillments = serverFulfillments;
+          this.renderFulfillmentPlazaPanel();
+        })
+        .catch(() => {});
+    }
+
+    /* 다른 사람이 보낸 응원 수를 떠 있는 연등과 내 소원함에 반영 */
+    syncCheers(serverWishes) {
+      const cheers = new Map(serverWishes.map((w) => [w.id, w.cheers]));
+      const apply = (w) => {
+        if (!cheers.has(w.id) || cheers.get(w.id) === w.cheers) return false;
+        w.cheers = cheers.get(w.id);
+        return true;
+      };
+      this.lanterns.forEach(apply);
+      this.sessionMyWishes.forEach(apply);
       try {
-        const list = JSON.parse(localStorage.getItem(key) || "[]");
-        list.filter((w) => w.id === wishId).forEach((w) => Object.assign(w, { fulfilled: true, fulfillmentStory: story }));
-        localStorage.setItem(key, JSON.stringify(list));
+        const mine = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
+        if (mine.filter(apply).length > 0) {
+          localStorage.setItem("chunmyung_wishes", JSON.stringify(mine));
+          this.refreshMyWishBoard();
+        }
       } catch (e) {}
     }
-    this.fulfillmentPanelDismissed = false;
-    this.plazaFulfillments.unshift(news);
-    this.renderFulfillmentPlazaPanel();
-    if (document.getElementById("myWishBoardModal").open) this.openMyWishModal();
 
-    this.spawnFirework({ x: this.player.x, y: this.player.y + 14, z: this.player.z - 8 }, 0xffd166, 180, 10);
-    this.playFireworkSound();
-    this.showBlessing(
-      "🎊",
-      "이루어진 소식을 광장에 전했습니다",
-      "광장에 있는 도반들이 축하를 보내드릴 거예요",
-      6200
-    );
-  }
-
-  /* ==========================================================================
-     내 소원함 (서쪽 벽 x=-28.0) & 반대편 타 이용자 소원함 (동쪽 벽 x=+28.0)
-     ========================================================================== */
-  buildMyWishBoard() {
-    const g = new THREE.Group();
-    g.position.set(-28.0, 3.85, -40.5);
-
-    const wood = new THREE.MeshStandardMaterial({ color: 0x4a2a16, roughness: 0.7 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1d120b, roughness: 0.8 });
-
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.6, 8.6), wood);
-    back.position.set(0, 3.0, 0);
-    g.add(back);
-
-    for (const z of [-4.5, 4.5]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.4, 0.6), dark);
-      post.position.set(0.1, 3.2, z);
-      g.add(post);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 10.2), dark);
-    beam.position.set(0.1, 6.4, 0);
-    g.add(beam);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 10.8), new THREE.MeshStandardMaterial({ color: 0x182028, roughness: 0.7 }));
-    roof.position.set(0.35, 6.75, 0);
-    roof.rotation.z = -0.22;
-    g.add(roof);
-
-    this.wishBoardPlaques = new THREE.Group();
-    g.add(this.wishBoardPlaques);
-
-    this.wishBoardGroup = g;
-    this.scene.add(g);
-  }
-
-  /* 사찰 내부 내 소원함 정반대편(동쪽 벽 x=+28.0, z=-40.5)에 동일한 형태로 타 이용자 소원함 배치 */
-  buildOtherWishBoard() {
-    const g = new THREE.Group();
-    g.position.set(28.0, 3.85, -40.5);
-
-    const wood = new THREE.MeshStandardMaterial({ color: 0x4a2a16, roughness: 0.7 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1d120b, roughness: 0.8 });
-
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.6, 8.6), wood);
-    back.position.set(0, 3.0, 0);
-    g.add(back);
-
-    for (const z of [-4.5, 4.5]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.4, 0.6), dark);
-      post.position.set(-0.1, 3.2, z);
-      g.add(post);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 10.2), dark);
-    beam.position.set(-0.1, 6.4, 0);
-    g.add(beam);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 10.8), new THREE.MeshStandardMaterial({ color: 0x182028, roughness: 0.7 }));
-    roof.position.set(-0.35, 6.75, 0);
-    roof.rotation.z = 0.22;
-    g.add(roof);
-
-    this.otherWishBoardPlaques = new THREE.Group();
-    g.add(this.otherWishBoardPlaques);
-
-    this.otherWishBoardGroup = g;
-    this.scene.add(g);
-  }
-
-  loadMyWishes() {
-    let list = [];
-    try {
-      list = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
-      if (!Array.isArray(list)) list = [];
-    } catch (e) {
-      list = [];
-    }
-    for (const s of this.sessionMyWishes) {
-      if (!list.some((w) => w.id === s.id)) list.unshift(s);
-    }
-    return list;
-  }
-
-  loadOtherWishes() {
-    let list = [];
-    try {
-      list = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "[]");
-      if (!Array.isArray(list)) list = [];
-    } catch (e) {
-      list = [];
-    }
-    if (list.length === 0 && window.App && Array.isArray(window.App.communityWishes)) {
-      list = window.App.communityWishes;
-    }
-    return list;
-  }
-
-  makePlaqueTexture(wish) {
-    const cv = document.createElement("canvas");
-    cv.width = 160;
-    cv.height = 140;
-    const x = cv.getContext("2d");
-    x.fillStyle = wish && wish.fulfilled ? "#fde68a" : "#d9a066";
-    x.strokeStyle = wish && wish.fulfilled ? "#d97706" : "#5b3416";
-    x.lineWidth = 6;
-    x.beginPath();
-    x.moveTo(80, 6);
-    x.lineTo(154, 34);
-    x.lineTo(154, 134);
-    x.lineTo(6, 134);
-    x.lineTo(6, 34);
-    x.closePath();
-    x.fill();
-    x.stroke();
-    x.fillStyle = "#8c1d1d";
-    x.beginPath();
-    x.arc(80, 24, 5, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = "#3b1d0a";
-    x.textAlign = "center";
-    x.font = "bold 16px 'Noto Serif JP','Noto Serif KR',serif";
-    x.fillText(wish && wish.fulfilled ? "成就" : "祈 願", 80, 54);
-    x.font = "bold 12px 'Noto Serif KR',sans-serif";
-    const text = ((wish && wish.text) || "").replace(/\s+/g, " ");
-    const lines = [text.slice(0, 9), text.slice(9, 18), text.slice(18, 26) + (text.length > 26 ? "…" : "")];
-    lines.forEach((ln, i) => x.fillText(ln, 80, 78 + i * 18));
-    return new THREE.CanvasTexture(cv);
-  }
-
-  refreshMyWishBoard() {
-    if (!this.wishBoardPlaques) return;
-    const grp = this.wishBoardPlaques;
-    while (grp.children.length) {
-      const ch = grp.children[0];
-      grp.remove(ch);
-      if (ch.material && ch.material.map) ch.material.map.dispose();
-      if (ch.material) ch.material.dispose();
-      if (ch.geometry) ch.geometry.dispose();
+    /** 기쁜 소식이 있을 때 마당 위 하늘에 불꽃을 올린다. 법당 안에 있으면 열린 문 너머로 보인다 */
+    celebrate() {
+      const p = this.player, indoor = this.inHall(p.x, p.z), a = this.cameraOrbit.azimuth, way = indoor ? [0, 1] : [-Math.sin(a), -Math.cos(a)];
+      const x0 = indoor ? 0 : this.camera.position.x, z0 = indoor ? -30 : this.camera.position.z;
+      [[0, 46, 24, "#ffd48a", 200, 14], [0.5, 54, 30, "#ff93a8", 130, 12], [1.0, 50, 27, "#b6edc4", 130, 12]].forEach(([delay, far, y, hex, count, speed], k) => {
+        const side = [0, -13, 12][k];
+        this.timeline.push({ delay, fn: () => this.spawnFirework({ x: x0 + way[0] * far - way[1] * side, y: y + (indoor ? -14 : 0), z: z0 + way[1] * far + way[0] * side }, hex, count, speed) });
+        this.timeline.push({ delay: delay + 0.25, fn: () => this.playFireworkSound() });
+      });
     }
 
-    const wishes = this.loadMyWishes();
-    const shown = wishes.slice(0, 12);
-    shown.forEach((w, i) => {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
-      const plaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.5, 1.3),
-        new THREE.MeshBasicMaterial({ map: this.makePlaqueTexture(w), transparent: true, color: 0xdddddd })
-      );
-      plaque.position.set(0.25, 4.5 - row * 1.6, (col - 1.5) * 1.95);
-      plaque.rotation.y = Math.PI / 2;
-      grp.add(plaque);
-    });
-
-    const cv = document.createElement("canvas");
-    cv.width = 512;
-    cv.height = 128;
-    const x = cv.getContext("2d");
-    x.fillStyle = "rgba(24,14,8,0.9)";
-    x.strokeStyle = "#d4a359";
-    x.lineWidth = 6;
-    x.beginPath();
-    x.roundRect(6, 6, 500, 116, 18);
-    x.fill();
-    x.stroke();
-    x.fillStyle = "#fde68a";
-    x.textAlign = "center";
-    x.textBaseline = "middle";
-    x.font = "bold 38px 'Noto Serif KR',sans-serif";
-    x.fillText("📜 내 소원함 (" + wishes.length + ")", 256, 66);
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
-    sign.scale.set(5.8, 1.4, 1);
-    sign.position.set(0.7, 8.0, 0);
-    grp.add(sign);
-  }
-
-  refreshOtherWishBoard() {
-    if (!this.otherWishBoardPlaques) return;
-    const grp = this.otherWishBoardPlaques;
-    while (grp.children.length) {
-      const ch = grp.children[0];
-      grp.remove(ch);
-      if (ch.material && ch.material.map) ch.material.map.dispose();
-      if (ch.material) ch.material.dispose();
-      if (ch.geometry) ch.geometry.dispose();
+    /* ==========================================================================
+       이루어진 소원 소식과 축하
+       ========================================================================== */
+    ensureFulfillmentPlazaPanel() {
+      this.fulfillmentPanelEl = document.getElementById("wishPlazaFulfillmentPanel");
+      this.renderFulfillmentPlazaPanel();
     }
 
-    const wishes = this.loadOtherWishes();
-    const shown = wishes.slice(0, 12);
-    shown.forEach((w, i) => {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
-      const plaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.5, 1.3),
-        new THREE.MeshBasicMaterial({ map: this.makePlaqueTexture(w), transparent: true, color: 0xdddddd })
-      );
-      plaque.position.set(-0.25, 4.5 - row * 1.6, (col - 1.5) * 1.95);
-      plaque.rotation.y = -Math.PI / 2;
-      grp.add(plaque);
-    });
-
-    const cv = document.createElement("canvas");
-    cv.width = 512;
-    cv.height = 128;
-    const x = cv.getContext("2d");
-    x.fillStyle = "rgba(24,14,8,0.9)";
-    x.strokeStyle = "#f59e0b";
-    x.lineWidth = 6;
-    x.beginPath();
-    x.roundRect(6, 6, 500, 116, 18);
-    x.fill();
-    x.stroke();
-    x.fillStyle = "#fde68a";
-    x.textAlign = "center";
-    x.textBaseline = "middle";
-    x.font = "bold 38px 'Noto Serif KR',sans-serif";
-    x.fillText("🏮 다른 사람들의 소원함 (" + wishes.length + ")", 256, 66);
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
-    sign.scale.set(5.8, 1.4, 1);
-    sign.position.set(-0.7, 8.0, 0);
-    grp.add(sign);
-  }
-
-  /* 타 이용자 소원함 클릭/상호작용 시: "타 이용자의 소원을 보시겠습니까 ?" 예 / 아니요 (나가기 시 사주화면이 아닌 연등광장으로 복귀!) */
-  openWindow(id, html, wide) {
-    let dialog = document.getElementById(id);
-    if (!dialog) {
-      dialog = document.createElement("dialog");
-      dialog.id = id;
-      dialog.className = "pz-window" + (wide ? " wide" : "");
-      dialog.onclick = (e) => {
-        if (e.target === dialog) this.closeSubModal(id);
-      };
-      document.body.appendChild(dialog);
-    }
-    dialog.innerHTML = html;
-    openDialog(dialog);
-  }
-
-  windowHead(id, title) {
-    return `
-      <div class="pz-head">
-        <h3>${title}</h3>
-        <button type="button" class="pz-close" aria-label="닫기" onclick="WishPlaza.closeSubModal('${id}')">✕</button>
-      </div>`;
-  }
-
-  promptViewOtherWishes() {
-    const id = "otherWishConfirmModal";
-    this.openWindow(id, `
-      ${this.windowHead(id, "다른 사람들의 소원을 볼까요?")}
-      <p class="pz-note">광장에 온 분들이 걸어 둔 소원입니다. 마음에 닿는 소원에 응원을 보내보세요.</p>
-      <div class="pz-row">
-        <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">아니요</button>
-        <button type="button" class="cta" onclick="WishPlaza.closeSubModal('${id}');WishPlaza.openOtherWishesListModal(0)">볼게요</button>
-      </div>
-    `);
-  }
-
-  /* 다른 사람들의 소원함 (한 쪽에 8개씩) */
-  openOtherWishesListModal(offset = 0) {
-    const allWishes = this.loadOtherWishes();
-    const limit = 8;
-    const total = allWishes.length;
-    const maxOffset = Math.max(0, Math.floor(Math.max(0, total - 1) / limit) * limit);
-    const safeOffset = Math.max(0, Math.min(offset, maxOffset));
-    this.otherWishOffset = safeOffset;
-    const slice = allWishes.slice(safeOffset, safeOffset + limit);
-
-    let cheeredIds = [];
-    try {
-      cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
-    } catch (e) {}
-
-    const id = "otherWishesListModal";
-    const totalPages = Math.max(1, Math.ceil(total / limit));
-    const currentPage = Math.floor(safeOffset / limit) + 1;
-    const cards = slice.map((w) => {
-      const cheered = cheeredIds.includes(w.id);
-      return `
-        <div class="pz-card${w.fulfilled ? " done" : ""}">
-          <div class="pz-meta"><span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || "익명의 도반")}</span><span>${escapeHtml(w.date)}</span></div>
-          <p>${escapeHtml(w.text)}</p>
-          ${w.fulfilled ? `<p class="pz-done">🎊 이루어졌어요. ${escapeHtml(w.fulfillmentStory || "")}</p>` : ""}
-          <div class="pz-meta">
-            <span>응원 ${Number(w.cheers) || 1}</span>
-            <button type="button" class="pz-btn${cheered ? " on" : ""}" onclick="WishPlaza.cheerOtherWishFromPlaza(${Number(w.id)})">${cheered ? "응원했어요" : "응원하기"}</button>
-          </div>
-        </div>`;
-    }).join("");
-    const pageBtn = (label, off, state) =>
-      `<button type="button" class="pz-btn${state === "on" ? " primary" : ""}" ${state === "off" ? "disabled" : ""} onclick="WishPlaza.openOtherWishesListModal(${off})">${label}</button>`;
-    const pages = Array.from({ length: totalPages }, (_, p) =>
-      pageBtn(p + 1, p * limit, p + 1 === currentPage ? "on" : "")).join("");
-
-    this.openWindow(id, `
-      ${this.windowHead(id, "다른 사람들의 소원함")}
-      <p class="pz-note">${total === 0 ? "아직 걸린 소원이 없습니다." : `모두 ${total}개 가운데 ${safeOffset + 1}–${safeOffset + slice.length}번째 소원입니다.`}</p>
-      <div class="pz-grid">${cards}</div>
-      ${totalPages > 1 ? `
-        <div class="pz-pages">
-          ${pageBtn("이전", Math.max(0, safeOffset - limit), safeOffset === 0 ? "off" : "")}
-          ${pages}
-          ${pageBtn("다음", Math.min(maxOffset, safeOffset + limit), safeOffset >= maxOffset ? "off" : "")}
-        </div>` : ""}
-      <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
-    `, true);
-  }
-
-  cheerOtherWishFromPlaza(wishId) {
-    if (window.App && typeof window.App.cheerWish === "function") {
-      window.App.cheerWish(wishId);
-    } else {
-      this.cheerLantern(wishId);
-    }
-    this.openOtherWishesListModal(this.otherWishOffset || 0);
-  }
-
-  closeSubModal(modalId) {
-    const el = document.getElementById(modalId);
-    if (el) {
-      if (typeof el.close === "function") el.close();
-      else el.removeAttribute("open");
-    }
-    // 창을 닫아도 광장에 그대로 머문다
-    if (this.container && this.container.classList.contains("hidden")) {
-      this.container.classList.remove("hidden");
-    }
-    if (this.canvas) this.canvas.focus();
-  }
-
-  /* 내 소원함에서 소원 걸기: 다른 사람들의 소원함에도 함께 걸린다 */
-  async submitWishFromMyBoard() {
-    const catEl = document.getElementById("myBoardWishCategory");
-    const authorEl = document.getElementById("myBoardWishAuthor");
-    const textEl = document.getElementById("myBoardWishText");
-
-    const category = (catEl && catEl.value) || "🌿 건강·장수";
-    const author = ((authorEl && authorEl.value) || "").trim() || this.player.name || "월등재 도반";
-    const text = ((textEl && textEl.value) || "").trim();
-
-    if (!text) {
-      alert("소원을 한 줄 적어주세요.");
-      if (textEl) textEl.focus();
-      return;
-    }
-
-    const saved = await this.hangWish({ id: createWishId(), category, author, text }, true);
-    if (!saved) return;
-    if (document.getElementById("myWishBoardModal").open) this.openMyWishModal();
-    this.showBlessing(
-      "📜",
-      "소원을 걸었습니다",
-      "소원이 이루어졌다면, 다시 와서 알려주세요 ✨",
-      6000
-    );
-  }
-
-  openMyWishModal() {
-    const id = "myWishBoardModal";
-    const wishes = this.loadMyWishes();
-    const author = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.player.name || "월등재 도반";
-    const categories = ["🌿 건강·장수", "🎓 시험·합격", "💰 재물·번창", "💖 애정·인연", "🏡 가족·화목", "🕊️ 마음·평안"];
-    const list = wishes.map((w) => {
-      const wid = Number(w.id);
-      return `
-        <div class="pz-card${w.fulfilled ? " done" : ""}">
-          <div class="pz-meta"><span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || author)}</span><span>${escapeHtml(w.date)}</span></div>
-          <p>${escapeHtml(w.text)}</p>
-          ${w.fulfilled
-            ? `<p class="pz-done">🎊 이루어졌어요. ${escapeHtml(w.fulfillmentStory || "")}</p>`
-            : `<div class="pz-row">
-                <input type="text" id="fulfillInput-${wid}" class="field" maxlength="120" aria-label="이루어진 소식" placeholder="이루어졌다면 소식을 적어주세요">
-                <button type="button" class="pz-btn" onclick="WishPlaza.reportWishFulfilled(${wid}, document.getElementById('fulfillInput-${wid}').value)">알리기</button>
-              </div>`}
-          <div class="pz-meta">
-            <span>응원 ${Number(w.cheers) || 0}</span>
-            <button type="button" class="pz-btn" onclick="WishPlaza.deleteMyWish(${wid})">지우기</button>
-          </div>
-        </div>`;
-    }).join("");
-
-    this.openWindow(id, `
-      ${this.windowHead(id, "내 소원함")}
-      <p class="pz-note">여기에 건 소원은 광장에 온 다른 분들도 읽고 응원할 수 있어요.</p>
-      <p class="pz-notice">🙏 소원이 이루어졌다면, 다시 와서 알려주세요</p>
-      <div class="pz-card form-stack">
-        <div class="time-row">
-          <select id="myBoardWishCategory" class="field" aria-label="소원 분야">${categories.map((c) => `<option>${c}</option>`).join("")}</select>
-          <input type="text" id="myBoardWishAuthor" class="field" maxlength="15" value="${escapeHtml(author)}" aria-label="이름" placeholder="이름">
-        </div>
-        <textarea id="myBoardWishText" class="field" rows="3" maxlength="120" aria-label="소원" placeholder="바라는 일을 적어주세요"></textarea>
-        <button type="button" class="cta" onclick="WishPlaza.submitWishFromMyBoard()">소원 걸기</button>
-      </div>
-      <h4>${wishes.length ? `내가 건 소원 ${wishes.length}개` : "아직 건 소원이 없습니다"}</h4>
-      ${list}
-      <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
-    `);
-  }
-
-  /* ==========================================================================
-     동전 연못 (投銭池): 실제 착지 좌표가 구멍(반경 0.26m) 안에 정확히 들어갈 때만 성공 판정!
-     ========================================================================== */
-  buildCoinPond() {
-    const g = new THREE.Group();
-    g.position.set(-18, 0, 8);
-
-    const stone = new THREE.MeshStandardMaterial({ color: 0x4a4239, roughness: 0.9 });
-
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(3.9, 0.4, 10, 36), stone);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = 0.3;
-    g.add(rim);
-
-    const water = new THREE.Mesh(
-      new THREE.CircleGeometry(3.6, 40),
-      new THREE.MeshStandardMaterial({ color: 0x0a2a44, roughness: 0.12, metalness: 0.6, transparent: true, opacity: 0.93 })
-    );
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.22;
-    g.add(water);
-
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.SphereGeometry(0.45 + (i % 3) * 0.12, 8, 8), stone);
-      rock.scale.y = 0.6;
-      rock.position.set(Math.cos(a) * 4.45, 0.2, Math.sin(a) * 4.45);
-      g.add(rock);
-    }
-
-    // 가운데 구멍 바위
-    const holeStone = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 0.95, 20), new THREE.MeshStandardMaterial({ color: 0x3a342d, roughness: 0.85 }));
-    holeStone.position.y = 0.475;
-    g.add(holeStone);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-    hole.rotation.x = -Math.PI / 2;
-    hole.position.y = 0.965;
-    g.add(hole);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.43, 0.07, 8, 24),
-      new THREE.MeshStandardMaterial({ color: 0xd4a359, emissive: 0x7a5410, emissiveIntensity: 0.6, metalness: 0.8, roughness: 0.3 })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.97;
-    g.add(ring);
-
-    // 안내 푯말
-    const postMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.4, 0.22), new THREE.MeshStandardMaterial({ color: 0x2a170e, roughness: 0.8 }));
-    postMesh.position.set(5.3, 1.2, 0);
-    g.add(postMesh);
-    const cv = document.createElement("canvas");
-    cv.width = 512;
-    cv.height = 128;
-    const x = cv.getContext("2d");
-    x.fillStyle = "rgba(30,19,12,0.92)";
-    x.strokeStyle = "#d4a359";
-    x.lineWidth = 6;
-    x.beginPath();
-    x.roundRect(6, 6, 500, 116, 18);
-    x.fill();
-    x.stroke();
-    x.fillStyle = "#fde68a";
-    x.textAlign = "center";
-    x.textBaseline = "middle";
-    x.font = "bold 36px 'Noto Serif KR',sans-serif";
-    x.fillText("🪙 投銭池 · 구멍 정중앙 조준 [C/클릭]", 256, 66);
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
-    sign.scale.set(5.8, 1.4, 1);
-    sign.position.set(5.3, 3.2, 0);
-    g.add(sign);
-
-    this.coinHole = new THREE.Vector3(-18, 0.97, 8);
-    this.coinPondGroup = g;
-    this.scene.add(g);
-  }
-
-  throwCoin(clickedPoint) {
-    if (this.player.isPraying) return;
-    const nowMs = performance.now();
-    if (nowMs < this.coinCooldownUntil) return;
-
-    const hole = this.coinHole;
-    const dx = hole.x - this.player.x;
-    const dz = hole.z - this.player.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 11.5) {
-      this.showToast("🪙 연못에 조금 더 가까이 다가가 주세요 (연못 가운데 작은 구멍을 노려요)");
-      return;
-    }
-    this.coinCooldownUntil = nowMs + 1400;
-
-    // 1. 실제 착지 좌표(land.x, land.z) 계산:
-    // - 마우스로 연못/구멍을 직접 클릭한 경우: 클릭한 3D 지점을 조준점으로 삼고 미세한 손떨림(±0.14m)만 반영
-    // - 키보드 [C] 키로 던진 경우: 캐릭터가 실제로 바라보는 방향(rotationY)과 거리 기반으로 착지점 산출
-    let aimX;
-    let aimZ;
-    if (clickedPoint && typeof clickedPoint.x === "number" && typeof clickedPoint.z === "number") {
-      const jitterR = Math.random() * 0.14;
-      const jitterA = Math.random() * Math.PI * 2;
-      aimX = clickedPoint.x + Math.cos(jitterA) * jitterR;
-      aimZ = clickedPoint.z + Math.sin(jitterA) * jitterR;
-      this.player.rotationY = Math.atan2(aimX - this.player.x, aimZ - this.player.z);
-    } else {
-      const headingToHole = Math.atan2(dx, dz);
-      let diff = headingToHole - this.player.rotationY;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-
-      // 캐릭터가 구멍 방향을 거의 바라보고 있으면(±30도 이내) 구멍 쪽으로 던지되 거리/각도 오차와 손떨림 반영
-      const throwAngle = Math.abs(diff) < 0.55 ? headingToHole + diff * 0.35 : this.player.rotationY;
-      const throwDist = d + (Math.random() - 0.5) * 0.55;
-      const lateralJitter = (Math.random() - 0.5) * 0.38;
-      aimX = this.player.x + Math.sin(throwAngle) * throwDist + Math.cos(throwAngle) * lateralJitter;
-      aimZ = this.player.z + Math.cos(throwAngle) * throwDist - Math.sin(throwAngle) * lateralJitter;
-    }
-
-    // 2. 구멍 중심(-18, 8)과 실제 동전 착지점(aimX, aimZ) 사이의 정확한 거리 판정
-    // 구멍 검은 개구부 반경 = 0.40m, 동전 반경 = 0.18m → 중심 거리 0.25m 이내일 때만 테두리에 걸리지 않고 구멍 안으로 쏙 들어감!
-    const exactDist = Math.hypot(aimX - hole.x, aimZ - hole.z);
-    const HOLE_INNER_RADIUS = 0.25;
-    const ROCK_OUTER_RADIUS = 1.18;
-
-    const isExactHoleIn = exactDist <= HOLE_INNER_RADIUS;
-    const isHitRockRim = !isExactHoleIn && exactDist <= ROCK_OUTER_RADIUS;
-
-    const land = { x: aimX, z: aimZ };
-    const targetSurfaceY = (isExactHoleIn || isHitRockRim) ? 0.98 : 0.24;
-
-    const coin = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.18, 0.05, 18),
-      new THREE.MeshStandardMaterial({ color: 0xffd34d, emissive: 0x9a6400, emissiveIntensity: 0.55, metalness: 0.92, roughness: 0.22 })
-    );
-    const sx = this.player.x;
-    const sy = this.player.y + 2.1;
-    const sz = this.player.z;
-    coin.position.set(sx, sy, sz);
-    this.scene.add(coin);
-
-    const dur = 0.95;
-    const arc = 2.8 + d * 0.22;
-    let t = 0;
-    let phase = "flight";
-    let postT = 0;
-    const bounceDirX = exactDist > 0.001 ? (aimX - hole.x) / exactDist : 1;
-    const bounceDirZ = exactDist > 0.001 ? (aimZ - hole.z) / exactDist : 0;
-
-    this.fxList.push({
-      update: (dt) => {
-        if (phase === "flight") {
-          t += dt;
-          const u = Math.min(1, t / dur);
-          coin.position.x = sx + (land.x - sx) * u;
-          coin.position.z = sz + (land.z - sz) * u;
-          coin.position.y = sy + (targetSurfaceY - sy) * u + Math.sin(Math.PI * u) * arc;
-          coin.rotation.x += dt * 13;
-          coin.rotation.z += dt * 6;
-          if (u < 1) return false;
-
-          if (isExactHoleIn) {
-            // 구멍 정중앙 진입! 동전이 구멍 안으로 수직 낙하하는 모습을 보여줌
-            phase = "sink_in_hole";
-            coin.position.set(land.x, 0.97, land.z);
-            coin.rotation.set(0, 0, 0);
-            return false;
-          } else if (isHitRockRim) {
-            // 바위/황금 테두리에 맞고 물속으로 튕겨 나감!
-            phase = "rim_bounce";
-            return false;
-          } else {
-            // 구멍 밖 연못 물속에 직접 착수
-            this.scene.remove(coin);
-            coin.geometry.dispose();
-            coin.material.dispose();
-            this.onCoinLanded("water_miss", land, exactDist);
-            return true;
-          }
-        } else if (phase === "sink_in_hole") {
-          postT += dt;
-          const su = Math.min(1, postT / 0.32);
-          coin.position.y = 0.97 - su * 0.55;
-          coin.scale.setScalar(1 - su * 0.45);
-          if (su < 1) return false;
-          this.scene.remove(coin);
-          coin.geometry.dispose();
-          coin.material.dispose();
-          this.onCoinLanded("hole_in", land, exactDist);
-          return true;
-        } else if (phase === "rim_bounce") {
-          postT += dt;
-          const bu = Math.min(1, postT / 0.36);
-          coin.position.x = land.x + bounceDirX * bu * 0.95;
-          coin.position.z = land.z + bounceDirZ * bu * 0.95;
-          coin.position.y = 0.98 + Math.sin(Math.PI * bu) * 0.55 - bu * 0.74;
-          coin.rotation.x += dt * 18;
-          if (bu < 1) return false;
-          const splashPos = { x: coin.position.x, z: coin.position.z };
-          this.scene.remove(coin);
-          coin.geometry.dispose();
-          coin.material.dispose();
-          this.onCoinLanded("rim_miss", splashPos, exactDist);
-          return true;
-        }
-        return true;
-      }
-    });
-  }
-
-  spawnRipple(x, z) {
-    const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.2, 0.3, 28),
-      new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.26, z);
-    this.scene.add(mesh);
-    let life = 1.0;
-    this.fxList.push({
-      update: (dt) => {
-        life -= dt;
-        mesh.scale.addScalar(dt * 5);
-        mesh.material.opacity = Math.max(0, life * 0.9);
-        if (life > 0) return false;
-        this.scene.remove(mesh);
-        mesh.geometry.dispose();
-        mesh.material.dispose();
-        return true;
-      }
-    });
-  }
-
-  onCoinLanded(outcome, land, exactDist) {
-    if (outcome === "hole_in") {
-      let wins = 0;
+    getMyCongratsMap() {
       try {
-        wins = parseInt(localStorage.getItem("chunmyung_coin_wins") || "0", 10) + 1;
-        localStorage.setItem("chunmyung_coin_wins", String(wins));
-      } catch (e) { wins = 1; }
-
-      this.playCoinChime();
-      this.spawnCheerSparkles({ x: this.coinHole.x, y: 1.4, z: this.coinHole.z });
-      this.spawnRipple(this.coinHole.x, this.coinHole.z);
-      const LUCK = [
-        "오늘 던진 동전 한 닢이 큰 행운이 되어 돌아올 거예요",
-        "하는 일마다 술술 풀리는 하루가 될 거예요",
-        "당신 곁에 좋은 사람들이 가득 모여들 거예요",
-        "지금의 고단함은 곧 환한 웃음으로 바뀔 거예요",
-        "뜻밖의 기쁜 소식이 찾아올 거예요",
-        "건강하고 평안한 날들이 이어질 거예요",
-        "바라는 일이 하나씩 이루어질 거예요",
-        "재물운이 가득 차오르는 한 해가 될 거예요",
-        "당신은 사랑받기에 충분한 사람이에요",
-        "좋은 일만 가득할 거예요. 언제나 응원합니다!"
-      ];
-      const msg = LUCK[Math.floor(Math.random() * LUCK.length)];
-      this.showBlessing("🪙", "쏙! 동전이 구멍 정중앙에 정확히 들어갔어요! (누적 " + wins + "회)", msg, 5600);
-    } else if (outcome === "rim_miss") {
-      this.playSplashSound();
-      this.spawnRipple(land.x, land.z);
-      this.showToast("🪨 쨍그랑! 구멍 테두리 바위에 맞고 튕겨 나갔어요 (중심 오차 " + Math.round(exactDist * 100) + "cm). 검은 구멍 정중앙을 정확히 클릭해보세요!");
-    } else {
-      this.playSplashSound();
-      this.spawnRipple(land.x, land.z);
-      this.showToast("💦 퐁당! 구멍에 들어가지 않고 물속에 빠졌어요 (구멍과 " + exactDist.toFixed(2) + "m 거리). 가운데 작은 검은 구멍 안을 정확히 조준해 던져보세요!");
-    }
-  }
-
-  /* 상호작용 근접 판정 및 힌트 표시 */
-  updateHints() {
-    const px = this.player.x;
-    const pz = this.player.z;
-    this.isNearWishBoard = pz < -34 && Math.hypot(px + 26.5, pz + 40.5) < 6.5;
-    this.isNearOtherWishBoard = pz < -34 && Math.hypot(px - 26.5, pz + 40.5) < 6.5;
-    this.isNearCoinPond = Math.hypot(px + 18, pz - 8) < 11.5;
-
-    // Check nearby other user for 90-degree greeting
-    this.nearbyOtherUser = null;
-    let closestUserDist = 5.4;
-    for (const u of this.otherUsers || []) {
-      const d = Math.hypot(u.x - px, u.z - pz);
-      if (d < closestUserDist && Math.abs(u.y - this.player.y) < 1.5) {
-        closestUserDist = d;
-        this.nearbyOtherUser = u;
+        const obj = JSON.parse(localStorage.getItem("chunmyung_congrats_counts") || "{}");
+        return (obj && typeof obj === "object" && !Array.isArray(obj)) ? obj : {};
+      } catch (e) {
+        return {};
       }
     }
 
-    if (!this.hintEl) return;
-    let text = "";
-    const touch = window.matchMedia("(pointer: coarse)").matches;
-    const open = touch ? "소원판을 누르면" : "소원판을 클릭하거나 E 키를 누르면";
-    if (this.player.isPraying) text = "";
-    else if (this.nearbyOtherUser) text = "🙇 " + (touch ? "인사 버튼을 누르면 " : "G 키를 누르면 ") + this.nearbyOtherUser.name + " 님과 인사합니다";
-    else if (this.isNearWishBoard) text = "📜 " + open + " 내 소원함이 열립니다";
-    else if (this.isNearOtherWishBoard) text = "🏮 " + open + " 다른 사람들의 소원함이 열립니다";
-    else if (this.isNearCoinPond) text = "🪙 가운데 검은 구멍을 " + (touch ? "눌러" : "클릭하거나 C 키를 눌러") + " 동전을 던져보세요";
-    if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
-    this.hintEl.classList.toggle("hidden", !text);
-  }
+    renderFulfillmentPlazaPanel() {
+      if (!this.fulfillmentPanelEl) return;
+      const list = (this.plazaFulfillments || []).slice(0, 2);
 
-  spawnCheerSparkles(pos) {
-    const particleCount = 32;
-    const geo = new THREE.BufferGeometry();
-    const positions = new Float32Array(particleCount * 3);
-    const velocities = [];
+      // 이루어진 소원이 있을 때만 보여준다
+      const hide = list.length === 0 || this.fulfillmentPanelDismissed;
+      this.fulfillmentPanelEl.classList.toggle("hidden", !!hide);
+      if (hide) return;
 
-    for (let i = 0; i < particleCount; i++) {
-      positions[i * 3] = pos.x;
-      positions[i * 3 + 1] = pos.y + 0.5;
-      positions[i * 3 + 2] = pos.z;
-      velocities.push(
-        (Math.random() - 0.5) * 4.8,
-        Math.random() * 4.5 + 1.8,
-        (Math.random() - 0.5) * 4.8
+      const countsMap = this.getMyCongratsMap();
+      const MAX_PER_USER = 3;
+      this.fulfillmentPanelEl.innerHTML = `
+        <div class="pz-head">
+          <h3>소원이 이루어졌어요</h3>
+          <button type="button" class="pz-close" aria-label="닫기" onclick="WishPlaza.fulfillmentPanelDismissed=true;WishPlaza.renderFulfillmentPlazaPanel();">✕</button>
+        </div>
+        ${list.map((f) => {
+          const mine = Number(countsMap[f.id] || 0);
+          const full = mine >= MAX_PER_USER;
+          return `
+            <div class="pz-card done">
+              <div class="pz-meta"><span>${escapeHtml(f.category || "소원 성취")} · ${escapeHtml(f.author)}</span><span>${escapeHtml(f.date)}</span></div>
+              <p>${escapeHtml(f.fulfillmentStory)}</p>
+              <div class="pz-meta">
+                <span>축하 ${Number(f.congratsCount) || 1}번</span>
+                <button type="button" class="pz-btn ${full ? "on" : "primary"}" onclick="WishPlaza.congratulateFulfillment(${Number(f.id)})">${full ? "축하했어요" : `축하하기 ${mine}/${MAX_PER_USER}`}</button>
+              </div>
+            </div>`;
+        }).join("")}
+      `;
+    }
+
+    congratulateFulfillment(fulfillId) {
+      const MAX_PER_USER = 3;
+      const countsMap = this.getMyCongratsMap();
+      const currentMyCnt = Number(countsMap[fulfillId] || 0);
+
+      if (currentMyCnt >= MAX_PER_USER) {
+        this.showToast("🙏 축하는 한 분께 세 번까지 보낼 수 있어요.");
+        return;
+      }
+
+      fetch("/api/plaza/fulfillments/" + fulfillId + "/congratulate", {
+        method: "POST"
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (!res || !res.success || !res.data) {
+            this.showToast((res && res.message) || "🙏 축하는 한 분께 세 번까지 보낼 수 있어요.");
+            countsMap[fulfillId] = MAX_PER_USER;
+            try { localStorage.setItem("chunmyung_congrats_counts", JSON.stringify(countsMap)); } catch (e) {}
+            this.renderFulfillmentPlazaPanel();
+            return;
+          }
+          const updated = res.data;
+          const nextMyCnt = Math.min(MAX_PER_USER, currentMyCnt + 1);
+          countsMap[fulfillId] = nextMyCnt;
+          try {
+            localStorage.setItem("chunmyung_congrats_counts", JSON.stringify(countsMap));
+          } catch (e) {}
+
+          const idx = this.plazaFulfillments.findIndex((f) => f.id === fulfillId);
+          if (idx !== -1) this.plazaFulfillments[idx] = updated;
+          this.renderFulfillmentPlazaPanel();
+
+          this.playTempleBellSound();
+          this.celebrate();
+          this.showToast("👏 " + updated.author + " 님의 소원 성취를 축하했습니다.");
+        })
+        .catch(() => {});
+    }
+
+    /** 내 소원 지우기. 서버에서 지운 다음 이 기기의 목록과 광장의 등, 소원판에서도 내린다 */
+    async deleteMyWish(wishId) {
+      const id = Number(wishId);
+      if (!await this.send("소원을 지우지 못했습니다", "DELETE", `wishes/${id}`)) return;
+      const rest = (list) => list.filter((w) => Number(w.id) !== id), app = window.App;
+      this.sessionMyWishes = rest(this.sessionMyWishes);
+      for (const key of ["chunmyung_wishes", "chunmyung_community_wishes"]) {
+        try { localStorage.setItem(key, JSON.stringify(rest(JSON.parse(localStorage.getItem(key) || "[]")))); } catch (e) {}
+      }
+      this.plazaFulfillments = this.plazaFulfillments.filter((f) => f.wishId !== id);
+      this.renderFulfillmentPlazaPanel();
+      this.initLanterns();
+      this.refreshMyWishBoard();
+      this.refreshOtherWishBoard();
+      this.fetchPlazaServerState();
+      if (Array.isArray(app.communityWishes)) app.communityWishes = rest(app.communityWishes);
+      app.renderWishHistory();
+      app.renderWishPlaza();
+      app.renderHomeCommunityWishes(0);
+      const mine = document.getElementById("myWishBoardModal");
+      if (mine && mine.open) this.openMyWishModal();
+      this.showToast("소원을 지웠습니다.");
+    }
+
+    async reportWishFulfilled(wishId, storyText) {
+      const story = (storyText || "").trim();
+      if (!story) {
+        alert("소원이 어떻게 이루어졌는지 한 줄 적어주세요.");
+        return;
+      }
+      const target = this.loadMyWishes().find((w) => w.id === wishId) || {};
+      const news = await this.send("소식을 전하지 못했습니다", "POST", "fulfillments", {
+        wishId,
+        author: target.author || this.player.name || "월등재 도반",
+        category: target.category,
+        wishText: target.text,
+        fulfillmentStory: story
+      });
+      if (!news) return;
+
+      for (const key of ["chunmyung_wishes", "chunmyung_community_wishes"]) {
+        try {
+          const list = JSON.parse(localStorage.getItem(key) || "[]");
+          list.filter((w) => w.id === wishId).forEach((w) => Object.assign(w, { fulfilled: true, fulfillmentStory: story }));
+          localStorage.setItem(key, JSON.stringify(list));
+        } catch (e) {}
+      }
+      this.fulfillmentPanelDismissed = false;
+      this.plazaFulfillments.unshift(news);
+      this.renderFulfillmentPlazaPanel();
+      if (document.getElementById("myWishBoardModal").open) this.openMyWishModal();
+
+      this.celebrate();
+      this.showBlessing(
+        "🎊",
+        "이루어진 소식을 광장에 전했습니다",
+        "광장에 있는 도반들이 축하를 보내드릴 거예요",
+        6200
       );
     }
 
-    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xffe066,
-      size: 0.38,
-      transparent: true,
-      opacity: 1.0,
-      blending: THREE.AdditiveBlending
-    });
-    const points = new THREE.Points(geo, mat);
-    this.scene.add(points);
-
-    this.sparkleParticles.push({
-      mesh: points,
-      velocities: velocities,
-      life: 1.0,
-      maxLife: 1.0
-    });
-  }
-
-  /* ==========================================================================
-     입력 이벤트 (WASD / 방향키 / 스페이스바 점프 / 마우스 위아래양옆 시점 회전)
-     ========================================================================== */
-  bindEvents() {
-    window.addEventListener("keydown", (e) => {
-      if (!this.isRunning) return;
-
-      // 창이 열려 있을 때 ESC를 누르면 그 창만 닫고 연등광장에 그대로 머무름
-      if (e.code === "Escape") {
-        const opened = [...document.querySelectorAll("dialog[open]")].pop();
-        if (opened) {
-          e.preventDefault();
-          e.stopPropagation();
-          this.closeSubModal(opened.id);
-          return;
-        }
+    /* ==========================================================================
+       소원판과 소원함: 법당 서쪽 벽은 내 소원, 동쪽 벽은 모두의 소원
+       ========================================================================== */
+    loadMyWishes() {
+      let list = [];
+      try {
+        list = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
+        if (!Array.isArray(list)) list = [];
+      } catch (e) {
+        list = [];
       }
-
-      // 소원 입력창/모달에서 글을 쓸 때 E, Space, WASD가 가로채이지 않도록 보호
-      const tag = (e.target && e.target.tagName) || "";
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (document.querySelector("dialog[open]")) return;
-
-      const code = e.code;
-
-      if (code === "KeyW" || code === "ArrowUp") {
-        this.keys.up = true;
-        this.player.targetX = null;
-        this.player.targetZ = null;
-      } else if (code === "KeyS" || code === "ArrowDown") {
-        this.keys.down = true;
-        this.player.targetX = null;
-        this.player.targetZ = null;
-      } else if (code === "KeyA" || code === "ArrowLeft") {
-        this.keys.left = true;
-        this.player.targetX = null;
-        this.player.targetZ = null;
-      } else if (code === "KeyD" || code === "ArrowRight") {
-        this.keys.right = true;
-        this.player.targetX = null;
-        this.player.targetZ = null;
-      } else if (code === "Space") {
-        // Spacebar Jump!
-        this.jump();
-        e.preventDefault();
-      } else if (code === "KeyG") {
-        // G Key: 다른 유저와 서로 90도 인사하기
-        this.greetOtherUser();
-        e.preventDefault();
-      } else if (code === "KeyC") {
-        // C Key: 동전 던지기
-        this.throwCoin();
-        e.preventDefault();
-      } else if (code === "KeyE") {
-        // E Key for Reading Wishes
-        this.interactWithNearby();
-        e.preventDefault();
-      } else if (code === "Escape") {
-        this.promptExit();
-        e.preventDefault();
+      for (const s of this.sessionMyWishes) {
+        if (!list.some((w) => w.id === s.id)) list.unshift(s);
       }
-    }, true);
-
-    window.addEventListener("keyup", (e) => {
-      if (!this.isRunning) return;
-
-      const code = e.code;
-      if (code === "KeyW" || code === "ArrowUp") this.keys.up = false;
-      if (code === "KeyS" || code === "ArrowDown") this.keys.down = false;
-      if (code === "KeyA" || code === "ArrowLeft") this.keys.left = false;
-      if (code === "KeyD" || code === "ArrowRight") this.keys.right = false;
-    });
-
-    // Mouse Controls for 360 Look (위, 아래, 양옆 자유 시점 - 드래그 및 포인터 락)
-    if (this.canvas) {
-      this.canvas.style.cursor = "grab";
-
-      this.canvas.addEventListener("mousedown", (e) => {
-        if (!this.isRunning) return;
-        this.cameraOrbit.isDragging = true;
-        this.canvas.style.cursor = "grabbing";
-        this.cameraOrbit.prevMouseX = e.clientX;
-        this.cameraOrbit.prevMouseY = e.clientY;
-        this.hasDragged = false;
-      });
-
-      window.addEventListener("mousemove", (e) => {
-        if (!this.isRunning) return;
-
-        let dx = 0;
-        let dy = 0;
-
-        if (document.pointerLockElement === this.canvas) {
-          dx = e.movementX;
-          dy = e.movementY;
-        } else if (this.cameraOrbit.isDragging) {
-          dx = e.clientX - this.cameraOrbit.prevMouseX;
-          dy = e.clientY - this.cameraOrbit.prevMouseY;
-          this.cameraOrbit.prevMouseX = e.clientX;
-          this.cameraOrbit.prevMouseY = e.clientY;
-          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.hasDragged = true;
-        }
-
-        if (dx !== 0 || dy !== 0) {
-          // Look Left / Right (양옆 360도 회전)
-          this.cameraOrbit.azimuth -= dx * 0.0055;
-          // Look Up / Down (위, 아래 시점 조절 - 수평선 및 하늘/지면)
-          this.cameraOrbit.elevation = Math.max(
-            -0.35,
-            Math.min(1.42, this.cameraOrbit.elevation + dy * 0.005)
-          );
-        }
-      });
-
-      window.addEventListener("mouseup", () => {
-        this.cameraOrbit.isDragging = false;
-        if (this.canvas) this.canvas.style.cursor = "grab";
-      });
-
-      // Canvas click (Raycast to click on Lanterns or Pagoda)
-      this.canvas.addEventListener("click", (e) => {
-        if (!this.isRunning || this.hasDragged) return;
-
-        const rect = this.canvas.getBoundingClientRect();
-        this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-        this.raycaster.setFromCamera(this.mouse, this.camera);
-
-        // Click Buddha Altar / Sanctuary inside Daeungjeon
-        if (this.buddhaGroup) {
-          const buddhaHits = this.raycaster.intersectObjects(this.buddhaGroup.children, true);
-          if (buddhaHits.length > 0) {
-            this.offerPrayerAtBuddha();
-            return;
-          }
-        }
-
-        // Click Other User Avatar -> 서로 90도 인사하기!
-        if (this.otherUsers && this.otherUsers.length > 0) {
-          for (const u of this.otherUsers) {
-            const uh = this.raycaster.intersectObjects(u.avatar.root.children, true);
-            if (uh.length > 0) {
-              this.greetOtherUser(u);
-              return;
-            }
-          }
-        }
-
-        // Click My Wish Board (내 소원함 - 서쪽 벽) / Other Wish Board (타 이용자 소원함 - 동쪽 벽) / Coin Pond (동전 연못)
-        if (this.wishBoardGroup) {
-          const bh = this.raycaster.intersectObjects(this.wishBoardGroup.children, true);
-          if (bh.length > 0) {
-            this.openMyWishModal();
-            return;
-          }
-        }
-        if (this.otherWishBoardGroup) {
-          const obh = this.raycaster.intersectObjects(this.otherWishBoardGroup.children, true);
-          if (obh.length > 0) {
-            this.promptViewOtherWishes();
-            return;
-          }
-        }
-        if (this.coinPondGroup) {
-          const ph = this.raycaster.intersectObjects(this.coinPondGroup.children, true);
-          if (ph.length > 0) {
-            this.throwCoin(ph[0].point);
-            return;
-          }
-        }
-
-        // Click Grand Lantern / Pagoda
-        if (this.grandLantern) {
-          const grandHits = this.raycaster.intersectObjects(this.grandLantern.children, true);
-          if (grandHits.length > 0) {
-            this.showWeeklyTopModal();
-            return;
-          }
-        }
-
-        // Click floating lantern
-        let clickedLantern = null;
-        for (const l of this.lanterns) {
-          const hits = this.raycaster.intersectObjects(l.group.children, true);
-          if (hits.length > 0) {
-            clickedLantern = l;
-            break;
-          }
-        }
-
-        if (clickedLantern) {
-          this.showWishDetailModal(clickedLantern);
-          return;
-        }
-
-        // Click to walk to ground position
-        const groundHits = this.raycaster.intersectObjects(this.scene.children, false);
-        for (const hit of groundHits) {
-          if (hit.point && Math.abs(hit.point.y) < 4.5) {
-            this.player.targetX = hit.point.x;
-            this.player.targetZ = hit.point.z;
-            break;
-          }
-        }
-      });
-
-      // Wheel Zoom
-      this.canvas.addEventListener("wheel", (e) => {
-        if (!this.isRunning) return;
-        this.cameraOrbit.distance = Math.max(
-          8.0,
-          Math.min(36.0, this.cameraOrbit.distance + e.deltaY * 0.015)
-        );
-      });
-
-      // Touch controls
-      let touchStartX = 0;
-      let touchStartY = 0;
-      this.canvas.addEventListener("touchstart", (e) => {
-        if (!this.isRunning || e.touches.length === 0) return;
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-      });
-
-      this.canvas.addEventListener("touchmove", (e) => {
-        if (!this.isRunning || e.touches.length === 0) return;
-        const dx = e.touches[0].clientX - touchStartX;
-        const dy = e.touches[0].clientY - touchStartY;
-
-        this.cameraOrbit.azimuth -= dx * 0.008;
-        this.cameraOrbit.elevation = Math.max(
-          -0.30,
-          Math.min(1.48, this.cameraOrbit.elevation + dy * 0.007)
-        );
-
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-      });
+      return list;
     }
-  }
 
-  /* ==========================================================================
-     상세 모달 & 상호작용
-     ========================================================================== */
-  interactWithNearby() {
-    if (this.isNearWishBoard) {
-      this.openMyWishModal();
-    } else if (this.isNearOtherWishBoard) {
-      this.promptViewOtherWishes();
-    } else if (this.isNearBuddhaAltar) {
-      this.offerPrayerAtBuddha();
-    } else if (this.isNearShrine) {
-      this.showWeeklyTopModal();
-    } else if (this.nearbyLantern) {
-      this.showWishDetailModal(this.nearbyLantern);
-    } else {
-      let closest = null;
-      let minD = 9.5;
-      for (const l of this.lanterns) {
-        const d = Math.hypot(l.group.position.x - this.player.x, l.group.position.z - this.player.z);
-        if (d < minD) {
-          minD = d;
-          closest = l;
-        }
+    loadOtherWishes() {
+      let list = [];
+      try {
+        list = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "[]");
+        if (!Array.isArray(list)) list = [];
+      } catch (e) {
+        list = [];
       }
-      if (closest) {
-        this.showWishDetailModal(closest);
+      if (list.length === 0 && window.App && Array.isArray(window.App.communityWishes)) {
+        list = window.App.communityWishes;
       }
+      return list;
     }
-  }
 
-  /* ==========================================================================
-     불교 대웅보전 합장 삼배 및 싱잉볼 타종 사운드
-     ========================================================================== */
-  playTempleBellSound() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!this.audioCtx) this.audioCtx = new AudioCtx();
-      if (this.audioCtx.state === "suspended") this.audioCtx.resume();
-
-      const now = this.audioCtx.currentTime;
-      // Resonant harmonic frequencies of a Buddhist singing bowl / temple bell
-      const harmonics = [
-        { f: 261.63, g: 0.35, d: 4.5 }, // C4
-        { f: 523.25, g: 0.22, d: 3.8 }, // C5
-        { f: 784.88, g: 0.15, d: 3.0 }, // G5
-        { f: 1046.5, g: 0.08, d: 2.2 }  // C6
-      ];
-
-      harmonics.forEach(({ f, g, d }) => {
-        const osc = this.audioCtx.createOscillator();
-        const gain = this.audioCtx.createGain();
-
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(f, now);
-
-        gain.gain.setValueAtTime(g, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + d);
-
-        osc.connect(gain);
-        gain.connect(this.audioCtx.destination);
-
-        osc.start(now);
-        osc.stop(now + d + 0.1);
-      });
-    } catch (e) {
-      console.warn("Temple sound audio error:", e);
+    refreshMyWishBoard() {
+      this.fillBoard(0, this.loadMyWishes());
     }
-  }
 
-  offerPrayerAtBuddha() {
-    if (this.player.isPraying) return;
-    this.player.isPraying = true;
-    this.player.prayPhase = 0;
-    this.player.bowIndex = 1;
-
-    // 1. Center avatar on central prayer cushion facing the Buddha statue (facing North/-Z)
-    this.player.x = 0;
-    this.player.z = -57.5;
-    this.player.y = 3.85;
-    this.player.targetX = null;
-    this.player.targetZ = null;
-    this.player.rotationY = Math.PI;
-
-    // 2. Cinematic Camera framing avatar prostrating before the towering Golden Buddha
-    this.cameraOrbit.azimuth = 0.42;
-    this.cameraOrbit.elevation = 0.22;
-    this.cameraOrbit.distance = 9.5;
-
-    // 3. Play serene Buddhist singing bowl chime for Bow 1
-    this.playTempleBellSound();
-
-    // 4. Emit golden lotus sparkles around player
-    this.spawnCheerSparkles({
-      x: this.player.x,
-      y: this.player.y + 0.8,
-      z: this.player.z
-    });
-
-    // 5. Show initial heartfelt toast for 1배
-    this.showToast("🪷 [일배 (一拜)] 마음의 번뇌와 아집을 온전히 내려놓습니다...");
-  }
-
-  showBuddhaBlessingModal() {
-    const dialog = document.getElementById("buddhaBlessingModal");
-    if (!dialog) return;
-    openDialog(dialog);
-  }
-
-  /* ==========================================================================
-     광장 퇴장 확인 다이얼로그 (ESC 키 및 헤더 ✕ 버튼 연동)
-     ========================================================================== */
-  promptExit() {
-    const exitModal = document.getElementById("wishPlazaExitConfirmModal");
-    if (!exitModal) return;
-    openDialog(exitModal);
-  }
-
-  cancelExit() {
-    const exitModal = document.getElementById("wishPlazaExitConfirmModal");
-    if (exitModal) exitModal.close();
-    if (this.canvas) this.canvas.focus();
-  }
-
-  confirmExit() {
-    const exitModal = document.getElementById("wishPlazaExitConfirmModal");
-    if (exitModal) exitModal.close();
-    if (window.App && typeof window.App.closeWishPlaza === "function") {
-      window.App.closeWishPlaza();
-    } else {
-      this.close();
+    refreshOtherWishBoard() {
+      this.fillBoard(1, this.loadOtherWishes());
     }
-  }
 
-  showWishDetailModal(lantern) {
-    const dialog = document.getElementById("wishCardDetailModal");
-    if (!dialog) return;
+    /** 소원지를 다시 쓰는 일은 무거우니 걸린 소원이 바뀌었을 때만 한다 */
+    fillBoard(side, wishes) {
+      const shown = wishes.slice(0, 16), now = shown.map((w) => `${w.id}${w.fulfilled ? "*" : ""}`).join(), was = this.boardIds || (this.boardIds = []);
+      if (!this.world || !this.world.boardNotes || was[side] === now) return;
+      was[side] = now;
+      this.world.fillBoard(side, shown);
+    }
 
-    const titleEl = document.getElementById("wishDetailTitle");
-    const authorEl = document.getElementById("wishDetailAuthor");
-    const dateEl = document.getElementById("wishDetailDate");
-    const textEl = document.getElementById("wishDetailText");
-    const cheerCountEl = document.getElementById("wishDetailCheerCount");
-    const cheerBtn = document.getElementById("wishDetailCheerBtn");
-    const cheerRow = document.getElementById("wishDetailCheerRow");
+    /* 타 이용자 소원함 클릭/상호작용 시: "타 이용자의 소원을 보시겠습니까 ?" 예 / 아니요 (나가기 시 사주화면이 아닌 연등광장으로 복귀!) */
+    openWindow(id, html, wide) {
+      let dialog = document.getElementById(id);
+      if (!dialog) {
+        dialog = document.createElement("dialog");
+        dialog.id = id;
+        dialog.className = "pz-window" + (wide ? " wide" : "");
+        dialog.onclick = (e) => {
+          if (e.target === dialog) this.closeSubModal(id);
+        };
+        document.body.appendChild(dialog);
+      }
+      dialog.innerHTML = html;
+      openDialog(dialog);
+    }
 
-    if (titleEl) titleEl.textContent = lantern.category;
-    if (authorEl) authorEl.textContent = lantern.author;
-    if (dateEl) dateEl.textContent = lantern.date;
-    if (textEl) textEl.textContent = lantern.text;
-    if (cheerCountEl) cheerCountEl.textContent = lantern.cheers;
-    // 절에서 달아 둔 등에는 응원 대신 소원 띄우기를 권한다
-    if (cheerRow) cheerRow.classList.toggle("hidden", lantern.isDefaultLight);
+    windowHead(id, title) {
+      return `
+        <div class="pz-head">
+          <h3>${title}</h3>
+          <button type="button" class="pz-close" aria-label="닫기" onclick="WishPlaza.closeSubModal('${id}')">✕</button>
+        </div>`;
+    }
 
-    if (lantern.isDefaultLight) {
-      this.renderCheerButton("내 소원 띄우기", "primary");
-      if (cheerBtn) cheerBtn.onclick = () => {
-        dialog.close();
-        this.openPlazaLaunchModal();
-      };
-    } else {
+    promptViewOtherWishes() {
+      const id = "otherWishConfirmModal";
+      this.openWindow(id, `
+        ${this.windowHead(id, "다른 사람들의 소원을 볼까요?")}
+        <p class="pz-note">광장에 온 분들이 걸어 둔 소원입니다. 마음에 닿는 소원에 응원을 보내보세요.</p>
+        <div class="pz-row">
+          <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">아니요</button>
+          <button type="button" class="cta" onclick="WishPlaza.closeSubModal('${id}');WishPlaza.openOtherWishesListModal(0)">볼게요</button>
+        </div>
+      `);
+    }
+
+    /* 다른 사람들의 소원함 (한 쪽에 8개씩) */
+    openOtherWishesListModal(offset = 0) {
+      const allWishes = this.loadOtherWishes();
+      const limit = 8;
+      const total = allWishes.length;
+      const maxOffset = Math.max(0, Math.floor(Math.max(0, total - 1) / limit) * limit);
+      const safeOffset = Math.max(0, Math.min(offset, maxOffset));
+      this.otherWishOffset = safeOffset;
+      const slice = allWishes.slice(safeOffset, safeOffset + limit);
+
       let cheeredIds = [];
       try {
         cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
       } catch (e) {}
-      if (cheeredIds.includes(lantern.id)) this.renderCheerButton("응원했어요", "on");
-      else this.renderCheerButton("응원 보내기", "primary");
-      if (cheerBtn) cheerBtn.onclick = () => this.cheerLantern(lantern.id);
+
+      const id = "otherWishesListModal";
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const currentPage = Math.floor(safeOffset / limit) + 1;
+      const cards = slice.map((w) => {
+        const cheered = cheeredIds.includes(w.id);
+        return `
+          <div class="pz-card${w.fulfilled ? " done" : ""}">
+            <div class="pz-meta"><span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || "익명의 도반")}</span><span>${escapeHtml(w.date)}</span></div>
+            <p>${escapeHtml(w.text)}</p>
+            ${w.fulfilled ? `<p class="pz-done">🎊 이루어졌어요. ${escapeHtml(w.fulfillmentStory || "")}</p>` : ""}
+            <div class="pz-meta">
+              <span>응원 ${Number(w.cheers) || 1}</span>
+              <button type="button" class="pz-btn${cheered ? " on" : ""}" onclick="WishPlaza.cheerOtherWishFromPlaza(${Number(w.id)})">${cheered ? "응원했어요" : "응원하기"}</button>
+            </div>
+          </div>`;
+      }).join("");
+      const pageBtn = (label, off, state) =>
+        `<button type="button" class="pz-btn${state === "on" ? " primary" : ""}" ${state === "off" ? "disabled" : ""} onclick="WishPlaza.openOtherWishesListModal(${off})">${label}</button>`;
+      const pages = Array.from({ length: totalPages }, (_, p) =>
+        pageBtn(p + 1, p * limit, p + 1 === currentPage ? "on" : "")).join("");
+
+      this.openWindow(id, `
+        ${this.windowHead(id, "다른 사람들의 소원함")}
+        <p class="pz-note">${total === 0 ? "아직 걸린 소원이 없습니다." : `모두 ${total}개 가운데 ${safeOffset + 1}–${safeOffset + slice.length}번째 소원입니다.`}</p>
+        <div class="pz-grid">${cards}</div>
+        ${totalPages > 1 ? `
+          <div class="pz-pages">
+            ${pageBtn("이전", Math.max(0, safeOffset - limit), safeOffset === 0 ? "off" : "")}
+            ${pages}
+            ${pageBtn("다음", Math.min(maxOffset, safeOffset + limit), safeOffset >= maxOffset ? "off" : "")}
+          </div>` : ""}
+        <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
+      `, true);
     }
 
-    openDialog(dialog);
-  }
-
-  openPlazaLaunchModal() {
-    const dialog = document.getElementById("plazaLaunchModal");
-    if (!dialog) return;
-    openDialog(dialog);
-  }
-
-  showWeeklyTopModal() {
-    const dialog = document.getElementById("wishWeeklyTopModal");
-    if (!dialog) return;
-
-    // Pick top wish among actual user wishes
-    const userWishes = this.lanterns.filter((w) => !w.isDefaultLight);
-    const topWish = userWishes.length > 0
-      ? userWishes.reduce((max, w) => (w.cheers > max.cheers ? w : max), userWishes[0])
-      : null;
-
-    const titleEl = document.getElementById("weeklyTopDetailTitle");
-    const textEl = document.getElementById("weeklyTopDetailText");
-    const countEl = document.getElementById("weeklyTopDetailCount");
-
-    if (titleEl) titleEl.textContent = topWish ? `${topWish.category} · ${topWish.author} 님` : "아직 응원받은 소원이 없습니다";
-    if (textEl) textEl.textContent = topWish ? topWish.text : "첫 번째 소원 연등을 띄워 도반들의 응원을 받아보세요.";
-    if (countEl) {
-      countEl.textContent = topWish ? topWish.cheers : "";
-      countEl.parentElement.classList.toggle("hidden", !topWish);
-    }
-
-    openDialog(dialog);
-  }
-
-  updateHudCount() {
-    const countEl = document.getElementById("wishPlazaTotalCount");
-    const ropeWishCount = this.lanterns.filter((l) => !l.isDefaultLight && !l.isSky).length;
-    const skyWishCount = this.lanterns.filter((l) => l.isSky).length;
-    if (countEl) countEl.textContent = Math.max(ropeWishCount, skyWishCount);
-  }
-
-  showToast(msg) {
-    const toast = document.getElementById("wishPlazaToast");
-    if (!toast) return;
-
-    toast.textContent = msg;
-    toast.classList.remove("opacity-0", "pointer-events-none");
-    toast.classList.add("opacity-100");
-
-    if (this.toastTimeout) clearTimeout(this.toastTimeout);
-    this.toastTimeout = setTimeout(() => {
-      toast.classList.remove("opacity-100");
-      toast.classList.add("opacity-0", "pointer-events-none");
-    }, 3800);
-  }
-
-  /* ==========================================================================
-     충돌 감지 시스템 (건물 및 조형물 관통 100% 방지)
-     ========================================================================== */
-  checkCollision(px, pz, radius = 0.65) {
-    // 1. World outer boundary (본당 뒷벽 안쪽 면 z=-71.8 까지 이동 가능)
-    if (px < -43.5 || px > 43.5) return true;
-    if (pz > 42.0 || pz < -71.15) return true;
-
-    // 2. South Lotus Pond (연화지 수역 - 다리 통로만 통행 가능)
-    if (pz >= 22.0 && pz <= 42.0) {
-      if (Math.abs(px) > 3.2 - radius * 0.3) return true;
-    }
-
-    // 3. Central 3-Story Stone Pagoda (x = 0, z = -10)
-    if (px >= -5.0 - radius && px <= 5.0 + radius && pz >= -15.0 - radius && pz <= -5.0 + radius) {
-      return true;
-    }
-
-    // 4. East Bell Pavilion (x = 40, z = -18)
-    if (px >= 31.5 - radius && px <= 48.5 + radius && pz >= -26.5 - radius && pz <= -9.5 + radius) {
-      return true;
-    }
-
-    // 5. West Hall (x = -40, z = -18)
-    if (px >= -48.5 - radius && px <= -31.5 + radius && pz >= -26.5 - radius && pz <= -9.5 + radius) {
-      return true;
-    }
-
-    // 6. Perimeter Side Corridors
-    if ((px <= -45.5 || px >= 45.5) && pz >= -52.0 && pz <= 28.0) {
-      return true;
-    }
-
-    // 7. Guardian Stone Lions (계단 좌우 해태상 at x = ±10.5, z = -23.0)
-    if (Math.hypot(px + 10.5, pz + 23.0) < 1.5 + radius) return true;
-    if (Math.hypot(px - 10.5, pz + 23.0) < 1.5 + radius) return true;
-
-    // 8. Courtyard Overhead Rope Pillars (연등 기둥 8기: x = ±11.0, z = 16, 3, -9, -21)
-    const ropePillarCoords = [
-      [-11.0, 16.0], [11.0, 16.0],
-      [-11.0, 3.0],  [11.0, 3.0],
-      [-11.0, -9.0], [11.0, -9.0],
-      [-11.0, -21.0],[11.0, -21.0]
-    ];
-    for (const [lx, lz] of ropePillarCoords) {
-      if (Math.hypot(px - lx, pz - lz) < 0.55 + radius) return true;
-    }
-
-    // 9. Pine trees (소나무 줄기)
-    for (const tc of this.treeCoords) {
-      if (Math.hypot(px - tc.x, pz - tc.z) < 1.0 + radius) return true;
-    }
-
-    // 10. Coin pond (동전 연못: 수면 + 테두리 돌)
-    if (Math.hypot(px + 18, pz - 8) < 4.3 + radius) return true;
-
-    // 11. Stair side walls & platform edge
-    //     계단 폭(|x|<=9.6) 밖은 단/기단 측면이므로 진입 불가
-    if (pz <= -22.0 && pz >= -31.3 && Math.abs(px) > 9.6) return true;
-    if (pz <= -31.3 && Math.abs(px) > 31.3) return true;
-
-    // 12. Grand Temple Hall walls
-    //     측벽 안쪽 면 |x|=28.8, 정면벽 두께 -32.9 ~ -34.1 (개구부 |x|<7.5)
-    if (pz <= -32.9 && Math.abs(px) >= 28.15) return true;
-    if (pz <= -30.9 && pz >= -35.0 && Math.abs(px) > 6.85) return true; // 정면 벽 + 앞 기둥열
-
-    // Interior pillars (내진주 8기, x = ±18, z = -66 / -58 / -50 / -42)
-    for (const ix of [-18, 18]) {
-      for (const iz of [-66, -58, -50, -42]) {
-        if (Math.hypot(px - ix, pz - iz) < 0.95 + radius) return true;
+    cheerOtherWishFromPlaza(wishId) {
+      if (window.App && typeof window.App.cheerWish === "function") {
+        window.App.cheerWish(wishId);
+      } else {
+        this.cheerLantern(wishId);
       }
+      this.openOtherWishesListModal(this.otherWishOffset || 0);
     }
 
-    // Buddha Altar (수미단 + 삼존불, x ±11, z -68.8 ~ -60.2) 및 뒤쪽 공간
-    if (px >= -11.5 - radius && px <= 11.5 + radius && pz >= -72.0 && pz <= -59.5) return true;
-
-    // Dharma Drum (동) & Wooden Fish Drum (서)
-    if (px >= 19.0 - radius && px <= 26.0 + radius && pz >= -64.0 && pz <= -56.0) return true;
-    if (px <= -19.0 + radius && px >= -26.0 - radius && pz >= -64.0 && pz <= -56.0) return true;
-
-    // My Wish Board (내 소원함, 서쪽 벽면) & Other Wish Board (타 이용자 소원함, 동쪽 벽면)
-    if (px <= -26.95 && pz >= -45.3 && pz <= -35.7) return true;
-    if (px >= 26.95 && pz >= -45.3 && pz <= -35.7) return true;
-
-    return false;
-  }
-
-  /* ==========================================================================
-     지형 고도 (계단 단 높이와 정확히 일치 → 캐릭터가 계단에 파고들지 않음)
-     ========================================================================== */
-  getGroundElevation(px, pz) {
-    // 1. South Lotus Pond Stone Arch Bridge (홍예교, 휘어진 상판 곡선과 동일)
-    if (pz >= 22.0 && pz <= 42.0 && Math.abs(px) <= 3.4) {
-      const bridgeNorm = (pz - 22.0) / 20.0;
-      return 0.35 + Math.sin(bridgeNorm * Math.PI) * 0.55;
-    }
-
-    // 2. Ceremonial Stairs: 11단, 단 i 는 world z = -22.4 - 0.84 i 중심, 깊이 0.98,
-    //    단 상면 높이 = 0.38 + 0.347 i (단 i 의 앞쪽 끝은 z = -21.91 - 0.84 i)
-    if (pz <= -21.91 && pz > -31.29 && Math.abs(px) <= 9.6) {
-      let i = Math.floor((-21.91 - pz) / 0.84);
-      i = Math.max(0, Math.min(10, i));
-      return 0.38 + 0.347 * i;
-    }
-
-    // 3. Grand Temple Platform & Interior (월대 및 전각 내부 마루, y = 3.85)
-    if (pz <= -31.29 && pz >= -71.5 && Math.abs(px) <= 32.0) {
-      return 3.85;
-    }
-
-    // 4. Default Courtyard Level
-    return 0.0;
-  }
-
-  /* ==========================================================================
-     플레이어 이동 및 충돌 해결 (벽면 슬라이딩 지원)
-     ========================================================================== */
-  resolvePlayerMovement(moveDir, dt) {
-    const speed = this.player.speed;
-    const radius = 0.65;
-    const stepX = moveDir.x * speed * dt;
-    const stepZ = moveDir.z * speed * dt;
-
-    const dist = Math.hypot(stepX, stepZ);
-    const substeps = Math.max(1, Math.ceil(dist / 0.15));
-    const subX = stepX / substeps;
-    const subZ = stepZ / substeps;
-
-    for (let s = 0; s < substeps; s++) {
-      // 1. Try X movement
-      const nextX = this.player.x + subX;
-      if (!this.checkCollision(nextX, this.player.z, radius)) {
-        this.player.x = nextX;
+    closeSubModal(modalId) {
+      const el = document.getElementById(modalId);
+      if (el) {
+        if (typeof el.close === "function") el.close();
+        else el.removeAttribute("open");
       }
-
-      // 2. Try Z movement independently (wall sliding!)
-      const nextZ = this.player.z + subZ;
-      if (!this.checkCollision(this.player.x, nextZ, radius)) {
-        this.player.z = nextZ;
+      // 창을 닫아도 광장에 그대로 머문다
+      if (this.container && this.container.classList.contains("hidden")) {
+        this.container.classList.remove("hidden");
       }
-    }
-  }
-
-  /* ==========================================================================
-     메인 렌더링 루프 & 물리/애니메이션 업데이트
-     ========================================================================== */
-  loop() {
-    if (!this.isRunning) return;
-
-    const dt = Math.min(this.clock.getDelta(), 0.1);
-    const elapsedTime = this.clock.getElapsedTime();
-
-    this.update(dt, elapsedTime);
-    this.renderer.render(this.scene, this.camera);
-
-    this.animFrameId = requestAnimationFrame(() => this.loop());
-  }
-
-  applyTempleBowPose(av, p, smoothstep) {
-    if (!av) return;
-    const hapjang = smoothstep(0.0, 0.14, p) * (1 - smoothstep(0.88, 1.0, p));
-    const kneel = smoothstep(0.14, 0.36, p) * (1 - smoothstep(0.76, 0.96, p));
-    const prostrate = smoothstep(0.34, 0.50, p) * (1 - smoothstep(0.64, 0.80, p));
-
-    const hipY = 0.78 - kneel * 0.48;
-    if (av.upperBody) {
-      av.upperBody.position.y = hipY;
-      av.upperBody.rotation.x = kneel * 0.22 + prostrate * 1.25;
-    }
-    if (av.leftLeg && av.rightLeg) {
-      av.leftLeg.position.y = hipY;
-      av.rightLeg.position.y = hipY;
-      av.leftLeg.rotation.x = -kneel * 1.32;
-      av.rightLeg.rotation.x = -kneel * 1.32;
-    }
-    if (av.leftKnee && av.rightKnee) {
-      av.leftKnee.rotation.x = kneel * 2.52;
-      av.rightKnee.rotation.x = kneel * 2.52;
-    }
-    if (av.leftArm && av.rightArm) {
-      const armForward = -(hapjang * 0.75 + prostrate * 0.72);
-      const armInward = hapjang * 0.36 * (1 - prostrate * 0.55);
-      av.leftArm.rotation.x = armForward;
-      av.rightArm.rotation.x = armForward;
-      av.leftArm.rotation.z = -armInward;
-      av.rightArm.rotation.z = armInward;
-    }
-  }
-
-  updateOtherUsers(dt, elapsedTime, smoothstep) {
-    if (!this.otherUsers || this.otherUsers.length === 0) return;
-
-    // 1. NPC끼리 가까워지면 서로 마주 보고 90도 인사 트리거
-    for (let i = 0; i < this.otherUsers.length; i++) {
-      const u1 = this.otherUsers[i];
-      if ((u1.state !== "wander" && u1.state !== "idle") || u1.greetCooldown > 0) continue;
-      for (let j = i + 1; j < this.otherUsers.length; j++) {
-        const u2 = this.otherUsers[j];
-        if (u1.zone !== u2.zone) continue;
-        if ((u2.state !== "wander" && u2.state !== "idle") || u2.greetCooldown > 0) continue;
-        const d = Math.hypot(u1.x - u2.x, u1.z - u2.z);
-        if (d < 3.6 && d > 0.9) {
-          this.startNpcMutualGreeting(u1, u2);
-          break;
-        }
-      }
+      if (this.canvas) this.canvas.focus();
     }
 
-    // 2. 개별 NPC 상태 머신 (90도 인사 / 현실적 절하기 / 방석 이동 / 무작위 거닐기 / 휴식)
-    const GREET_DUR = 2.1;
-    const BOW_SEC = 3.2;
+    /* 내 소원함에서 소원 걸기: 다른 사람들의 소원함에도 함께 걸린다 */
+    async submitWishFromMyBoard() {
+      const catEl = document.getElementById("myBoardWishCategory");
+      const authorEl = document.getElementById("myBoardWishAuthor");
+      const textEl = document.getElementById("myBoardWishText");
 
-    this.otherUsers.forEach((u) => {
-      const av = u.avatar;
-      u.greetCooldown = Math.max(0, (u.greetCooldown || 0) - dt);
-      u.bowCooldown = Math.max(0, (u.bowCooldown || 0) - dt);
+      const category = (catEl && catEl.value) || "🌿 건강·장수";
+      const author = ((authorEl && authorEl.value) || "").trim() || this.player.name || "월등재 도반";
+      const text = ((textEl && textEl.value) || "").trim();
 
-      if (u.state === "greeting" || u.isGreeting) {
-        if (av.umbrellaGroup) av.umbrellaGroup.visible = false;
-        u.greetTimer += dt;
-        if (u.greetTimer < GREET_DUR) {
-          const gp = u.greetTimer / GREET_DUR;
-          const bow90 = smoothstep(0.0, 0.28, gp) * (1 - smoothstep(0.68, 1.0, gp));
-          av.upperBody.position.y = 0.78;
-          av.upperBody.rotation.x = bow90 * (Math.PI / 2); // 정확히 90도 인사!
-          av.leftArm.rotation.x = -bow90 * 0.35;
-          av.rightArm.rotation.x = -bow90 * 0.35;
-          av.leftArm.rotation.z = -bow90 * 0.28;
-          av.rightArm.rotation.z = bow90 * 0.28;
-          if (av.leftLeg && av.rightLeg) {
-            av.leftLeg.position.y = 0.78;
-            av.rightLeg.position.y = 0.78;
-            av.leftLeg.rotation.x = 0;
-            av.rightLeg.rotation.x = 0;
-          }
-          if (av.leftKnee && av.rightKnee) {
-            av.leftKnee.rotation.x = 0;
-            av.rightKnee.rotation.x = 0;
-          }
-        } else {
-          u.isGreeting = false;
-          u.greetPartner = null;
-          u.state = "idle";
-          u.stateTimer = 0;
-          u.idleDuration = 1.0 + Math.random() * 1.4;
-          this.resetAvatarPose(av);
-          this.setNpcTagStatus(u, "");
-        }
+      if (!text) {
+        alert("소원을 한 줄 적어주세요.");
+        if (textEl) textEl.focus();
         return;
       }
 
-      if (u.state === "bowing" || u.isBowing) {
-        if (av.umbrellaGroup) av.umbrellaGroup.visible = false;
-        u.bowPhase += dt;
-        const totalBowDur = BOW_SEC * (u.bowCount || 2);
-        if (u.bowPhase < totalBowDur) {
-          const p = (u.bowPhase % BOW_SEC) / BOW_SEC;
-          this.applyTempleBowPose(av, p, smoothstep);
+      const saved = await this.hangWish({ id: createWishId(), category, author, text }, true);
+      if (!saved) return;
+      if (document.getElementById("myWishBoardModal").open) this.openMyWishModal();
+      this.showBlessing(
+        "📜",
+        "소원을 걸었습니다",
+        "소원이 이루어졌다면, 다시 와서 알려주세요 ✨",
+        6000
+      );
+    }
+
+    openMyWishModal() {
+      const id = "myWishBoardModal";
+      const wishes = this.loadMyWishes();
+      const author = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.player.name || "월등재 도반";
+      const categories = ["🌿 건강·장수", "🎓 시험·합격", "💰 재물·번창", "💖 애정·인연", "🏡 가족·화목", "🕊️ 마음·평안"];
+      const list = wishes.map((w) => {
+        const wid = Number(w.id);
+        return `
+          <div class="pz-card${w.fulfilled ? " done" : ""}">
+            <div class="pz-meta"><span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || author)}</span><span>${escapeHtml(w.date)}</span></div>
+            <p>${escapeHtml(w.text)}</p>
+            ${w.fulfilled
+              ? `<p class="pz-done">🎊 이루어졌어요. ${escapeHtml(w.fulfillmentStory || "")}</p>`
+              : `<div class="pz-row">
+                  <input type="text" id="fulfillInput-${wid}" class="field" maxlength="120" aria-label="이루어진 소식" placeholder="이루어졌다면 소식을 적어주세요">
+                  <button type="button" class="pz-btn" onclick="WishPlaza.reportWishFulfilled(${wid}, document.getElementById('fulfillInput-${wid}').value)">알리기</button>
+                </div>`}
+            <div class="pz-meta">
+              <span>응원 ${Number(w.cheers) || 0}</span>
+              <button type="button" class="pz-btn" onclick="WishPlaza.deleteMyWish(${wid})">지우기</button>
+            </div>
+          </div>`;
+      }).join("");
+
+      this.openWindow(id, `
+        ${this.windowHead(id, "내 소원함")}
+        <p class="pz-note">여기에 건 소원은 광장에 온 다른 분들도 읽고 응원할 수 있어요.</p>
+        <p class="pz-notice">🙏 소원이 이루어졌다면, 다시 와서 알려주세요</p>
+        <div class="pz-card form-stack">
+          <div class="time-row">
+            <select id="myBoardWishCategory" class="field" aria-label="소원 분야">${categories.map((c) => `<option>${c}</option>`).join("")}</select>
+            <input type="text" id="myBoardWishAuthor" class="field" maxlength="15" value="${escapeHtml(author)}" aria-label="이름" placeholder="이름">
+          </div>
+          <textarea id="myBoardWishText" class="field" rows="3" maxlength="120" aria-label="소원" placeholder="바라는 일을 적어주세요"></textarea>
+          <button type="button" class="cta" onclick="WishPlaza.submitWishFromMyBoard()">소원 걸기</button>
+        </div>
+        <h4>${wishes.length ? `내가 건 소원 ${wishes.length}개` : "아직 건 소원이 없습니다"}</h4>
+        ${list}
+        <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
+      `);
+    }
+
+    showWishDetailModal(lantern) {
+      const dialog = document.getElementById("wishCardDetailModal");
+      if (!dialog) return;
+
+      const titleEl = document.getElementById("wishDetailTitle");
+      const authorEl = document.getElementById("wishDetailAuthor");
+      const dateEl = document.getElementById("wishDetailDate");
+      const textEl = document.getElementById("wishDetailText");
+      const cheerCountEl = document.getElementById("wishDetailCheerCount");
+      const cheerBtn = document.getElementById("wishDetailCheerBtn");
+      const cheerRow = document.getElementById("wishDetailCheerRow");
+
+      if (titleEl) titleEl.textContent = lantern.category;
+      if (authorEl) authorEl.textContent = lantern.author;
+      if (dateEl) dateEl.textContent = lantern.date;
+      if (textEl) textEl.textContent = lantern.text;
+      if (cheerCountEl) cheerCountEl.textContent = lantern.cheers;
+      // 절에서 달아 둔 등에는 응원 대신 소원 띄우기를 권한다
+      if (cheerRow) cheerRow.classList.toggle("hidden", lantern.isDefaultLight);
+
+      if (lantern.isDefaultLight) {
+        this.renderCheerButton("내 소원 띄우기", "primary");
+        if (cheerBtn) cheerBtn.onclick = () => {
+          dialog.close();
+          this.openPlazaLaunchModal();
+        };
+      } else {
+        let cheeredIds = [];
+        try {
+          cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
+        } catch (e) {}
+        if (cheeredIds.includes(lantern.id)) this.renderCheerButton("응원했어요", "on");
+        else this.renderCheerButton("응원 보내기", "primary");
+        if (cheerBtn) cheerBtn.onclick = () => this.cheerLantern(lantern.id);
+      }
+
+      openDialog(dialog);
+    }
+
+    cheerLantern(wishId) {
+      const lantern = this.lanterns.find((l) => l.id === wishId);
+      if (!lantern) return;
+
+      // 응원은 소원마다 한 번만
+      try {
+        if (JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]").includes(wishId)) {
+          this.showToast("❤️ 이미 응원한 소원입니다.");
+          return;
+        }
+      } catch (e) {}
+
+      lantern.cheers = (lantern.cheers || 0) + 1;
+      fetch(`/api/plaza/wishes/${wishId}/cheer`, { method: "POST" }).catch(() => {});
+
+      try {
+        let cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
+        cheeredIds.push(wishId);
+        localStorage.setItem("chunmyung_cheered_wish_ids", JSON.stringify(cheeredIds));
+      } catch (e) {}
+
+      const countEl = document.getElementById("wishDetailCheerCount");
+      if (countEl) countEl.textContent = lantern.cheers;
+      this.renderCheerButton("응원했어요", "on");
+
+      this.spawnCheerSparkles(lantern.group.position);
+      this.showToast("🙏 도반님의 소원에 따뜻한 응원을 보냈습니다!");
+    }
+
+    renderCheerButton(label, tone) {
+      const btn = document.getElementById("wishDetailCheerBtn");
+      if (!btn) return;
+      btn.textContent = label;
+      btn.className = "pz-btn " + tone;
+    }
+
+    openPlazaLaunchModal() {
+      const dialog = document.getElementById("plazaLaunchModal");
+      if (!dialog) return;
+      openDialog(dialog);
+    }
+
+    showWeeklyTopModal() {
+      const dialog = document.getElementById("wishWeeklyTopModal");
+      if (!dialog) return;
+
+      // Pick top wish among actual user wishes
+      const userWishes = this.lanterns.filter((w) => !w.isDefaultLight);
+      const topWish = userWishes.length > 0
+        ? userWishes.reduce((max, w) => (w.cheers > max.cheers ? w : max), userWishes[0])
+        : null;
+
+      const titleEl = document.getElementById("weeklyTopDetailTitle");
+      const textEl = document.getElementById("weeklyTopDetailText");
+      const countEl = document.getElementById("weeklyTopDetailCount");
+
+      if (titleEl) titleEl.textContent = topWish ? `${topWish.category} · ${topWish.author} 님` : "아직 응원받은 소원이 없습니다";
+      if (textEl) textEl.textContent = topWish ? topWish.text : "첫 번째 소원 연등을 띄워 도반들의 응원을 받아보세요.";
+      if (countEl) {
+        countEl.textContent = topWish ? topWish.cheers : "";
+        countEl.parentElement.classList.toggle("hidden", !topWish);
+      }
+
+      openDialog(dialog);
+    }
+
+    /* ==========================================================================
+       화면 글: 축복 문구, 알림, 개수, 나가기
+       ========================================================================== */
+    ensureOverlayUI() {
+      this.blessingEl = document.getElementById("wishPlazaBlessing");
+      this.hintEl = document.getElementById("wishPlazaHint");
+    }
+
+    showBlessing(icon, title, message, ms = 5200) {
+      const el = this.blessingEl;
+      if (!el) return;
+      const small = document.createElement("small"), strong = document.createElement("strong");
+      small.textContent = `${icon} ${title}`;
+      strong.textContent = message;
+      el.replaceChildren(small, strong);
+      el.classList.add("on");
+      clearTimeout(this.blessTimer);
+      this.blessTimer = setTimeout(() => el.classList.remove("on"), ms);
+    }
+
+    updateHudCount() {
+      const countEl = document.getElementById("wishPlazaTotalCount");
+      const ropeWishCount = this.lanterns.filter((l) => !l.isDefaultLight && !l.isSky).length;
+      const skyWishCount = this.lanterns.filter((l) => l.isSky).length;
+      if (countEl) countEl.textContent = Math.max(ropeWishCount, skyWishCount);
+    }
+
+    showToast(msg) {
+      const toast = document.getElementById("wishPlazaToast");
+      if (!toast) return;
+
+      toast.textContent = msg;
+      toast.classList.remove("opacity-0", "pointer-events-none");
+      toast.classList.add("opacity-100");
+
+      if (this.toastTimeout) clearTimeout(this.toastTimeout);
+      this.toastTimeout = setTimeout(() => {
+        toast.classList.remove("opacity-100");
+        toast.classList.add("opacity-0", "pointer-events-none");
+      }, 3800);
+    }
+
+    promptExit() {
+      const exitModal = document.getElementById("wishPlazaExitConfirmModal");
+      if (!exitModal) return;
+      openDialog(exitModal);
+    }
+
+    cancelExit() {
+      const exitModal = document.getElementById("wishPlazaExitConfirmModal");
+      if (exitModal) exitModal.close();
+      if (this.canvas) this.canvas.focus();
+    }
+
+    confirmExit() {
+      const exitModal = document.getElementById("wishPlazaExitConfirmModal");
+      if (exitModal) exitModal.close();
+      if (window.App && typeof window.App.closeWishPlaza === "function") {
+        window.App.closeWishPlaza();
+      } else {
+        this.close();
+      }
+    }
+
+    /* ==========================================================================
+       지금 서울 날씨
+       ========================================================================== */
+    async fetchSeoulWeather() {
+      this.weather.fetchedOnce = true;
+      try {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current=weather_code,temperature_2m,precipitation,rain,snowfall&timezone=Asia/Seoul";
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("weather fetch failed");
+        const data = await res.json();
+        const cur = data && data.current ? data.current : {};
+        const code = Number(cur.weather_code || 0);
+        const temp = typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null;
+        const snowfall = Number(cur.snowfall || 0);
+        const rain = Number(cur.rain || 0);
+        const precip = Number(cur.precipitation || 0);
+
+        let type = "clear";
+        if (snowfall > 0 || [71, 73, 75, 77, 85, 86].includes(code)) {
+          type = "snow";
+        } else if (rain > 0 || precip > 0 || [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) {
+          type = "rain";
+        } else if ([2, 3, 45, 48].includes(code)) {
+          type = "cloudy";
+        }
+
+        this.weather.liveType = type;
+        this.weather.tempC = temp;
+        const labelMap = { clear: "맑음", cloudy: "흐림", rain: "비", snow: "눈" };
+        this.weather.liveLabel = `서울 ${labelMap[type]}${temp !== null ? " " + temp + "°C" : ""}`;
+
+        if (this.weather.mode === "auto") {
+          this.applyWeatherType(type, false);
         } else {
-          u.isBowing = false;
-          u.bowPhase = 0;
-          u.bowCooldown = u.zone === "temple" ? 16 + Math.random() * 10 : 20 + Math.random() * 12;
-          u.state = "idle";
-          u.stateTimer = 0;
-          u.idleDuration = 1.4 + Math.random() * 1.5;
-          this.resetAvatarPose(av);
-          this.setNpcTagStatus(u, "");
+          this.updateWeatherHUD();
         }
-        return;
+      } catch (e) {
+        this.weather.liveType = "clear";
+        this.weather.liveLabel = "서울 맑음";
+        if (this.weather.mode === "auto") {
+          this.applyWeatherType("clear", false);
+        } else {
+          this.updateWeatherHUD();
+        }
       }
+    }
 
-      // 절하기 쿨타임 만료 시: 오직 대웅전 실내(사찰 내부) NPC만 불단 앞 연화문 방석으로 이동해 절하기!
-      if (u.zone === "temple" && u.bowCooldown <= 0 && (u.state === "wander" || u.state === "idle")) {
-        u.targetX = u.bowCushionX;
-        u.targetZ = -57.5;
-        u.state = "goto_bow";
-        u.stateTimer = 0;
+    setWeatherMode(mode) {
+      this.weather.mode = mode;
+      const nextType = mode === "auto" ? this.weather.liveType : mode;
+      this.applyWeatherType(nextType, true);
+    }
+
+    ensureWeatherHUD() {
+      this.weatherHudEl = document.getElementById("wishPlazaWeatherHud");
+      this.updateWeatherHUD();
+    }
+
+    updateWeatherHUD() {
+      if (!this.weatherHudEl) return;
+      const iconMap = { clear: "🌙", cloudy: "☁️", rain: "🌧️", snow: "❄️" };
+      const nameMap = { clear: "맑음", cloudy: "흐림", rain: "비", snow: "눈" };
+      const curIcon = iconMap[this.weather.type] || "🌙";
+      const snowPct = Math.round((this.weather.snowAccumulation || 0) * 100);
+      const statusText =
+        this.weather.mode === "auto"
+          ? `${curIcon} ${this.weather.liveLabel}`
+          : `${curIcon} ${nameMap[this.weather.type]} 체험`;
+      const detail =
+        this.weather.type === "snow" && snowPct > 0
+          ? ` · 쌓인 눈 ${snowPct}%`
+          : this.weather.type === "rain"
+          ? this.isPointIndoors(this.player.x, this.player.z) ? " · 우산 접음" : " · 우산 씀"
+          : "";
+      const chip = (mode, label) =>
+        `<button type="button" class="${this.weather.mode === mode ? "on" : ""}" onclick="WishPlaza.setWeatherMode('${mode}')">${label}</button>`;
+
+      this.weatherHudEl.innerHTML =
+        `<span>${statusText}${detail}</span>` +
+        chip("auto", "지금") + chip("clear", "맑음") + chip("rain", "비") + chip("snow", "눈");
+    }
+
+    /* ==========================================================================
+       작은 것들: 향 연기, 촛불, 입김, 별똥별
+       ========================================================================== */
+    buildSmoke(scene) {
+      // 향로에서 가늘게 올라와 풀어지는 연기 한 줄기
+      const at = this.world.incense, g = new THREE.PlaneGeometry(1, 1, 1, 24).translate(0, 0.5, 0);
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+        uniforms: { uTime: U.uTime, uNoise: U.uNoise },
+        vertexShader: `uniform float uTime; varying vec2 vUv;
+          void main() {
+            vUv = uv; float h = uv.y;
+            vec4 p = modelViewMatrix * vec4(0., h * 3.6, 0., 1.);
+            float bend = h * h * (.22 * sin(uTime * .5 + h * 4.) + .12 * sin(uTime * .9 - h * 9.));
+            p.x += bend + position.x * (.05 + h * h * .62);
+            gl_Position = projectionMatrix * p;
+          }`,
+        fragmentShader: `uniform sampler2D uNoise; uniform float uTime; varying vec2 vUv;
+          void main() {
+            float h = vUv.y, x = (vUv.x - .5) * 2.;
+            float n = texture2D(uNoise, vec2(vUv.x * .5 + sin(h * 5. + uTime * .3) * .05, h * .7 - uTime * .07)).r;
+            float a = smoothstep(1., .1, abs(x + (n - .5) * 1.4)) * smoothstep(0., .04, h) * pow(1. - h, 1.4) * (.35 + n);
+            gl_FragColor = vec4(vec3(.62, .52, .40) * a * .2, 1.);
+          }`,
+        blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
+      }));
+      m.position.copy(at);
+      m.renderOrder = 5;
+      scene.add(m);
+    }
+
+    /** 추운 날 입에서 나오는 김 */
+    buildBreath(scene) {
+      const n = 24, g = new THREE.BufferGeometry(), pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3), life = new THREE.BufferAttribute(new Float32Array(n).fill(9), 1);
+      g.setAttribute("position", pos);
+      g.setAttribute("life", life);
+      const m = new THREE.Points(g, new THREE.ShaderMaterial({
+        uniforms: { uPx: this.world.wx.px },
+        vertexShader: "attribute float life; uniform float uPx; varying float vA; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); vA = life > 1. ? 0. : .10 * smoothstep(0., .15, life) * (1. - life); gl_Position = projectionMatrix * p; gl_PointSize = vA > 0. ? (.16 + life * .5) * uPx / -p.z : 0.; }",
+        fragmentShader: "varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(.72, .74, .80), vA * smoothstep(1., 0., d)); }",
+        transparent: true, depthWrite: false
+      }));
+      m.frustumCulled = false;
+      m.renderOrder = 7;
+      scene.add(m);
+      return { pos, life, way: Array.from({ length: n }, () => V3()), next: 0 };
+    }
+
+    updateBreath(dt) {
+      const B = this.puffs, cold = this.weather.tempC === null || this.weather.tempC <= 6;
+      for (let k = 0; k < B.life.count; k++) {
+        const a = B.life.getX(k);
+        if (a > 1) continue;
+        B.life.setX(k, a + dt / 1.5);
+        B.pos.setXYZ(k, B.pos.getX(k) + B.way[k].x * dt, B.pos.getY(k) + B.way[k].y * dt, B.pos.getZ(k) + B.way[k].z * dt);
+        B.way[k].multiplyScalar(1 - dt * 1.1);
       }
+      if (cold) [this.me, ...this.otherUsers.map((u) => u.person)].forEach((p) => {
+        p.puff = (p.puff === undefined ? p.seed % 3 : p.puff) - dt;
+        if (p.puff > 0 || this.inHall(p.root.position.x, p.root.position.z)) return;
+        p.puff = 3.1 + Math.random() * 1.4 - Math.min(1.2, p.v * 0.2);
+        for (let j = 0; j < 2; j++) {
+          const k = (B.next = (B.next + 1) % B.life.count), head = p.bones[2], a = p.root.rotation.y, mouth = V3(0, 0.2, 0.33).applyQuaternion(head.quaternion).add(head.position).applyMatrix4(p.body.matrixWorld);
+          B.pos.setXYZ(k, mouth.x, mouth.y, mouth.z);
+          B.life.setX(k, j * -0.16);
+          B.way[k].set(Math.sin(a) * (0.34 + p.v * 0.6), 0.12 + Math.random() * 0.08, Math.cos(a) * (0.34 + p.v * 0.6));
+        }
+      });
+      B.pos.needsUpdate = B.life.needsUpdate = true;
+    }
 
-      if (u.state === "wander" || u.state === "goto_bow") {
-        u.stateTimer += dt;
-        const dx = u.targetX - u.x;
-        const dz = u.targetZ - u.z;
-        const dist = Math.hypot(dx, dz);
+    /** 맑은 밤에 가끔 스치는 별똥별 하나 */
+    buildShootingStar(scene) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.5, 0, 0, -0.5, 0, 1, 0, 0], 3));
+      g.setAttribute("color", new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 0, 0, 0], 3));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      m.visible = false;
+      m.frustumCulled = false;
+      scene.add(m);
+      return { mesh: m, t: 0, wait: 9, at: V3(), way: V3() };
+    }
 
-        if (dist < 0.45) {
-          if (u.state === "goto_bow") {
-            u.x = u.targetX;
-            u.z = u.targetZ;
-            u.rotY = Math.PI; // 부처님(북쪽 -Z) 정면 바라보기
-            av.root.rotation.y = u.rotY;
-            u.state = "bowing";
-            u.isBowing = true;
-            u.bowPhase = 0;
-            u.bowCount = 2;
-            this.setNpcTagStatus(u, "🪷 참배 절하는 중");
-            this.spawnCheerSparkles({ x: u.x, y: u.y + 0.9, z: u.z });
-          } else {
-            u.state = "idle";
-            u.stateTimer = 0;
-            u.idleDuration = 1.4 + Math.random() * 2.6;
-            this.resetAvatarPose(av);
+    updateShootingStar(dt) {
+      const s = this.star, m = s.mesh;
+      if (!m.visible) {
+        s.wait -= dt;
+        if (s.wait > 0) return;
+        s.wait = 14 + Math.random() * 16;
+        if (this.weather.type !== "clear") return;
+        const a = Math.PI + (Math.random() - 0.5) * 2.4, side = Math.random() < 0.5 ? 1 : -1;
+        s.at.set(Math.sin(a) * 420, 190 + Math.random() * 120, Math.cos(a) * 420);
+        s.way.set(Math.cos(a) * side, -0.42 - Math.random() * 0.3, -Math.sin(a) * side).normalize();
+        s.t = 0;
+        m.visible = true;
+      }
+      s.t += dt / 0.75;
+      if (s.t >= 1) { m.visible = false; return; }
+      const out = s.at.clone().normalize(), up = out.clone().cross(s.way).normalize(), long = 46 * Math.sin(Math.PI * Math.min(1, s.t * 1.15));
+      m.matrixAutoUpdate = false;
+      m.matrix.makeBasis(s.way.clone().multiplyScalar(-Math.max(1, long)), up.multiplyScalar(1.1), out).setPosition(s.at.clone().addScaledVector(s.way, s.t * 130));
+      m.material.color.setScalar(1.5 * Math.sin(Math.PI * s.t));
+    }
+
+    /* ==========================================================================
+       동전 연못: 동전이 실제로 떨어진 자리가 돌그릇 구멍 안이어야 성공
+       ========================================================================== */
+    throwCoin(clickedPoint) {
+      const p = this.player, hole = this.coinHole, now = performance.now();
+      if (p.isPraying || p.isGreeting || p.busy > 0 || !p.isGrounded || now < this.coinCooldownUntil) return;
+      const dx = hole.x - p.x, dz = hole.z - p.z, d = Math.hypot(dx, dz);
+      if (d > 11.5) return this.showToast("🪙 연못에 조금 더 가까이 다가가 주세요");
+      this.coinCooldownUntil = now + 1400;
+
+      let x, z;
+      if (clickedPoint && Number.isFinite(clickedPoint.x) && Number.isFinite(clickedPoint.z)) {
+        // 누른 자리를 노린다. 손은 조금 떨린다
+        const r = Math.random() * 0.14, a = Math.random() * Math.PI * 2;
+        x = clickedPoint.x + Math.cos(a) * r;
+        z = clickedPoint.z + Math.sin(a) * r;
+      } else {
+        // C 키: 바라보는 쪽으로 던진다. 구멍을 거의 바라보고 있으면 구멍을 노린다
+        const to = Math.atan2(dx, dz), off = Math.atan2(Math.sin(to - p.rotationY), Math.cos(to - p.rotationY)), a = Math.abs(off) < 0.55 ? to + off * 0.35 : p.rotationY;
+        const far = d + (Math.random() - 0.5) * 0.55, side = (Math.random() - 0.5) * 0.38;
+        x = p.x + Math.sin(a) * far + Math.cos(a) * side;
+        z = p.z + Math.cos(a) * far - Math.sin(a) * side;
+      }
+      Object.assign(p, { targetX: null, targetZ: null, speed: 0, busy: 1.1, doing: "toss", faceTo: Math.atan2(x - p.x, z - p.z) });
+      this.timeline.push({ delay: COIN_AT, fn: () => this.flyCoin(x, z, d) });
+    }
+
+    flyCoin(x, z, d) {
+      const hole = this.coinHole, off = Math.hypot(x - hole.x, z - hole.z);
+      // 구멍 안쪽 0.25칸에 들어와야 쏙 들어간다. 그 밖의 바위는 맞고 튕긴다
+      const holeIn = off <= 0.25, onRock = !holeIn && off <= 1.18, inPond = off < POND.r - 0.2;
+      const from = this.me.handAt(-1, V3()), y1 = holeIn || onRock ? 0.99 : inPond ? 0.36 : this.getGroundElevation(x, z) + 0.03;
+      if (!this.coinShape) this.coinShape = new THREE.CylinderGeometry(0.085, 0.085, 0.016, 20);
+      const coin = new THREE.Mesh(this.coinShape, this.world.coinMat);
+      coin.castShadow = true;
+      this.scene.add(coin);
+      const dur = 0.62 + d * 0.022, arc = 1.1 + d * 0.13, bx = off > 0.001 ? (x - hole.x) / off : 1, bz = off > 0.001 ? (z - hole.z) / off : 0;
+      let t = 0, stage = "fly";
+      const end = (how, at) => { this.scene.remove(coin); this.onCoinLanded(how, at, off); return true; };
+      this.fxList.push({
+        update: (dt) => {
+          t += dt;
+          if (stage === "fly") {
+            const u = Math.min(1, t / dur);
+            coin.position.set(lerp(from.x, x, u), lerp(from.y, y1, u) + Math.sin(Math.PI * u) * arc, lerp(from.z, z, u));
+            coin.rotation.x += dt * 21;
+            coin.rotation.z += dt * 4;
+            if (u < 1) return false;
+            t = 0;
+            if (holeIn) { stage = "sink"; coin.rotation.set(0.5, 0, 0.3); return false; }
+            if (onRock) { stage = "bounce"; this.playClink(); return false; }
+            return end("water_miss", { x, z });
           }
-          return;
-        }
-
-        // 이동 방향 + 다른 캐릭터와의 가벼운 회피력
-        let vx = dx / dist;
-        let vz = dz / dist;
-        const step = (u.speed || 2.2) * dt;
-        const nextX = u.x + vx * step;
-        const nextZ = u.z + vz * step;
-        let moved = false;
-        if (!this.checkCollision(nextX, u.z, 0.65)) {
-          u.x = nextX;
-          moved = true;
-        }
-        if (!this.checkCollision(u.x, nextZ, 0.65)) {
-          u.z = nextZ;
-          moved = true;
-        }
-
-        // 막혔거나 너무 오래 걸리면 새 무작위 목표지 재선택
-        if (!moved || u.stateTimer > 9.0) {
-          if (u.state === "goto_bow") {
-            u.bowCooldown = 8;
+          if (stage === "sink") {
+            const u = Math.min(1, t / 0.5);
+            coin.position.y = 0.99 - u * u * 0.32;
+            coin.rotation.z += dt * 5;
+            return u >= 1 && end("hole_in", { x, z });
           }
-          this.pickNpcWaypoint(u);
-          return;
+          const u = Math.min(1, t / 0.42), out = Math.max(1.35 - off, 0.4) * u;
+          coin.position.set(x + bx * out, 0.99 + Math.sin(Math.PI * u) * 0.38 - u * u * 0.63, z + bz * out);
+          coin.rotation.x += dt * 26;
+          return u >= 1 && end("rim_miss", { x: coin.position.x, z: coin.position.z });
         }
-
-        u.y = this.getGroundElevation(u.x, u.z);
-        av.root.position.set(u.x, u.y, u.z);
-
-        const targetAngle = Math.atan2(vx, vz);
-        let diff = targetAngle - u.rotY;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        u.rotY += diff * Math.min(1, dt * 7.5);
-        av.root.rotation.y = u.rotY;
-
-        // 자연스러운 보행 관절 애니메이션
-        u.walkPhase += dt * 7.6;
-        const swing = Math.sin(u.walkPhase);
-        av.upperBody.position.y = 0.78;
-        av.upperBody.rotation.x = 0.05;
-        if (av.leftLeg && av.rightLeg) {
-          av.leftLeg.position.y = 0.78;
-          av.rightLeg.position.y = 0.78;
-          av.leftLeg.rotation.x = swing * 0.42;
-          av.rightLeg.rotation.x = -swing * 0.42;
-        }
-        if (av.leftKnee && av.rightKnee) {
-          av.leftKnee.rotation.x = Math.max(0, -swing) * 0.5;
-          av.rightKnee.rotation.x = Math.max(0, swing) * 0.5;
-        }
-        if (av.leftArm && av.rightArm) {
-          const npcHoldUmbrella =
-            this.weather.type === "rain" && !this.isPointIndoors(u.x, u.z);
-          if (av.umbrellaGroup) av.umbrellaGroup.visible = npcHoldUmbrella;
-          av.leftArm.rotation.x = npcHoldUmbrella ? -0.82 : -swing * 0.34;
-          av.rightArm.rotation.x = swing * 0.34;
-          av.leftArm.rotation.z = 0;
-          av.rightArm.rotation.z = 0;
-        }
-      } else {
-        // idle 상태: 은은한 호흡 후 다시 무작위 이동 시작
-        u.stateTimer += dt;
-        const breath = Math.sin(elapsedTime * 1.6 + u.wanderOffset) * 0.022;
-        av.upperBody.position.y = 0.78;
-        av.upperBody.rotation.x = breath;
-        if (av.leftLeg && av.rightLeg) {
-          av.leftLeg.rotation.x = 0;
-          av.rightLeg.rotation.x = 0;
-        }
-        if (av.leftKnee && av.rightKnee) {
-          av.leftKnee.rotation.x = 0;
-          av.rightKnee.rotation.x = 0;
-        }
-        if (av.leftArm && av.rightArm) {
-          const npcHoldUmbrella =
-            this.weather.type === "rain" && !this.isPointIndoors(u.x, u.z);
-          if (av.umbrellaGroup) av.umbrellaGroup.visible = npcHoldUmbrella;
-          av.leftArm.rotation.x = npcHoldUmbrella ? -0.82 : 0;
-          av.rightArm.rotation.x = 0;
-          av.leftArm.rotation.z = 0;
-          av.rightArm.rotation.z = 0;
-        }
-        if (u.stateTimer >= (u.idleDuration || 2.0)) {
-          this.pickNpcWaypoint(u);
-        }
-      }
-    });
-  }
-
-  /* ==========================================================================
-     서울 실시간 날씨 연동 · 3D 비(우산 실내외 자동 전환) · 3D 눈(적설 애니메이션)
-     ========================================================================== */
-  isPointIndoors(px, pz) {
-    return pz <= -33.2 && pz >= -71.5 && Math.abs(px) <= 28.5;
-  }
-
-  initWeatherSystem() {
-    // 1. 3D 빗줄기 (LineSegments, 대웅전 실내에는 비가 내리지 않음)
-    const rainCount = 1300;
-    const rainPositions = new Float32Array(rainCount * 2 * 3);
-    this.rainVelocities = new Float32Array(rainCount);
-    for (let i = 0; i < rainCount; i++) {
-      let rx = (Math.random() - 0.5) * 100;
-      let rz = -32 + Math.random() * 78;
-      const ry = Math.random() * 34 + 1;
-      const idx = i * 6;
-      rainPositions[idx] = rx;
-      rainPositions[idx + 1] = ry;
-      rainPositions[idx + 2] = rz;
-      rainPositions[idx + 3] = rx - 0.12;
-      rainPositions[idx + 4] = ry - 1.05;
-      rainPositions[idx + 5] = rz + 0.08;
-      this.rainVelocities[i] = 24 + Math.random() * 10;
-    }
-    const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
-    const rainMat = new THREE.LineBasicMaterial({
-      color: 0xa5d8ff,
-      transparent: true,
-      opacity: 0.58
-    });
-    this.rainLines = new THREE.LineSegments(rainGeo, rainMat);
-    this.rainLines.visible = false;
-    this.scene.add(this.rainLines);
-
-    // 빗방울 지면 파문 링
-    this.rainRipples = [];
-    const rippleGeo = new THREE.RingGeometry(0.12, 0.22, 16);
-    for (let i = 0; i < 18; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xbbe1ff,
-        transparent: true,
-        opacity: 0.0,
-        side: THREE.DoubleSide
-      });
-      const ring = new THREE.Mesh(rippleGeo, mat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set((Math.random() - 0.5) * 32, 0.05, -18 + Math.random() * 40);
-      ring.visible = false;
-      this.scene.add(ring);
-      this.rainRipples.push({
-        mesh: ring,
-        age: Math.random(),
-        speed: 0.9 + Math.random() * 0.6
       });
     }
 
-    // 2. 3D 눈송이 (부드러운 원형 텍스처 + 바람 흔들림)
-    const snowTexCanvas = document.createElement("canvas");
-    snowTexCanvas.width = 64;
-    snowTexCanvas.height = 64;
-    const sctx = snowTexCanvas.getContext("2d");
-    const grad = sctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grad.addColorStop(0, "rgba(255,255,255,1.0)");
-    grad.addColorStop(0.55, "rgba(235,245,255,0.85)");
-    grad.addColorStop(1, "rgba(255,255,255,0.0)");
-    sctx.fillStyle = grad;
-    sctx.fillRect(0, 0, 64, 64);
-    const snowTex = new THREE.CanvasTexture(snowTexCanvas);
-
-    const snowCount = 1500;
-    const snowPos = new Float32Array(snowCount * 3);
-    this.snowSeeds = new Float32Array(snowCount * 2);
-    for (let i = 0; i < snowCount; i++) {
-      let sx = (Math.random() - 0.5) * 105;
-      let sz = -70 + Math.random() * 116;
-      if (this.isPointIndoors(sx, sz)) sz = -28 + Math.random() * 68;
-      snowPos[i * 3] = sx;
-      snowPos[i * 3 + 1] = Math.random() * 34 + 0.5;
-      snowPos[i * 3 + 2] = sz;
-      this.snowSeeds[i * 2] = Math.random() * Math.PI * 2;
-      this.snowSeeds[i * 2 + 1] = 2.0 + Math.random() * 2.2;
-    }
-    const snowGeo = new THREE.BufferGeometry();
-    snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
-    const snowMat = new THREE.PointsMaterial({
-      map: snowTex,
-      size: 0.48,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false
-    });
-    this.snowPoints = new THREE.Points(snowGeo, snowMat);
-    this.snowPoints.visible = false;
-    this.scene.add(this.snowPoints);
-
-    // 3. 눈 쌓이는 3D 적설 레이어 (마당 · 계단 · 석탑 · 대웅전 처마 · 소나무)
-    this.buildSnowAccumulationLayers();
-    this.fetchSeoulWeather();
-  }
-
-  buildSnowAccumulationLayers() {
-    this.snowCoverGroup = new THREE.Group();
-    this.snowCoverMeshes = [];
-
-    const makeSnowMat = () => new THREE.MeshStandardMaterial({
-      color: 0xf0f7ff,
-      emissive: 0x3b4e6b,
-      emissiveIntensity: 0.28,
-      roughness: 0.85,
-      transparent: true,
-      opacity: 0.0
-    });
-
-    const addSnowMesh = (geo, x, y, z, rx = 0, ry = 0, rz = 0, maxOpacity = 0.88) => {
-      const mat = makeSnowMat();
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, ry, rz);
-      m.scale.set(1, 0.05, 1);
-      m.receiveShadow = true;
-      this.snowCoverGroup.add(m);
-      this.snowCoverMeshes.push({ mesh: m, mat, baseY: y, maxOpacity });
-      return m;
-    };
-
-    // (1) 사찰 야외 마당 적설 (연화지 z>22 및 실내 z<-33 제외)
-    addSnowMesh(new THREE.BoxGeometry(84, 0.16, 43), 0, 0.02, 0.2, 0, 0, 0, 0.82);
-
-    // (2) 대석계단 11단 위 얇은 눈
-    for (let i = 0; i < 11; i++) {
-      const sy = 0.38 + 0.347 * i + 0.03;
-      const sz = -22.4 - 0.84 * i;
-      addSnowMesh(new THREE.BoxGeometry(18.6, 0.09, 0.82), 0, sy, sz, 0, 0, 0, 0.86);
-    }
-
-    // (3) 중앙 삼층석탑 각 층 지붕 적설 (x=0, z=-10)
-    addSnowMesh(new THREE.BoxGeometry(7.2, 0.22, 7.2), 0, 4.9, -10, 0, 0, 0, 0.92);
-    addSnowMesh(new THREE.BoxGeometry(5.6, 0.20, 5.6), 0, 8.0, -10, 0, 0, 0, 0.92);
-    addSnowMesh(new THREE.BoxGeometry(4.1, 0.18, 4.1), 0, 10.6, -10, 0, 0, 0, 0.92);
-
-    // (4) 대웅보전 앞 월대 양측 야외 바닥 & 처마 지붕 위 적설
-    addSnowMesh(new THREE.BoxGeometry(64, 0.36, 12), 0, 16.5, -35.5, 0.18, 0, 0, 0.90);
-    addSnowMesh(new THREE.BoxGeometry(56, 0.40, 16), 0, 24.4, -46.0, 0.16, 0, 0, 0.90);
-
-    // (5) 소나무 숲 잎사귀 위 하얀 눈모자 적설
-    if (Array.isArray(this.treeCoords)) {
-      this.treeCoords.forEach((tc) => {
-        addSnowMesh(new THREE.ConeGeometry(2.6, 0.85, 8), tc.x, 7.4, tc.z, 0, 0, 0, 0.90);
-        addSnowMesh(new THREE.ConeGeometry(1.9, 0.72, 8), tc.x, 9.6, tc.z, 0, 0, 0, 0.92);
-      });
-    }
-
-    this.snowCoverGroup.visible = false;
-    this.scene.add(this.snowCoverGroup);
-  }
-
-  async fetchSeoulWeather() {
-    this.weather.fetchedOnce = true;
-    try {
-      const url = "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current=weather_code,temperature_2m,precipitation,rain,snowfall&timezone=Asia/Seoul";
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("weather fetch failed");
-      const data = await res.json();
-      const cur = data && data.current ? data.current : {};
-      const code = Number(cur.weather_code || 0);
-      const temp = typeof cur.temperature_2m === "number" ? Math.round(cur.temperature_2m) : null;
-      const snowfall = Number(cur.snowfall || 0);
-      const rain = Number(cur.rain || 0);
-      const precip = Number(cur.precipitation || 0);
-
-      let type = "clear";
-      if (snowfall > 0 || [71, 73, 75, 77, 85, 86].includes(code)) {
-        type = "snow";
-      } else if (rain > 0 || precip > 0 || [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) {
-        type = "rain";
-      } else if ([2, 3, 45, 48].includes(code)) {
-        type = "cloudy";
-      }
-
-      this.weather.liveType = type;
-      this.weather.tempC = temp;
-      const labelMap = { clear: "맑음", cloudy: "흐림", rain: "비", snow: "눈" };
-      this.weather.liveLabel = `서울 ${labelMap[type]}${temp !== null ? " " + temp + "°C" : ""}`;
-
-      if (this.weather.mode === "auto") {
-        this.applyWeatherType(type, false);
-      } else {
-        this.updateWeatherHUD();
-      }
-    } catch (e) {
-      this.weather.liveType = "clear";
-      this.weather.liveLabel = "서울 맑음";
-      if (this.weather.mode === "auto") {
-        this.applyWeatherType("clear", false);
-      } else {
-        this.updateWeatherHUD();
-      }
-    }
-  }
-
-  setWeatherMode(mode) {
-    this.weather.mode = mode;
-    const nextType = mode === "auto" ? this.weather.liveType : mode;
-    this.applyWeatherType(nextType, true);
-  }
-
-  applyWeatherType(type, announce = false) {
-    this.weather.type = type;
-
-    if (this.rainLines) this.rainLines.visible = (type === "rain");
-    this.rainRipples.forEach((r) => {
-      r.mesh.visible = (type === "rain");
-    });
-    if (this.snowPoints) this.snowPoints.visible = (type === "snow");
-
-    if (this.scene && this.scene.fog) {
-      if (type === "rain") {
-        this.scene.background.setHex(0x09111f);
-        this.scene.fog.color.setHex(0x0c1626);
-        this.scene.fog.density = 0.0088;
-      } else if (type === "snow") {
-        this.scene.background.setHex(0x0d1629);
-        this.scene.fog.color.setHex(0x162238);
-        this.scene.fog.density = 0.0078;
-      } else if (type === "cloudy") {
-        this.scene.background.setHex(0x070b17);
-        this.scene.fog.color.setHex(0x0d1324);
-        this.scene.fog.density = 0.0072;
-      } else {
-        this.scene.background.setHex(0x040612);
-        this.scene.fog.color.setHex(0x060918);
-        this.scene.fog.density = 0.0055;
-      }
-    }
-
-    this.updateWeatherHUD();
-
-    if (announce) {
-      const msgMap = {
-        clear: "🌙 맑은 밤하늘 날씨가 적용되었습니다.",
-        cloudy: "☁️ 고즈넉한 흐린 산사 날씨가 적용되었습니다.",
-        rain: "☔ 비가 내립니다! 야외에서는 자동으로 우산을 쓰고, 대웅전 실내에 들어가면 우산이 접힙니다.",
-        snow: "❄️ 눈이 내리며 사찰 마당과 지붕·소나무에 눈이 서서히 쌓이기 시작합니다!"
-      };
-      this.showToast(msgMap[type] || "날씨가 변경되었습니다.");
-    }
-  }
-
-  ensureWeatherHUD() {
-    this.weatherHudEl = document.getElementById("wishPlazaWeatherHud");
-    this.updateWeatherHUD();
-  }
-
-  updateWeatherHUD() {
-    if (!this.weatherHudEl) return;
-    const iconMap = { clear: "🌙", cloudy: "☁️", rain: "🌧️", snow: "❄️" };
-    const nameMap = { clear: "맑음", cloudy: "흐림", rain: "비", snow: "눈" };
-    const curIcon = iconMap[this.weather.type] || "🌙";
-    const snowPct = Math.round((this.weather.snowAccumulation || 0) * 100);
-    const statusText =
-      this.weather.mode === "auto"
-        ? `${curIcon} ${this.weather.liveLabel}`
-        : `${curIcon} ${nameMap[this.weather.type]} 체험`;
-    const detail =
-      this.weather.type === "snow" && snowPct > 0
-        ? ` · 쌓인 눈 ${snowPct}%`
-        : this.weather.type === "rain"
-        ? this.isPointIndoors(this.player.x, this.player.z) ? " · 우산 접음" : " · 우산 씀"
-        : "";
-    const chip = (mode, label) =>
-      `<button type="button" class="${this.weather.mode === mode ? "on" : ""}" onclick="WishPlaza.setWeatherMode('${mode}')">${label}</button>`;
-
-    this.weatherHudEl.innerHTML =
-      `<span>${statusText}${detail}</span>` +
-      chip("auto", "지금") + chip("clear", "맑음") + chip("rain", "비") + chip("snow", "눈");
-  }
-
-  updateWeather(dt, elapsedTime) {
-    const type = this.weather.type;
-
-    // 1. 비 애니메이션 (빗줄기 낙하 + 지면 물방울 파문)
-    if (type === "rain" && this.rainLines) {
-      const posAttr = this.rainLines.geometry.attributes.position;
-      const arr = posAttr.array;
-      const count = this.rainVelocities.length;
-      for (let i = 0; i < count; i++) {
-        const idx = i * 6;
-        const dy = this.rainVelocities[i] * dt;
-        arr[idx + 1] -= dy;
-        arr[idx + 4] -= dy;
-        if (arr[idx + 4] < 0) {
-          let rx = (Math.random() - 0.5) * 100;
-          let rz = -32 + Math.random() * 78;
-          if (this.isPointIndoors(rx, rz)) rz = -28 + Math.random() * 70;
-          const ry = 28 + Math.random() * 10;
-          arr[idx] = rx;
-          arr[idx + 1] = ry;
-          arr[idx + 2] = rz;
-          arr[idx + 3] = rx - 0.12;
-          arr[idx + 4] = ry - 1.05;
-          arr[idx + 5] = rz + 0.08;
-        }
-      }
-      posAttr.needsUpdate = true;
-
-      this.rainRipples.forEach((r) => {
-        r.age += dt * r.speed;
-        if (r.age >= 1.0) {
-          r.age = 0;
-          r.mesh.position.set(
-            this.player.x + (Math.random() - 0.5) * 28,
-            0.05,
-            Math.max(-28, this.player.z + (Math.random() - 0.5) * 28)
-          );
-        }
-        const s = 0.4 + r.age * 2.6;
-        r.mesh.scale.set(s, s, 1);
-        r.mesh.material.opacity = (1 - r.age) * 0.45;
-      });
-    }
-
-    // 2. 눈 내림 애니메이션
-    if (type === "snow" && this.snowPoints) {
-      const posAttr = this.snowPoints.geometry.attributes.position;
-      const arr = posAttr.array;
-      const count = this.snowSeeds.length / 2;
-      for (let i = 0; i < count; i++) {
-        const seed = this.snowSeeds[i * 2];
-        const fallSpeed = this.snowSeeds[i * 2 + 1];
-        arr[i * 3] += Math.sin(elapsedTime * 0.9 + seed) * dt * 0.85;
-        arr[i * 3 + 1] -= fallSpeed * dt;
-        arr[i * 3 + 2] += Math.cos(elapsedTime * 0.7 + seed) * dt * 0.55;
-        if (arr[i * 3 + 1] < 0.05) {
-          let sx = (Math.random() - 0.5) * 105;
-          let sz = -70 + Math.random() * 116;
-          if (this.isPointIndoors(sx, sz)) sz = -28 + Math.random() * 70;
-          arr[i * 3] = sx;
-          arr[i * 3 + 1] = 28 + Math.random() * 8;
-          arr[i * 3 + 2] = sz;
-        }
-      }
-      posAttr.needsUpdate = true;
-    }
-
-    // 3. 눈 쌓임(적설) 진행 & 녹음 애니메이션 (0.0 -> 1.0)
-    const prevAccum = this.weather.snowAccumulation;
-    if (type === "snow") {
-      this.weather.snowAccumulation = Math.min(1.0, this.weather.snowAccumulation + dt * 0.08);
-    } else if (this.weather.snowAccumulation > 0) {
-      this.weather.snowAccumulation = Math.max(0.0, this.weather.snowAccumulation - dt * 0.25);
-    }
-
-    if (this.snowCoverGroup) {
-      const acc = this.weather.snowAccumulation;
-      this.snowCoverGroup.visible = acc > 0.005;
-      if (this.snowCoverGroup.visible && Math.abs(acc - prevAccum) > 0.0001) {
-        const eased = acc * acc * (3 - 2 * acc);
-        this.snowCoverMeshes.forEach((item) => {
-          item.mat.opacity = eased * item.maxOpacity;
-          item.mesh.scale.y = 0.08 + eased * 0.92;
+    /** 물에 번지는 잔물결 두 겹 */
+    spawnRipple(x, z, y = 0.375) {
+      if (!this.rippleShape) {
+        this.rippleShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+        this.rippleMat = new THREE.ShaderMaterial({
+          uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+          vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+          fragmentShader: "uniform float t; varying vec2 vUv; void main() { float d = length(vUv - .5) * 2., a = 0.; for (int k = 0; k < 3; k++) { float r = t * 1.05 - float(k) * .17; a += r > 0. ? smoothstep(.05, 0., abs(d - r)) * (1. - float(k) * .28) : 0.; } gl_FragColor = vec4(vec3(.75, .62, .45) * a * pow(1. - t, 1.5) * step(d, 1.) * .5, 1.); }"
         });
       }
+      const m = new THREE.Mesh(this.rippleShape, this.rippleMat.clone());
+      m.position.set(x, y, z);
+      m.scale.setScalar(2.6);
+      m.renderOrder = 3;
+      this.scene.add(m);
+      let t = 0;
+      this.fxList.push({ update: (dt) => { t += dt / 1.7; m.material.uniforms.t.value = Math.min(1, t); if (t < 1) return false; this.scene.remove(m); m.material.dispose(); return true; } });
     }
 
-    // 4. 실내/실외 우산 상태 전환 감지 + HUD 주기 갱신
-    const playerIndoor = this.isPointIndoors(this.player.x, this.player.z);
-    if (playerIndoor !== this.weather.lastPlayerIndoor) {
-      this.weather.lastPlayerIndoor = playerIndoor;
-      if (type === "rain") {
-        this.showToast(
-          playerIndoor
-            ? "🏯 법당 실내에 들어가 우산을 접었습니다."
-            : "☔ 비가 내려 우산을 펼쳤습니다."
-        );
+    onCoinLanded(outcome, land, off) {
+      if (outcome === "hole_in") {
+        let wins = 1;
+        try {
+          wins = (parseInt(localStorage.getItem("chunmyung_coin_wins"), 10) || 0) + 1;
+          localStorage.setItem("chunmyung_coin_wins", String(wins));
+        } catch (e) {}
+        this.playCoinChime();
+        this.spawnCheerSparkles({ x: this.coinHole.x, y: 1.0, z: this.coinHole.z });
+        this.showBlessing("🪙", `쏙! 동전이 구멍에 들어갔어요 (지금까지 ${wins}번)`, pick([
+          "오늘 던진 동전 한 닢이 큰 행운이 되어 돌아올 거예요",
+          "하는 일마다 술술 풀리는 하루가 될 거예요",
+          "당신 곁에 좋은 사람들이 가득 모여들 거예요",
+          "지금의 고단함은 곧 환한 웃음으로 바뀔 거예요",
+          "뜻밖의 기쁜 소식이 찾아올 거예요",
+          "건강하고 평안한 날들이 이어질 거예요",
+          "바라는 일이 하나씩 이루어질 거예요",
+          "재물운이 가득 차오르는 한 해가 될 거예요",
+          "당신은 사랑받기에 충분한 사람이에요",
+          "좋은 일만 가득할 거예요. 언제나 응원합니다!"
+        ]), 5600);
+        return;
       }
-      this.updateWeatherHUD();
-    } else if (type === "snow" && elapsedTime - this.weather.lastHudUpdate > 0.7) {
-      this.weather.lastHudUpdate = elapsedTime;
-      this.updateWeatherHUD();
+      if (Math.hypot(land.x - this.coinHole.x, land.z - this.coinHole.z) < POND.r) { this.playSplashSound(); this.spawnRipple(land.x, land.z); }
+      else this.playClink();
+      this.showToast(outcome === "rim_miss"
+        ? `🪨 구멍 옆 바위에 맞고 튕겼어요. ${Math.max(1, Math.round((off - 0.25) * 65))}cm만 더 안쪽이었으면 들어갔어요`
+        : `💦 퐁당! 구멍에서 ${(off * 0.65).toFixed(1)}m 떨어진 곳에 빠졌어요. 가운데 돌그릇의 구멍을 노려보세요`);
     }
-  }
 
-  resetAvatarPose(av) {
-    if (!av) return;
-    if (av.upperBody) {
-      av.upperBody.position.y = 0.78;
-      av.upperBody.rotation.x = 0;
-    }
-    if (av.leftLeg && av.rightLeg) {
-      av.leftLeg.position.y = 0.78;
-      av.rightLeg.position.y = 0.78;
-      av.leftLeg.rotation.x = 0;
-      av.rightLeg.rotation.x = 0;
-    }
-    if (av.leftKnee && av.rightKnee) {
-      av.leftKnee.rotation.x = 0;
-      av.rightKnee.rotation.x = 0;
-    }
-    if (av.leftArm && av.rightArm) {
-      av.leftArm.rotation.x = 0;
-      av.rightArm.rotation.x = 0;
-      av.leftArm.rotation.z = 0;
-      av.rightArm.rotation.z = 0;
-    }
-  }
+    /* ==========================================================================
+       다가가면 뜨는 안내, 조작
+       ========================================================================== */
+    updateHints() {
+      const { x, y, z, isPraying } = this.player, touch = window.matchMedia("(pointer: coarse)").matches;
+      this.isNearWishBoard = z < -34 && Math.hypot(x + 26.5, z + 40.5) < 6.5;
+      this.isNearOtherWishBoard = z < -34 && Math.hypot(x - 26.5, z + 40.5) < 6.5;
+      this.isNearCoinPond = Math.hypot(x - POND.x, z - POND.z) < 11.5;
+      this.isNearShrine = Math.hypot(x - LAMP.x, z - LAMP.z) < 5.4;
+      this.isNearBuddhaAltar = z < -33.5 && Math.hypot(x, z + 57.5) < 6.8;
+      const nearest = (list, far, at) => list.reduce((best, o) => { const p = at(o), d = Math.hypot(p.x - x, p.z - z); return d < best[1] ? [o, d] : best; }, [null, far])[0];
+      this.nearbyOtherUser = nearest(this.otherUsers.filter((u) => Math.abs(u.y - y) < 1.5), 5.4, (u) => u);
+      this.nearbyLantern = z > -24 ? nearest(this.lanterns.filter((l) => !l.isSky), 3.4, (l) => l.center) : null;
 
-  update(dt, elapsedTime) {
-    // 1. Jump Physics & Ground Elevation Tracking
-    const groundElevation = this.getGroundElevation(this.player.x, this.player.z);
+      const show = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle("hidden", !on); };
+      show("wishPlazaBuddhaPrompt", this.isNearBuddhaAltar && !isPraying);
+      show("mobilePrayerBtn", this.isNearBuddhaAltar);
+      if (!this.hintEl) return;
+      const key = (k, thing) => (touch ? `${thing} 누르면` : `${thing} 클릭하거나 ${k} 키를 누르면`);
+      let text = "";
+      if (isPraying || this.focusLaunch) text = "";
+      else if (this.nearbyOtherUser) text = `🙇 ${touch ? "인사 버튼을" : "G 키를"} 누르면 ${this.nearbyOtherUser.name} 님과 인사합니다`;
+      else if (this.isNearWishBoard) text = `📜 ${key("E", "소원판을")} 내 소원함이 열립니다`;
+      else if (this.isNearOtherWishBoard) text = `🏮 ${key("E", "소원판을")} 다른 사람들의 소원함이 열립니다`;
+      else if (this.isNearCoinPond && !this.nearbyLantern) text = `🪙 가운데 돌그릇의 구멍을 ${touch ? "눌러" : "클릭하거나 C 키를 눌러"} 동전을 던져보세요`;
+      else if (this.isNearShrine) text = `👑 ${key("E", "석등을")} 응원을 가장 많이 받은 소원을 볼 수 있습니다`;
+      else if (this.nearbyLantern) text = `🏮 ${key("E", "연등을")} ${this.nearbyLantern.isDefaultLight ? "등에 담긴 이야기를" : `${this.nearbyLantern.author} 님의 소원을`} 읽을 수 있습니다`;
+      if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
+      this.hintEl.classList.toggle("hidden", !text);
+    }
 
-    if (!this.player.isGrounded) {
-      this.player.y += this.player.vy * dt;
-      this.player.vy -= this.player.gravity * dt;
-      if (this.player.y <= groundElevation) {
-        this.player.y = groundElevation;
-        this.player.vy = 0;
-        this.player.isGrounded = true;
-      }
-    } else {
-      // Stepping up: INSTANT elevation snap so character NEVER sinks into step surface!
-      if (groundElevation > this.player.y) {
-        this.player.y = groundElevation;
-      } else {
-        this.player.y += (groundElevation - this.player.y) * Math.min(1.0, 32.0 * dt);
-        if (Math.abs(this.player.y - groundElevation) < 0.02) {
-          this.player.y = groundElevation;
+    bindEvents() {
+      const move = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
+      const act = { Space: () => this.jump(), KeyG: () => this.greetOtherUser(), KeyC: () => this.throwCoin(), KeyE: () => this.interactWithNearby(), Escape: () => this.promptExit() };
+      window.addEventListener("keydown", (e) => {
+        if (!this.isRunning) return;
+        // 창이 열려 있을 때 ESC를 누르면 그 창만 닫고 광장에 머문다
+        const opened = [...document.querySelectorAll("dialog[open]")].pop();
+        if (e.code === "Escape" && opened) {
+          e.preventDefault();
+          e.stopPropagation();
+          return this.closeSubModal(opened.id);
         }
-      }
-    }
+        // 글을 쓰는 동안에는 글쇠를 가로채지 않는다
+        if (opened || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) return;
+        if (move[e.code]) { this.keys[move[e.code]] = true; if (e.code.startsWith("Arrow")) e.preventDefault(); }
+        else if (act[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) act[e.code](); e.preventDefault(); }
+      }, true);
+      window.addEventListener("keyup", (e) => { if (move[e.code]) this.keys[move[e.code]] = false; });
+      window.addEventListener("blur", () => Object.keys(this.keys).forEach((k) => { this.keys[k] = false; }));
 
-    // 2. Horizontal Movement relative to Camera View
-    const camForward = new THREE.Vector3();
-    this.camera.getWorldDirection(camForward);
-    camForward.y = 0;
-    camForward.normalize();
-
-    const camRight = new THREE.Vector3();
-    camRight.crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
-
-    const moveDir = new THREE.Vector3(0, 0, 0);
-    if (!this.player.isPraying && !this.player.isGreeting) {
-      if (this.keys.up) moveDir.add(camForward);       // W: Forward
-      if (this.keys.down) moveDir.sub(camForward);     // S: Backward
-      if (this.keys.left) moveDir.sub(camRight);       // A: Left
-      if (this.keys.right) moveDir.add(camRight);      // D: Right
-
-      // Click to move target calculation
-      if (this.player.targetX !== null && this.player.targetZ !== null && moveDir.lengthSq() === 0) {
-        const dx = this.player.targetX - this.player.x;
-        const dz = this.player.targetZ - this.player.z;
-        const dist = Math.hypot(dx, dz);
-
-        if (dist < 0.3) {
-          this.player.targetX = null;
-          this.player.targetZ = null;
-        } else {
-          moveDir.set(dx / dist, 0, dz / dist);
-        }
-      }
-    } else {
-      this.player.targetX = null;
-      this.player.targetZ = null;
-    }
-
-    if (moveDir.lengthSq() > 0.001) {
-      moveDir.normalize();
-      this.resolvePlayerMovement(moveDir, dt);
-
-      const targetAngle = Math.atan2(moveDir.x, moveDir.z);
-      let diff = targetAngle - this.player.rotationY;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      this.player.rotationY += diff * 0.22;
-
-      this.player.isMoving = true;
-      this.player.walkPhase += dt * 9.5;
-    } else {
-      this.player.isMoving = false;
-      this.player.walkPhase = 0;
-    }
-
-    const smoothstep = (e0, e1, v) => {
-      const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
-      return t * t * (3 - 2 * t);
-    };
-
-    // A. 현실적인 불교 삼배(三拜 / 큰절 오체투지) 4단계 풀 애니메이션
-    //    1) 합장(서서 두 손 모으기) → 2) 무릎 꿇기(정강이 뒤로 접기) → 3) 이마·양손 바닥 접족례 및 잠시 머무름 → 4) 부드럽게 일어나기
-    if (this.player.isPraying) {
-      this.player.isMoving = false;
-      this.player.walkPhase = 0;
-      if (this.player.handLanternGroup) this.player.handLanternGroup.visible = false;
-
-      const BOW_SEC = 3.2; // 1배당 3.2초의 정성스럽고 자연스러운 호흡
-      const prevBowIndex = Math.min(3, Math.floor(this.player.prayPhase / BOW_SEC) + 1);
-      this.player.prayPhase += dt;
-      const currentBowIndex = Math.min(3, Math.floor(this.player.prayPhase / BOW_SEC) + 1);
-
-      if (currentBowIndex !== prevBowIndex && currentBowIndex <= 3) {
-        this.player.bowIndex = currentBowIndex;
-        this.playTempleBellSound();
-        this.spawnCheerSparkles({ x: this.player.x, y: this.player.y + 0.8, z: this.player.z });
-        if (currentBowIndex === 2) {
-          this.showToast("🪷 [이배 (二拜)] 지혜와 자비의 온화한 광명을 구합니다...");
-        } else if (currentBowIndex === 3) {
-          this.showToast("🪷 [삼배 (三拜)] 간절한 소망이 성취되기를 지극히 발원합니다...");
-        }
-      }
-
-      if (this.player.prayPhase < BOW_SEC * 3) {
-        const p = (this.player.prayPhase % BOW_SEC) / BOW_SEC; // 0.0 ~ 1.0
-
-        // 1단계(0.00~0.16): 합장, 2단계(0.16~0.38): 무릎 꿇기, 3단계(0.38~0.68): 깊은 오체투지 & 정지, 4단계(0.68~1.00): 일어나기
-        const hapjang = smoothstep(0.0, 0.14, p) * (1 - smoothstep(0.88, 1.0, p));
-        const kneel = smoothstep(0.14, 0.36, p) * (1 - smoothstep(0.76, 0.96, p));
-        const prostrate = smoothstep(0.34, 0.50, p) * (1 - smoothstep(0.64, 0.80, p));
-
-        // 엉덩이/허리 높이: 무릎 꿇으면 방석 위로 자연스럽게 낮아짐 (0.78m -> 0.28m)
-        const hipY = 0.78 - kneel * 0.48;
-        if (this.player.upperBody) {
-          this.player.upperBody.position.y = hipY;
-          // 정면(+Z)으로 상체를 깊게 숙임 (무릎 꿇을 때 살짝 숙임 + 오체투지 시 ~82도 깊게 숙임)
-          this.player.upperBody.rotation.x = kneel * 0.22 + prostrate * 1.25;
-        }
-        // 고관절(허벅지) & 무릎(정강이 뒤로 접기)
-        if (this.player.leftLeg && this.player.rightLeg) {
-          this.player.leftLeg.position.y = hipY;
-          this.player.rightLeg.position.y = hipY;
-          // 허벅지를 앞으로 살짝 숙이고(-1.35), 정강이는 뒤(-Z)로 완전히 접어(+2.55) 진짜 무릎 꿇은 자세!
-          this.player.leftLeg.rotation.x = -kneel * 1.32;
-          this.player.rightLeg.rotation.x = -kneel * 1.32;
-        }
-        if (this.player.leftKnee && this.player.rightKnee) {
-          this.player.leftKnee.rotation.x = kneel * 2.52;
-          this.player.rightKnee.rotation.x = kneel * 2.52;
-        }
-        // 팔(어깨 관절): 음수(-rotation.x)가 앞(+Z)으로 뻗음!
-        // 합장(가슴 앞으로 모으기) → 오체투지 시 방석 앞 바닥에 양손을 뻗어 짚기(접족례)
-        if (this.player.leftArm && this.player.rightArm) {
-          const armForward = -(hapjang * 0.75 + prostrate * 0.72);
-          const armInward = hapjang * 0.36 * (1 - prostrate * 0.55);
-          this.player.leftArm.rotation.x = armForward;
-          this.player.rightArm.rotation.x = armForward;
-          this.player.leftArm.rotation.z = -armInward;
-          this.player.rightArm.rotation.z = armInward;
-        }
-      } else {
-        // 삼배 완료 후 깔끔하게 기립 복귀
-        this.player.isPraying = false;
-        if (this.player.handLanternGroup) this.player.handLanternGroup.visible = true;
-        this.resetAvatarPose(this.player);
-        this.spawnCheerSparkles({ x: this.player.x, y: this.player.y + 1.2, z: this.player.z });
-        this.showToast("🪷 [삼배 완료] 부처님 전에 정성스레 삼배를 올렸습니다. 만복이 깃드시길 발원합니다.");
-        this.showBuddhaBlessingModal();
-      }
-    } else if (this.player.isGreeting) {
-      // B. 다른 유저와 서로 정중한 90도 인사 애니메이션 (Math.PI / 2 = 정확히 90도!)
-      this.player.isMoving = false;
-      this.player.walkPhase = 0;
-      this.player.greetTimer += dt;
-      const GREET_DUR = 2.1;
-      if (this.player.greetTimer < GREET_DUR) {
-        const gp = this.player.greetTimer / GREET_DUR;
-        const bow90 = smoothstep(0.0, 0.28, gp) * (1 - smoothstep(0.68, 1.0, gp));
-        if (this.player.upperBody) {
-          this.player.upperBody.position.y = 0.78;
-          this.player.upperBody.rotation.x = bow90 * (Math.PI / 2); // 정확히 90도 인사!
-        }
-        if (this.player.leftArm && this.player.rightArm) {
-          // 두 손을 배 앞으로 공손히 모으기 (공수)
-          this.player.leftArm.rotation.x = -bow90 * 0.35;
-          this.player.rightArm.rotation.x = -bow90 * 0.35;
-          this.player.leftArm.rotation.z = -bow90 * 0.28;
-          this.player.rightArm.rotation.z = bow90 * 0.28;
-        }
-      } else {
-        this.player.isGreeting = false;
-        this.player.greetTargetUser = null;
-        this.resetAvatarPose(this.player);
-      }
-    } else {
-      // C. 일반 보행 및 점프 관절 애니메이션
-      if (this.player.handLanternGroup) this.player.handLanternGroup.visible = true;
-      if (this.player.upperBody) {
-        this.player.upperBody.position.y = 0.78;
-        this.player.upperBody.rotation.x = this.player.isMoving ? 0.06 : 0;
-      }
-      if (this.player.leftLeg && this.player.rightLeg) {
-        this.player.leftLeg.position.y = 0.78;
-        this.player.rightLeg.position.y = 0.78;
-        if (!this.player.isGrounded) {
-          this.player.leftLeg.rotation.x = -0.35;
-          this.player.rightLeg.rotation.x = 0.25;
-          if (this.player.leftKnee) this.player.leftKnee.rotation.x = 0.45;
-          if (this.player.rightKnee) this.player.rightKnee.rotation.x = 0.35;
-        } else if (this.player.isMoving) {
-          const swing = Math.sin(this.player.walkPhase);
-          this.player.leftLeg.rotation.x = swing * 0.45;
-          this.player.rightLeg.rotation.x = -swing * 0.45;
-          if (this.player.leftKnee) this.player.leftKnee.rotation.x = Math.max(0, -swing) * 0.55;
-          if (this.player.rightKnee) this.player.rightKnee.rotation.x = Math.max(0, swing) * 0.55;
-        } else {
-          this.player.leftLeg.rotation.x = 0;
-          this.player.rightLeg.rotation.x = 0;
-          if (this.player.leftKnee) this.player.leftKnee.rotation.x = 0;
-          if (this.player.rightKnee) this.player.rightKnee.rotation.x = 0;
-        }
-      }
-      if (this.player.leftArm && this.player.rightArm) {
-        const playerHoldUmbrella =
-          this.weather.type === "rain" && !this.isPointIndoors(this.player.x, this.player.z);
-        if (this.player.umbrellaGroup) {
-          this.player.umbrellaGroup.visible = playerHoldUmbrella;
-        }
-        this.player.leftArm.rotation.z = 0;
-        this.player.rightArm.rotation.z = 0;
-        if (this.player.isMoving) {
-          const swing = Math.sin(this.player.walkPhase);
-          this.player.leftArm.rotation.x = playerHoldUmbrella ? -0.82 : -swing * 0.38;
-          this.player.rightArm.rotation.x = swing * 0.22 - 0.18; // 오른손 연등 자연스럽게 들기
-        } else {
-          this.player.leftArm.rotation.x = playerHoldUmbrella ? -0.82 : 0;
-          this.player.rightArm.rotation.x = -0.18;
-        }
-      }
-    }
-
-    // 절하기/90도 인사 중에는 우산 잠시 접기
-    if ((this.player.isPraying || this.player.isGreeting) && this.player.umbrellaGroup) {
-      this.player.umbrellaGroup.visible = false;
-    }
-
-    // D. 다른 도반 유저들(최대 5명 NPC) 무작위 이동 · NPC끼리 90도 인사 · 절하기 업데이트
-    this.updateOtherUsers(dt, elapsedTime, smoothstep);
-
-    // E. 서울 실시간 날씨 · 빗줄기 · 눈송이 · 적설 애니메이션 업데이트
-    this.updateWeather(dt, elapsedTime);
-
-    // Apply player position & rotation
-    if (this.playerGroup) {
-      this.playerGroup.position.set(this.player.x, this.player.y, this.player.z);
-      if (!this.player.isPraying) {
-        this.playerGroup.rotation.y = this.player.rotationY;
-      }
-    }
-
-    // 3. Camera Follow (Up/Down/Left/Right Orbit around player)
-    let orbitDist = this.cameraOrbit.distance;
-    if (this.player.z < -33.5) {
-      // Keep camera inside temple interior when entering hall
-      orbitDist = Math.min(orbitDist, 13.5);
-    }
-    const elev = this.cameraOrbit.elevation;
-    const azim = this.cameraOrbit.azimuth;
-
-    const camX = this.player.x + orbitDist * Math.cos(elev) * Math.sin(azim);
-    let camY = Math.max(this.player.y + 1.2, this.player.y + orbitDist * Math.sin(elev));
-    if (this.player.z < -33.5) {
-      camY = Math.min(14.2, camY); // Prevent camera clipping through roof
-    }
-    const camZ = this.player.z + orbitDist * Math.cos(elev) * Math.cos(azim);
-
-    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.16);
-    // 카메라 시선: 소원 등불을 띄우는 동안에는 하늘로 올라가는 등불을 함께 비춤
-    const desiredLook = new THREE.Vector3(this.player.x, this.player.y + 1.8, this.player.z);
-    if (!this.lookTarget) this.lookTarget = desiredLook.clone();
-    if (this.focusLaunch && this.focusLaunch.group) {
-      const lp = this.focusLaunch.group.position;
-      desiredLook.lerp(new THREE.Vector3(lp.x, lp.y, lp.z), 0.7);
-      this.lookTarget.lerp(desiredLook, 0.06);
-    } else if (this.lookTarget.distanceTo(desiredLook) < 2.0) {
-      this.lookTarget.copy(desiredLook);
-    } else {
-      this.lookTarget.lerp(desiredLook, 0.2);
-    }
-    this.camera.lookAt(this.lookTarget);
-
-    // 4. Lanterns: 하늘 소원 등불은 천천히 떠다니고, 사찰 제등은 은은히 흔들림
-    this.lanterns.forEach((l) => {
-      if (l.isSky) {
-        l.group.position.x = l.homeX + Math.sin(elapsedTime * 0.11 + l.floatOffset) * 3.2;
-        l.group.position.z = l.homeZ + Math.cos(elapsedTime * 0.09 + l.floatOffset) * 3.2;
-        if (l.spawnAge < 1) {
-          l.spawnAge = Math.min(1, l.spawnAge + dt * 0.7);
-          l.group.scale.setScalar(0.05 + 0.95 * l.spawnAge);
-        }
-      }
-      l.group.position.y = l.baseY + Math.sin(elapsedTime * l.floatSpeed + l.floatOffset) * l.floatAmp;
-      l.group.rotation.y += l.rotSpeed * dt;
-
-      if (l.streamer) {
-        l.streamer.rotation.z = Math.sin(elapsedTime * 2.5 + l.floatOffset) * 0.12;
-      }
-    });
-
-    // 5. Grand Golden Lantern Rotation & Shrine Ring
-    if (this.grandLantern) {
-      this.grandLantern.rotation.y += 0.015;
-      this.grandLantern.position.y = 15.2 + Math.sin(elapsedTime * 1.5) * 0.45;
-    }
-    if (this.shrineRing) {
-      this.shrineRing.rotation.z += 0.01;
-    }
-
-    // 6. Temple Altar Smoke & Candle Animations
-    if (this.incenseParticles) {
-      this.incenseParticles.forEach((p) => {
-        p.position.y += p.userData.speed * dt;
-        p.position.x = Math.sin(elapsedTime * p.userData.swaySpeed + p.userData.offset) * p.userData.swayAmp;
-        if (p.position.y > 10.5) {
-          p.position.y = p.userData.baseY;
-        }
+      const el = this.canvas, orbit = this.cameraOrbit;
+      const look = (dx, dy, k) => {
+        this.cameraGoal = null; // 직접 돌리면 자동 시점을 놓는다
+        orbit.azimuth -= dx * k;
+        orbit.elevation = clamp(orbit.elevation + dy * k * 0.85, -0.5, 1.35);
+      };
+      const zoom = (d) => { this.cameraGoal = null; orbit.distance = clamp(orbit.distance + d, 4.5, 26); };
+      el.style.cursor = "grab";
+      el.addEventListener("mousedown", (e) => {
+        orbit.isDragging = true;
+        orbit.prevMouseX = e.clientX; orbit.prevMouseY = e.clientY;
+        this.dragged = 0;
+        el.style.cursor = "grabbing";
       });
-    }
-    if (this.candleLightLeft && this.candleLightRight) {
-      this.candleLightLeft.intensity = 1.5 + Math.sin(elapsedTime * 9.5) * 0.3;
-      this.candleLightRight.intensity = 1.5 + Math.cos(elapsedTime * 8.5) * 0.3;
+      window.addEventListener("mousemove", (e) => {
+        if (!this.isRunning || !orbit.isDragging) return;
+        const dx = e.clientX - orbit.prevMouseX, dy = e.clientY - orbit.prevMouseY;
+        orbit.prevMouseX = e.clientX; orbit.prevMouseY = e.clientY;
+        this.dragged += Math.hypot(dx, dy);
+        look(dx, dy, 0.0055);
+      });
+      window.addEventListener("mouseup", () => { orbit.isDragging = false; el.style.cursor = "grab"; });
+      el.addEventListener("click", (e) => { if (this.isRunning && !(this.dragged > 6)) this.tap(e.clientX, e.clientY); });
+      el.addEventListener("wheel", (e) => { if (this.isRunning) { e.preventDefault(); zoom(clamp(e.deltaY, -120, 120) * 0.012); } }, { passive: false });
+
+      // 한 손가락으로 둘러보고, 두 손가락으로 당기고 민다
+      let last = null;
+      const read = (e) => { const a = e.touches[0], b = e.touches[1]; return { x: a.clientX, y: a.clientY, wide: b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0 }; };
+      el.addEventListener("touchstart", (e) => { last = read(e); this.dragged = 0; }, { passive: true });
+      el.addEventListener("touchmove", (e) => {
+        if (!this.isRunning || !last) return;
+        e.preventDefault();
+        const now = read(e), dx = now.x - last.x, dy = now.y - last.y;
+        this.dragged += Math.hypot(dx, dy) + (now.wide ? 9 : 0);
+        if (now.wide && last.wide) zoom((last.wide - now.wide) * 0.03);
+        else if (!now.wide && !last.wide) look(dx, dy, 0.0075);
+        last = now;
+      }, { passive: false });
+      el.addEventListener("touchend", (e) => { last = e.touches.length ? read(e) : null; });
     }
 
-    // 7. Proximity check
-    this.nearbyLantern = null;
-    let closestDist = 5.5;
+    /** 화면에서 누른 것을 찾아 할 일을 한다. 가장 가까이 있는 것이 이긴다 */
+    tap(cx, cy) {
+      const box = this.canvas.getBoundingClientRect(), p = this.player;
+      if (p.isPraying || p.busy > 0) return;
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((cx - box.left) / box.width) * 2 - 1, 1 - ((cy - box.top) / box.height) * 2), this.camera);
+      const o = ray.ray.origin, d = ray.ray.direction, at = V3(), found = [];
+      const hit = (far, fn) => { if (far > 0 && far < 400) found.push([far, fn]); };
+      const solid = (x0, x1, y0, y1, z0, z1, fn) => { const q = ray.ray.intersectBox(new THREE.Box3(V3(x0, y0, z0), V3(x1, y1, z1)), at); if (q) hit(q.distanceTo(o), fn && (() => fn(q.clone()))); };
 
-    for (const l of this.lanterns) {
-      const d = Math.hypot(l.group.position.x - this.player.x, l.group.position.z - this.player.z);
-      if (d < closestDist) {
-        closestDist = d;
-        this.nearbyLantern = l;
+      if (this.inHall(p.x, p.z)) {
+        solid(-7.5, 7.5, HALL.floor, 14, -70, -60.8, () => this.offerPrayerAtBuddha());
+        solid(-28.4, -26.9, HALL.floor + 0.4, 11, -45.6, -35.6, () => this.openMyWishModal());
+        solid(26.9, 28.4, HALL.floor + 0.4, 11, -45.6, -35.6, () => this.promptViewOtherWishes());
+      }
+      this.otherUsers.forEach((u) => solid(u.x - 0.5, u.x + 0.5, u.y, u.y + 2.75, u.z - 0.5, u.z + 0.5, () => this.greetOtherUser(u)));
+      solid(LAMP.x - 0.9, LAMP.x + 0.9, 0.2, 5.6, LAMP.z - 0.9, LAMP.z + 0.9, () => this.showWeeklyTopModal());
+      // 등이 겹쳐 보이면 누른 자리에 가운데가 가장 가까운 등을 고른다
+      const lamp = this.lanterns.map((l) => [l, ray.ray.distanceToPoint(l.center) / (l.isSky ? 1.5 : 0.95) + l.center.distanceTo(o) * 0.004]).filter(([, off]) => off < 1.2).sort((a, b) => a[1] - b[1])[0];
+      if (lamp) hit(lamp[0].center.distanceTo(o) - 1, () => this.showWishDetailModal(lamp[0]));
+      // 동전 연못: 바위 윗면이나 물낯에서 누른 자리를 찾는다
+      const onLevel = (y) => { const t = (y - o.y) / d.y; return t > 0 ? [t, o.x + d.x * t, o.z + d.z * t] : [Infinity, 0, 0]; };
+      const top = onLevel(0.97), water = onLevel(0.36), offTop = Math.hypot(top[1] - POND.x, top[2] - POND.z);
+      const [t, x, z] = offTop < 1.18 ? top : water;
+      if (Math.hypot(x - POND.x, z - POND.z) < POND.r) hit(t, () => this.throwCoin({ x, z }));
+      // 땅: 발밑 높이를 따라가며 처음 닿는 곳
+      for (let k = 1, s = 0.4; k < 420; k++, s += 0.12 + s * 0.012) {
+        const q = [o.x + d.x * s, o.y + d.y * s, o.z + d.z * s];
+        if (q[1] > this.getGroundElevation(q[0], q[2])) continue;
+        hit(s, () => { if (!p.isGreeting) { p.targetX = q[0]; p.targetZ = q[2]; p.stuck = 0; } });
+        break;
+      }
+      found.sort((a, b) => a[0] - b[0]);
+      if (found.length && found[0][1]) found[0][1]();
+    }
+
+    interactWithNearby() {
+      if (this.isNearWishBoard) this.openMyWishModal();
+      else if (this.isNearOtherWishBoard) this.promptViewOtherWishes();
+      else if (this.isNearBuddhaAltar) this.offerPrayerAtBuddha();
+      else if (this.isNearShrine) this.showWeeklyTopModal();
+      else if (this.nearbyLantern) this.showWishDetailModal(this.nearbyLantern);
+      else this.showToast("연등이나 석등, 소원판에 조금 더 가까이 다가가 주세요");
+    }
+
+    /* ==========================================================================
+       날씨: 지금 서울 하늘을 따른다
+       ========================================================================== */
+    applyWeatherType(type, announce = false) {
+      this.weather.type = type;
+      this.world.setWeather(type);
+      this.updateWeatherHUD();
+      if (!announce) return;
+      this.showToast({
+        clear: "🌙 구름이 걷히고 달이 보입니다",
+        cloudy: "☁️ 구름 낀 밤입니다",
+        rain: "☔ 비가 내립니다. 밖에서는 우산을 쓰고, 법당에 들어가면 접습니다",
+        snow: "❄️ 눈이 내립니다. 마당과 지붕, 소나무에 천천히 쌓입니다"
+      }[type]);
+    }
+
+    updateWeather(dt, t) {
+      const w = this.weather, type = w.type, px = (this.canvas.height / 2) / Math.tan((this.camera.fov * Math.PI) / 360);
+      w.snowAccumulation = clamp(w.snowAccumulation + dt * (type === "snow" ? 0.08 : -0.25));
+      U.uSnow.value = smooth(0, 1, w.snowAccumulation);
+      U.uWet.value = clamp(U.uWet.value + dt * (type === "rain" ? 0.2 : type === "snow" ? -0.02 : -0.05));
+      this.world.stepWeather(dt, this.camera.position, px);
+
+      const indoor = this.isPointIndoors(this.player.x, this.player.z);
+      if (indoor !== w.lastPlayerIndoor) {
+        w.lastPlayerIndoor = indoor;
+        if (type === "rain") this.showToast(indoor ? "🏯 처마 밑에 들어와 우산을 접었습니다" : "☔ 비가 내려 우산을 펼쳤습니다");
+        this.updateWeatherHUD();
+      } else if (type === "snow" && t - w.lastHudUpdate > 0.7) {
+        w.lastHudUpdate = t;
+        this.updateWeatherHUD();
       }
     }
 
-    const distToPagoda = Math.hypot(0 - this.player.x, -10 - this.player.z);
-    this.isNearShrine = distToPagoda < 7.2;
-
-    // Check Buddha Altar Proximity (inside temple hall at world z ≈ -55.5)
-    const distToBuddha = Math.hypot(this.player.x, this.player.z - (-57.5));
-    this.isNearBuddhaAltar = (distToBuddha < 6.8 && this.player.z < -33.5);
-
-    const buddhaPrompt = document.getElementById("wishPlazaBuddhaPrompt");
-    const mobilePrayerBtn = document.getElementById("mobilePrayerBtn");
-    if (buddhaPrompt) {
-      buddhaPrompt.classList.toggle("hidden", !this.isNearBuddhaAltar || this.player.isPraying);
-    }
-    if (mobilePrayerBtn) {
-      if (this.isNearBuddhaAltar) {
-        mobilePrayerBtn.classList.remove("hidden");
-      } else {
-        mobilePrayerBtn.classList.add("hidden");
+    /* ==========================================================================
+       시점
+       ========================================================================== */
+    /** 사람에서 카메라까지 걸리는 것 없는 거리 */
+    cameraRoom(from, way, want) {
+      const inside = this.inHall(from.x, from.z);
+      for (let s = 1.2; s < want; s += 0.3) {
+        const x = from.x + way.x * s, y = from.y + way.y * s, z = from.z + way.z * s, X = Math.abs(x);
+        const wall = inside
+          ? X > HALL.half - 0.6 || z < -71.4 || (z > -36.6 && X > 11.4) || (y < 9.6 && z < -62.8 && X < 11.4) || [-43.1, -50.7, -58.3, -65.9].some((c) => Math.hypot(X - 12.3, z - c) < 1.0)
+          : (z < -34.6 && X < 30 && y < 26 && !(X < 11.6 && y < 10.6)) || (z < -30 && X < 36 && y > 13.6 && y < 27) || (X > 31.6 && X < 48.5 && z < -9.6 && z > -26.4 && y < 13) || PAGODA.some(([a, b]) => y < 10 && Math.abs(x - a) < 2.3 && Math.abs(z - b) < 2.3) || (y < 5.6 && Math.hypot(x, z + 10) < 1.1);
+        if (wall) return Math.max(1.2, s - 0.45);
       }
+      return want;
     }
 
-    this.updateSkyEffects(dt, elapsedTime);
-    this.updateHints();
+    placeCamera(dt) {
+      const p = this.player, c = this.cameraOrbit, g = this.cameraGoal, e = 1 - Math.exp(-dt * 1.8);
+      if (g) {
+        c.azimuth = turnTo(c.azimuth, g.azimuth, e);
+        c.elevation += (g.elevation - c.elevation) * e;
+        c.distance += (g.distance - c.distance) * e;
+      }
+      if (g && !p.isPraying && !this.focusLaunch) this.cameraGoal = null;
+      // 카메라는 사람을 조금 늦게 따라간다
+      const eye = this.eye || (this.eye = V3(p.x, p.y, p.z)), k = 1 - Math.exp(-dt * 7), low = p.isPraying ? 0.55 : 1;
+      if (Math.hypot(eye.x - p.x, eye.z - p.z) > 9) eye.set(p.x, p.y, p.z);
+      eye.x += (p.x - eye.x) * k; eye.z += (p.z - eye.z) * k; eye.y += (p.y - eye.y) * (1 - Math.exp(-dt * 5));
+      const from = V3(eye.x, eye.y + 2.55 * low, eye.z), cos = Math.cos(c.elevation), way = V3(Math.sin(c.azimuth) * cos, Math.sin(c.elevation), Math.cos(c.azimuth) * cos);
+      const room = this.cameraRoom(from, way, c.distance);
+      this.reach = this.reach === undefined ? room : this.reach + (room - this.reach) * (room < this.reach ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 3));
+      const at = from.clone().addScaledVector(way, this.reach);
+      // 땅속으로 들어가지 않게, 낮출수록 올려다보게 한다. 계단 위에 서면 돌바닥에 가리지 않게 더 높이 뜬다
+      const ground = this.getGroundElevation(at.x, at.z), above = 0.42 + 1.75 * smooth(0.5, 2.6, ground - p.y), sunk = Math.max(0, ground + 0.42 - at.y);
+      this.lift = this.lift === undefined ? Math.max(0, ground + above - at.y) : this.lift + (Math.max(0, ground + above - at.y) - this.lift) * (1 - Math.exp(-dt * 9));
+      at.y = Math.max(at.y + this.lift, ground + 0.3);
+      if (this.inHall(p.x, p.z)) at.y = Math.min(at.y, 14.4);
+      this.camera.position.copy(at);
 
-    // 8. Shooting stars
-    if (elapsedTime - this.lastShootingStarTime > 4.2 && Math.random() < 0.4) {
-      this.lastShootingStarTime = elapsedTime;
-      this.spawnShootingStar();
+      const aim = from.clone().add(V3(0, 0.55 + Math.min(sunk, ground > p.y + 0.5 ? 0 : 99) * 1.6 + (1 - low) * 0.3, 0));
+      if (this.focusLaunch && this.focusLaunch.group) {
+        // 올라가는 풍등을 눈으로 따라간다
+        const o = this.focusLaunch, w = smooth(1.6, 4.2, o.t) * 0.94;
+        aim.lerp(o.group.position, w);
+      }
+      const look = this.lookTarget || (this.lookTarget = aim.clone());
+      if (look.distanceTo(aim) > 60) look.copy(aim);
+      look.lerp(aim, 1 - Math.exp(-dt * (this.focusLaunch ? 2.6 : 9)));
+      this.camera.lookAt(look);
     }
 
-    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
-      const s = this.shootingStars[i];
-      s.mesh.position.x += s.vx;
-      s.mesh.position.y += s.vy;
-      s.mesh.position.z += s.vz;
-      s.life -= dt;
-      s.mesh.material.opacity = Math.max(0, s.life / s.maxLife);
-      if (s.life <= 0) {
-        this.scene.remove(s.mesh);
-        this.shootingStars.splice(i, 1);
-      }
+    /** 장면이 바뀌었으니 카메라를 바로 옮긴다 */
+    snapCamera() {
+      this.eye = this.lookTarget = null;
+      this.reach = this.lift = undefined;
     }
 
-    // 9. Cheer sparkle particles
-    for (let p = this.sparkleParticles.length - 1; p >= 0; p--) {
-      const sp = this.sparkleParticles[p];
-      const posAttr = sp.mesh.geometry.attributes.position;
-      const count = posAttr.count;
-
-      for (let k = 0; k < count; k++) {
-        posAttr.setXYZ(
-          k,
-          posAttr.getX(k) + sp.velocities[k * 3] * dt,
-          posAttr.getY(k) + sp.velocities[k * 3 + 1] * dt,
-          posAttr.getZ(k) + sp.velocities[k * 3 + 2] * dt
-        );
-      }
-      posAttr.needsUpdate = true;
-      sp.life -= dt;
-      sp.mesh.material.opacity = Math.max(0, sp.life / sp.maxLife);
-      if (sp.life <= 0) {
-        this.scene.remove(sp.mesh);
-        this.sparkleParticles.splice(p, 1);
-      }
+    /* ==========================================================================
+       한 장면
+       ========================================================================== */
+    update(dt, t) {
+      const W = this.world;
+      this.time = t;
+      U.uTime.value = t;
+      this.movePlayer(dt);
+      this.animatePlayer(dt);
+      this.updateOtherUsers(dt);
+      this.placeCamera(dt);
+      this.updateWeather(dt, t);
+      this.updateLaunch(dt, t);
+      this.updateLanterns(dt, t);
+      this.updateSkyEffects(dt);
+      this.updateBreath(dt);
+      this.updateShootingStar(dt);
+      this.updateHints();
+      W.tick.forEach((fn) => fn(t));
+      // 불꽃이 터지면 마당이 잠깐 환해진다
+      W.flash = Math.max(0, (W.flash || 0) - dt * 1.4);
+      W.light.sky.intensity += W.flash * 0.9;
     }
   }
-}
 
-// Global Singleton Instance
-window.WishPlaza = new WishPlaza3DEngine();
+  window.WishPlaza = new WishPlaza3DEngine();
+})();
