@@ -1180,6 +1180,7 @@ const App = {
     const partnerCard = document.getElementById("partnerResultCard");
     if (this.compatResult && this.partnerSaju) {
       partnerCard.classList.remove("hidden");
+      document.getElementById("compatNames").textContent = `${this.userSaju.userInfo.name} 님과 ${this.partnerSaju.userInfo.name} 님의 궁합`;
       document.getElementById("compatScoreBadge").textContent = `${this.compatResult.score}점`;
       document.getElementById("compatTheme").textContent = this.compatResult.theme;
 
@@ -1614,11 +1615,7 @@ const App = {
 
     this.cancelFinalConfirmStep();
     this.selectPaymentMethod(defaultMethod);
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
   },
 
   closePaymentModal() {
@@ -1763,11 +1760,7 @@ const App = {
   async openHistoryModal() {
     const dialog = document.getElementById("historyDialog");
     if (!dialog) return;
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
 
     const payBox = document.getElementById("paymentHistoryListBox");
     const sajuBox = document.getElementById("sajuHistoryListBox");
@@ -1847,11 +1840,7 @@ const App = {
   openAdminModal() {
     const dialog = document.getElementById("adminDialog");
     if (!dialog) return;
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
     this.loadAdminDashboard();
   },
 
@@ -2514,11 +2503,7 @@ const App = {
     }
     const dialog = document.getElementById("exportDialog");
     if (!dialog) return;
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
     this.switchExportPreviewTab(this.currentExportPreviewTab || "daily");
   },
 
@@ -4498,7 +4483,8 @@ ${window.location.origin}/`;
     if (window.WishPlaza) {
       window.WishPlaza.init("wishPlazaSection");
       window.WishPlaza.start();
-      window.WishPlaza.showToast("✨ WASD 또는 방향키로 광장을 거닐며 연등에 다가가 소원을 읽어보세요!");
+      const touch = window.matchMedia("(pointer: coarse)").matches;
+      window.WishPlaza.showToast((touch ? "아래 방향 버튼으로" : "W A S D나 방향키로") + " 광장을 거닐고, 연등을 눌러 소원을 읽어보세요");
     }
   },
 
@@ -4515,11 +4501,7 @@ ${window.location.origin}/`;
     if (authorInput && !authorInput.value) {
       authorInput.value = this.currentAccount ? this.currentAccount.name : "";
     }
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
   },
 
   submitPlazaWish() {
@@ -4728,11 +4710,7 @@ ${window.location.origin}/`;
     this.switchWishTab(this.currentWishTab || "plaza");
     this.renderWishPlaza();
     this.renderWishHistory();
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
   },
 
   closeWishModal() {

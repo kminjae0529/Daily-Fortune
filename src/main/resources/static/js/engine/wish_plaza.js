@@ -156,9 +156,14 @@ class WishPlaza3DEngine {
       return;
     }
 
-    if (!this.clock) {
-      this.clock = new THREE.Clock();
+    // 다시 들어올 때는 만들어 둔 광장을 그대로 쓴다. 또 만들면 키보드·터치 처리가 겹쳐 두 번씩 실행된다.
+    if (this.scene) {
+      this.initLanterns();
+      this.refreshMyWishBoard();
+      return;
     }
+
+    this.clock = new THREE.Clock();
 
     this.raycaster = new THREE.Raycaster();
     this.mouse = new THREE.Vector2();
@@ -190,6 +195,7 @@ class WishPlaza3DEngine {
       0.1,
       950
     );
+    this.camera.position.set(0, 3.3, 30.6); // 들어오자마자 캐릭터 뒤에서 절을 바라본다
 
     // 3. Procedural textures
     this.initProceduralTextures();
@@ -2095,7 +2101,7 @@ class WishPlaza3DEngine {
     ctx.font = "bold 20px 'Noto Serif KR', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`도반 ${text} (나)`, 128, 32);
+    ctx.fillText(text.endsWith("도반") ? `${text} (나)` : `도반 ${text} (나)`, 128, 32);
 
     const tex = new THREE.CanvasTexture(canvas);
     const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
@@ -2270,7 +2276,14 @@ class WishPlaza3DEngine {
     this.initLanternSlots();
 
     this.lanterns.forEach((l) => {
-      if (l.group) this.scene.remove(l.group);
+      this.scene.remove(l.group);
+      l.group.traverse((o) => {
+        if (o.geometry && !o.isSprite) o.geometry.dispose();
+        [].concat(o.material || []).forEach((m) => {
+          if (m.map) m.map.dispose();
+          m.dispose();
+        });
+      });
     });
     this.lanterns = [];
 
@@ -2281,6 +2294,7 @@ class WishPlaza3DEngine {
     } catch (e) {
       communityData = [];
     }
+    this.lanternIds = communityData.map((w) => w.id).join();
 
     // 기둥과 기둥을 연결한 공중 로프 슬롯들에 도반들의 소원 연등과 사찰 제등을 매달아 띄움 (바닥 배치 없음!)
     this.lanternSlots.forEach((slot, idx) => {
@@ -2292,11 +2306,11 @@ class WishPlaza3DEngine {
       } else {
         const defaultWish = {
           id: 9000 + idx,
-          category: "🕊️ 사찰 공중 제등 (奉納)",
-          author: "월등재 사찰 수호 도반",
-          text: "기둥과 기둥을 연결한 공중 선에 매달려 경내를 은은하게 밝히는 봉납 제등(奉納 提灯)입니다. [내 소원 띄우기]로 소원을 쓰면 열기구 등불이 하늘 높이 올라가 폭죽처럼 터지며 축복을 전합니다.",
+          category: "🕊️ 사찰 제등",
+          author: "월등재",
+          text: "절 마당을 밝히려고 달아 둔 등입니다. 소원을 적으면 새 연등이 하늘로 올라가 터지며 축복을 전해요.",
           cheers: 0,
-          date: "사찰 공중 연등선",
+          date: "",
           isDefaultLight: true
         };
         this.lanterns.push(this.createLanternMesh(defaultWish, slot, true));
@@ -2437,7 +2451,7 @@ class WishPlaza3DEngine {
       author: wishData.author,
       text: wishData.text,
       cheers: wishData.cheers || 0,
-      date: wishData.date || "2026. 11. 24.",
+      date: wishData.date || "",
       isDefaultLight: isDefaultLight,
       isRopeHung: slot.type === "rope_hanging",
       slot: slot,
@@ -2517,39 +2531,26 @@ class WishPlaza3DEngine {
     } catch (e) {}
 
     const countEl = document.getElementById("wishDetailCheerCount");
-    const cheerBtn = document.getElementById("wishDetailCheerBtn");
     if (countEl) countEl.textContent = lantern.cheers;
-    if (cheerBtn) {
-      cheerBtn.innerHTML = `<span>❤️</span><span>응원 완료</span><span class="ml-1 px-1.5 py-0.5 rounded-full bg-stone-900 text-[10px]">${lantern.cheers}</span>`;
-      cheerBtn.className = "px-4 py-2 rounded-xl bg-[#8c1d1d] text-[#ffe8b3] font-bold border border-[#f59e0b] shadow flex items-center space-x-1.5 text-xs";
-    }
+    this.renderCheerButton("응원했어요", "on");
 
     this.spawnCheerSparkles(lantern.group.position);
     this.showToast("🙏 도반님의 소원에 따뜻한 응원을 보냈습니다!");
+  }
+
+  renderCheerButton(label, tone) {
+    const btn = document.getElementById("wishDetailCheerBtn");
+    if (!btn) return;
+    btn.textContent = label;
+    btn.className = "pz-btn " + tone;
   }
 
   /* ==========================================================================
      오버레이 UI (축복 문구 배너 / 상호작용 힌트)
      ========================================================================== */
   ensureOverlayUI() {
-    if (this.blessingEl || !this.container) return;
-
-    const b = document.createElement("div");
-    b.id = "wishPlazaBlessing";
-    b.style.cssText = "position:absolute;left:50%;top:20%;transform:translate(-50%,-10px);z-index:35;text-align:center;" +
-      "padding:18px 30px;border-radius:20px;background:rgba(24,14,8,0.84);border:2px solid #fbbf24;" +
-      "box-shadow:0 0 38px rgba(251,191,36,0.55);opacity:0;transition:opacity .6s,transform .6s;" +
-      "pointer-events:none;max-width:90%;font-family:'Noto Serif KR',serif;";
-    this.container.appendChild(b);
-    this.blessingEl = b;
-
-    const h = document.createElement("div");
-    h.id = "wishPlazaHint";
-    h.style.cssText = "position:absolute;left:50%;bottom:86px;transform:translateX(-50%);z-index:25;padding:8px 18px;" +
-      "border-radius:999px;background:rgba(30,19,12,0.92);border:2px solid #fbbf24;color:#fde68a;font-size:12px;" +
-      "font-weight:700;display:none;pointer-events:none;max-width:92%;text-align:center;";
-    this.container.appendChild(h);
-    this.hintEl = h;
+    this.blessingEl = document.getElementById("wishPlazaBlessing");
+    this.hintEl = document.getElementById("wishPlazaHint");
   }
 
   showBlessing(icon, title, message, ms) {
@@ -2560,22 +2561,14 @@ class WishPlaza3DEngine {
     }
     const el = this.blessingEl;
     if (!el) return;
-    el.textContent = "";
-    const t = document.createElement("div");
-    t.style.cssText = "font-size:14px;color:#fbbf24;letter-spacing:.08em;margin-bottom:8px;font-weight:700;";
+    const t = document.createElement("small");
     t.textContent = icon + " " + title;
-    const m = document.createElement("div");
-    m.style.cssText = "font-size:22px;line-height:1.5;color:#fff3c4;font-weight:800;text-shadow:0 0 14px rgba(251,191,36,.8);";
+    const m = document.createElement("strong");
     m.textContent = message;
-    el.appendChild(t);
-    el.appendChild(m);
-    el.style.opacity = "1";
-    el.style.transform = "translate(-50%,0)";
+    el.replaceChildren(t, m);
+    el.classList.add("on");
     clearTimeout(this._blessTimer);
-    this._blessTimer = setTimeout(() => {
-      el.style.opacity = "0";
-      el.style.transform = "translate(-50%,-10px)";
-    }, ms || 5200);
+    this._blessTimer = setTimeout(() => el.classList.remove("on"), ms || 5200);
   }
 
   /* ==========================================================================
@@ -2876,16 +2869,7 @@ class WishPlaza3DEngine {
   }
 
   ensureFulfillmentPlazaPanel() {
-    if (this.fulfillmentPanelEl || !this.container) return;
-    const panel = document.createElement("aside");
-    panel.id = "wishPlazaFulfillmentPanel";
-    panel.style.cssText =
-      "position:absolute;left:16px;top:76px;z-index:20;width:300px;max-width:calc(100vw - 32px);" +
-      "background:rgba(24,14,8,0.92);border:1.5px solid #f59e0b;border-radius:16px;padding:12px 14px;" +
-      "box-shadow:0 0 25px rgba(245,158,11,0.3);color:#f7eedc;font-family:'Noto Serif KR',serif;" +
-      "backdrop-filter:blur(6px);pointer-events:auto;";
-    this.container.appendChild(panel);
-    this.fulfillmentPanelEl = panel;
+    this.fulfillmentPanelEl = document.getElementById("wishPlazaFulfillmentPanel");
     this.renderFulfillmentPlazaPanel();
   }
 
@@ -2898,23 +2882,22 @@ class WishPlaza3DEngine {
         const serverWishes = res.data.wishes || [];
         const serverFulfillments = res.data.fulfillments || [];
 
-        // 동기화: 서버 소원 목록과 로컬 타 이용자 소원함 병합
+        // 서버 목록을 기준으로 한다. 서버에 없는 소원은 내 것만 남긴다(남의 소원은 작성자가 지운 것이다).
         if (serverWishes.length > 0) {
           try {
-            const localComm = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "[]");
-            const merged = [...serverWishes];
-            if (Array.isArray(localComm)) {
-              for (const lw of localComm) {
-                if (!merged.some((sw) => sw.id === lw.id || (sw.text === lw.text && sw.author === lw.author))) {
-                  merged.push(lw);
-                }
-              }
-            }
+            const mine = new Set(this.loadMyWishes().map((w) => w.id));
+            const onServer = new Set(serverWishes.map((w) => w.id));
+            const localOnly = this.loadOtherWishes().filter((w) => mine.has(w.id) && !onServer.has(w.id));
+            const merged = [...serverWishes, ...localOnly];
             localStorage.setItem("chunmyung_community_wishes", JSON.stringify(merged.slice(0, 60)));
             if (window.App) {
               window.App.communityWishes = merged;
             }
+            // 누가 소원을 걸거나 지우면 하늘의 연등도 바꾼다(내 소원이 올라가는 중에는 기다린다)
+            const ids = merged.slice(0, 60).map((w) => w.id).join();
+            if (!this.focusLaunch && ids !== this.lanternIds) this.initLanterns();
           } catch (e) {}
+          this.syncCheers(serverWishes);
           this.refreshOtherWishBoard();
         }
 
@@ -2937,6 +2920,25 @@ class WishPlaza3DEngine {
       .catch(() => {});
   }
 
+  /* 다른 사람이 보낸 응원 수를 떠 있는 연등과 내 소원함에 반영 */
+  syncCheers(serverWishes) {
+    const cheers = new Map(serverWishes.map((w) => [w.id, w.cheers]));
+    const apply = (w) => {
+      if (!cheers.has(w.id) || cheers.get(w.id) === w.cheers) return false;
+      w.cheers = cheers.get(w.id);
+      return true;
+    };
+    this.lanterns.forEach(apply);
+    this.sessionMyWishes.forEach(apply);
+    try {
+      const mine = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
+      if (mine.filter(apply).length > 0) {
+        localStorage.setItem("chunmyung_wishes", JSON.stringify(mine));
+        this.refreshMyWishBoard();
+      }
+    } catch (e) {}
+  }
+
   getMyCongratsMap() {
     try {
       const obj = JSON.parse(localStorage.getItem("chunmyung_congrats_counts") || "{}");
@@ -2950,54 +2952,32 @@ class WishPlaza3DEngine {
     if (!this.fulfillmentPanelEl) return;
     const list = (this.plazaFulfillments || []).slice(0, 2);
 
-    // 타 사용자/도반의 실제 소원 성취 이벤트가 있을 때만 표시! 평소에는 깔끔하게 숨김
-    if (list.length === 0 || this.fulfillmentPanelDismissed) {
-      this.fulfillmentPanelEl.style.display = "none";
-      return;
-    }
-    this.fulfillmentPanelEl.style.display = "block";
+    // 이루어진 소원이 있을 때만 보여준다
+    const hide = list.length === 0 || this.fulfillmentPanelDismissed;
+    this.fulfillmentPanelEl.classList.toggle("hidden", !!hide);
+    if (hide) return;
 
     const countsMap = this.getMyCongratsMap();
     const MAX_PER_USER = 3;
-
-    let html = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;border-bottom:1px solid rgba(212,163,89,0.35);padding-bottom:6px;">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span style="font-size:16px;">🎊</span>
-          <div>
-            <div style="font-size:12px;font-weight:900;color:#fde047;">소원 성취 도반 축하하기</div>
-            <div style="font-size:10px;color:#d6c0a0;">연등광장 실시간 이벤트 · 1인 최대 3회 축하</div>
-          </div>
-        </div>
-        <button type="button" onclick="WishPlaza.fulfillmentPanelDismissed=true;WishPlaza.renderFulfillmentPlazaPanel();" style="font-size:11px;padding:2px 7px;border-radius:8px;background:#374151;color:#e5e7eb;border:1px solid #6b7280;font-weight:800;cursor:pointer;" title="알림 닫기">
-          ✕
-        </button>
+    this.fulfillmentPanelEl.innerHTML = `
+      <div class="pz-head">
+        <h3>소원이 이루어졌어요</h3>
+        <button type="button" class="pz-close" aria-label="닫기" onclick="WishPlaza.fulfillmentPanelDismissed=true;WishPlaza.renderFulfillmentPlazaPanel();">✕</button>
       </div>
+      ${list.map((f) => {
+        const mine = Number(countsMap[f.id] || 0);
+        const full = mine >= MAX_PER_USER;
+        return `
+          <div class="pz-card done">
+            <div class="pz-meta"><span>${escapeHtml(f.category || "소원 성취")} · ${escapeHtml(f.author)}</span><span>${escapeHtml(f.date)}</span></div>
+            <p>${escapeHtml(f.fulfillmentStory)}</p>
+            <div class="pz-meta">
+              <span>축하 ${Number(f.congratsCount) || 1}번</span>
+              <button type="button" class="pz-btn ${full ? "on" : "primary"}" onclick="WishPlaza.congratulateFulfillment(${Number(f.id)})">${full ? "축하했어요" : `축하하기 ${mine}/${MAX_PER_USER}`}</button>
+            </div>
+          </div>`;
+      }).join("")}
     `;
-
-    list.forEach((f) => {
-        const myCnt = Number(countsMap[f.id] || 0);
-        const reachedLimit = myCnt >= MAX_PER_USER;
-        html += `
-          <div style="background:rgba(38,24,15,0.9);border:1px solid #78350f;border-radius:10px;padding:8px 10px;margin-bottom:6px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#fbbf24;font-weight:700;margin-bottom:3px;">
-              <span>${escapeHtml(f.category || "🌟 소원 성취")} · ${escapeHtml(f.author)}</span>
-              <span style="color:#a8957a;">${escapeHtml(f.date)}</span>
-            </div>
-            <div style="font-size:11px;color:#fff3c4;line-height:1.45;margin-bottom:6px;font-weight:600;">
-              "${escapeHtml(f.fulfillmentStory)}"
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:10px;color:#fed7aa;">🎉 누적 축하 <strong style="color:#fde047;">${f.congratsCount || 1}</strong>회 <span style="color:#a8957a;">(나: ${myCnt}/${MAX_PER_USER}회)</span></span>
-              <button type="button" onclick="WishPlaza.congratulateFulfillment(${Number(f.id)})"
-                style="font-size:10px;padding:4px 10px;border-radius:8px;font-weight:800;cursor:pointer;border:1px solid #fbbf24;${reachedLimit ? "background:#3f2e21;color:#d6c0a0;opacity:0.85;" : "background:linear-gradient(to right,#d97706,#b45309);color:#fff;"}">
-                ${reachedLimit ? "👏 축하 완료 (3/3회)" : "👏 축하 보내기 (" + myCnt + "/3)"}
-              </button>
-            </div>
-          </div>
-        `;
-    });
-    this.fulfillmentPanelEl.innerHTML = html;
   }
 
   congratulateFulfillment(fulfillId) {
@@ -3006,7 +2986,7 @@ class WishPlaza3DEngine {
     const currentMyCnt = Number(countsMap[fulfillId] || 0);
 
     if (currentMyCnt >= MAX_PER_USER) {
-      this.showToast("🙏 축하는 한 명당 최대 3번까지만 보낼 수 있습니다! (3/3회 완료)");
+      this.showToast("🙏 축하는 한 분께 세 번까지 보낼 수 있어요.");
       return;
     }
 
@@ -3016,7 +2996,7 @@ class WishPlaza3DEngine {
       .then((r) => r.json())
       .then((res) => {
         if (!res || !res.success || !res.data) {
-          this.showToast((res && res.message) || "🙏 축하는 한 명당 최대 3번까지만 보낼 수 있습니다! (3/3회 완료)");
+          this.showToast((res && res.message) || "🙏 축하는 한 분께 세 번까지 보낼 수 있어요.");
           countsMap[fulfillId] = MAX_PER_USER;
           try { localStorage.setItem("chunmyung_congrats_counts", JSON.stringify(countsMap)); } catch (e) {}
           this.renderFulfillmentPlazaPanel();
@@ -3035,7 +3015,7 @@ class WishPlaza3DEngine {
 
         this.playTempleBellSound();
         this.spawnFirework({ x: this.player.x, y: this.player.y + 12, z: this.player.z - 6 }, 0xffd166, 120, 8);
-        this.showToast("👏 " + updated.author + " 도반님의 소원 성취를 축하했습니다! (내 축하 " + nextMyCnt + "/3회 · 누적 " + updated.congratsCount + "회)");
+        this.showToast("👏 " + updated.author + " 님의 소원 성취를 축하했습니다.");
       })
       .catch(() => {});
   }
@@ -3074,15 +3054,7 @@ class WishPlaza3DEngine {
     if (Array.isArray(this.plazaFulfillments)) {
       this.plazaFulfillments = this.plazaFulfillments.filter((f) => f.wishId !== idNum && String(f.wishId) !== idStr);
     }
-    if (Array.isArray(this.lanterns)) {
-      for (let i = this.lanterns.length - 1; i >= 0; i--) {
-        const l = this.lanterns[i];
-        if (l && l.wish && (l.wish.id === idNum || String(l.wish.id) === idStr)) {
-          if (l.group && this.scene) this.scene.remove(l.group);
-          this.lanterns.splice(i, 1);
-        }
-      }
-    }
+    this.initLanterns();
 
     // 4. 백엔드 서버에서 삭제 동기화
     fetch(`/api/plaza/wishes/${encodeURIComponent(idStr)}`, {
@@ -3119,7 +3091,7 @@ class WishPlaza3DEngine {
       this.openOtherWishesListModal(this.otherWishesOffset || 0);
     }
 
-    this.showToast("🗑️ 소원이 내 소원함과 타 이용자 소원함에서 삭제되었습니다.");
+    this.showToast("소원을 지웠습니다.");
   }
 
   reportWishFulfilled(wishId, storyText) {
@@ -3130,7 +3102,7 @@ class WishPlaza3DEngine {
     const wishText = (target && target.text) || "간절히 빌었던 소원";
 
     if (!storyText || !storyText.trim()) {
-      this.showToast("✨ 소원이 어떻게 이루어졌는지 한 줄 소감을 적어주세요!");
+      alert("소원이 어떻게 이루어졌는지 한 줄 적어주세요.");
       return;
     }
 
@@ -3180,8 +3152,8 @@ class WishPlaza3DEngine {
         this.playFireworkSound();
         this.showBlessing(
           "🎊",
-          "소원 성취 소식이 연등광장에 울려 퍼집니다!",
-          "연등광장에 들어와 있는 도반들에게 축하를 받으실 수 있습니다 ✨",
+          "이루어진 소식을 광장에 전했습니다",
+          "광장에 있는 도반들이 축하를 보내드릴 거예요",
           6200
         );
       })
@@ -3354,7 +3326,7 @@ class WishPlaza3DEngine {
     x.textAlign = "center";
     x.textBaseline = "middle";
     x.font = "bold 38px 'Noto Serif KR',sans-serif";
-    x.fillText("📜 내 소원함 · 소원판 (" + wishes.length + ")", 256, 66);
+    x.fillText("📜 내 소원함 (" + wishes.length + ")", 256, 66);
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
     sign.scale.set(5.8, 1.4, 1);
     sign.position.set(0.7, 8.0, 0);
@@ -3401,7 +3373,7 @@ class WishPlaza3DEngine {
     x.textAlign = "center";
     x.textBaseline = "middle";
     x.font = "bold 38px 'Noto Serif KR',sans-serif";
-    x.fillText("🏮 타 이용자 소원함 (" + wishes.length + ")", 256, 66);
+    x.fillText("🏮 다른 사람들의 소원함 (" + wishes.length + ")", 256, 66);
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true }));
     sign.scale.set(5.8, 1.4, 1);
     sign.position.set(-0.7, 8.0, 0);
@@ -3409,49 +3381,42 @@ class WishPlaza3DEngine {
   }
 
   /* 타 이용자 소원함 클릭/상호작용 시: "타 이용자의 소원을 보시겠습니까 ?" 예 / 아니요 (나가기 시 사주화면이 아닌 연등광장으로 복귀!) */
-  promptViewOtherWishes() {
-    let dialog = document.getElementById("otherWishConfirmModal");
+  openWindow(id, html, wide) {
+    let dialog = document.getElementById(id);
     if (!dialog) {
       dialog = document.createElement("dialog");
-      dialog.id = "otherWishConfirmModal";
-      dialog.style.cssText =
-        "background:#1c120b;color:#f7eedc;border:2px solid #f59e0b;border-radius:18px;padding:24px;" +
-        "max-width:420px;width:92%;text-align:center;font-family:'Noto Serif KR',serif;box-shadow:0 0 35px rgba(245,158,11,0.4);";
+      dialog.id = id;
+      dialog.className = "pz-window" + (wide ? " wide" : "");
+      dialog.onclick = (e) => {
+        if (e.target === dialog) this.closeSubModal(id);
+      };
       document.body.appendChild(dialog);
     }
-    dialog.innerHTML = `
-      <div style="font-size:32px;margin-bottom:8px;">🏮</div>
-      <h3 style="font-size:18px;font-weight:900;color:#fde68a;margin-bottom:10px;">
-        타 이용자의 소원을 보시겠습니까 ?
-      </h3>
-      <p style="font-size:12px;color:#d6c0a0;line-height:1.6;margin-bottom:18px;">
-        <strong>[예]</strong>를 선택하시면 타 이용자들의 소원을 한 페이지에 8개씩(offset 단위) 열람하며, 나가기를 누르면 연등광장으로 바로 돌아옵니다.
-      </p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <button type="button" id="otherWishNoBtn"
-          style="padding:11px;border-radius:12px;background:#374151;color:#e5e7eb;border:1px solid #6b7280;font-weight:800;font-size:13px;cursor:pointer;">
-          아니요
-        </button>
-        <button type="button" id="otherWishYesBtn"
-          style="padding:11px;border-radius:12px;background:linear-gradient(to right,#d97706,#b45309);color:#ffffff;border:1px solid #fde68a;font-weight:900;font-size:13px;cursor:pointer;">
-          예
-        </button>
-      </div>
-    `;
-    dialog.querySelector("#otherWishNoBtn").onclick = () => {
-      dialog.close();
-      if (this.canvas) this.canvas.focus();
-    };
-    dialog.querySelector("#otherWishYesBtn").onclick = () => {
-      dialog.close();
-      this.openOtherWishesListModal(0);
-    };
-
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
+    dialog.innerHTML = html;
+    openDialog(dialog);
   }
 
-  /* 연등광장 내부에서 타 이용자 소원함 열람 (한 페이지에 8개 offset 출력 · 나가기 시 사주화면이 아니라 연등광장으로 즉시 복귀!) */
+  windowHead(id, title) {
+    return `
+      <div class="pz-head">
+        <h3>${title}</h3>
+        <button type="button" class="pz-close" aria-label="닫기" onclick="WishPlaza.closeSubModal('${id}')">✕</button>
+      </div>`;
+  }
+
+  promptViewOtherWishes() {
+    const id = "otherWishConfirmModal";
+    this.openWindow(id, `
+      ${this.windowHead(id, "다른 사람들의 소원을 볼까요?")}
+      <p class="pz-note">광장에 온 분들이 걸어 둔 소원입니다. 마음에 닿는 소원에 응원을 보내보세요.</p>
+      <div class="pz-row">
+        <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">아니요</button>
+        <button type="button" class="cta" onclick="WishPlaza.closeSubModal('${id}');WishPlaza.openOtherWishesListModal(0)">볼게요</button>
+      </div>
+    `);
+  }
+
+  /* 다른 사람들의 소원함 (한 쪽에 8개씩) */
   openOtherWishesListModal(offset = 0) {
     const allWishes = this.loadOtherWishes();
     const limit = 8;
@@ -3466,124 +3431,39 @@ class WishPlaza3DEngine {
       cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
     } catch (e) {}
 
-    let dialog = document.getElementById("otherWishesListModal");
-    if (!dialog) {
-      dialog = document.createElement("dialog");
-      dialog.id = "otherWishesListModal";
-      dialog.style.cssText =
-        "background:#1c120b;color:#f7eedc;border:2px solid #f59e0b;border-radius:18px;padding:22px;" +
-        "max-width:760px;width:95%;max-height:88vh;overflow:auto;font-family:'Noto Serif KR',serif;box-shadow:0 0 40px rgba(0,0,0,0.85);";
-      document.body.appendChild(dialog);
-    }
-
+    const id = "otherWishesListModal";
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const currentPage = Math.floor(safeOffset / limit) + 1;
-    const prevOffset = Math.max(0, safeOffset - limit);
-    const nextOffset = Math.min(maxOffset, safeOffset + limit);
-
-    let cardsHtml = "";
-    if (slice.length === 0) {
-      cardsHtml = `<div style="grid-column:span 2;padding:24px;text-align:center;color:#a8957a;">등록된 소원이 없습니다.</div>`;
-    } else {
-      cardsHtml = slice.map((w, idx) => {
-        const isCheered = cheeredIds.includes(w.id);
-        const itemNo = safeOffset + idx + 1;
-        return `
-          <div style="padding:14px;border-radius:12px;background:#26180f;border:1px solid ${w.fulfilled ? "#f59e0b" : "#5b3a1c"};display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:6px;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span style="padding:2px 6px;border-radius:6px;background:#18100b;color:#fbbf24;font-family:monospace;font-size:10px;border:1px solid #78350f;">#${itemNo}</span>
-                  <span style="padding:2px 8px;border-radius:6px;background:#362419;color:#fde68a;font-weight:700;font-size:10px;">${escapeHtml(w.category || "소원")}</span>
-                  <strong style="color:#f7eedc;">${escapeHtml(w.author || "익명의 도반")}</strong>
-                </div>
-                <span style="color:#a8957a;font-size:10px;font-family:monospace;">${escapeHtml(w.date)}</span>
-              </div>
-              <div style="font-size:12.5px;color:#fff6df;line-height:1.55;margin-bottom:4px;">"${escapeHtml(w.text)}"</div>
-              ${
-                w.fulfilled
-                  ? `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(245,158,11,0.16);border:1px solid #f59e0b;font-size:11px;color:#fde68a;">
-                       🎊 <strong>[소원 성취]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}"
-                     </div>`
-                  : ""
-              }
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid rgba(120,53,15,0.4);">
-              <span style="font-size:10px;color:#a8957a;">${w.fulfilled ? "🌟 성취된 소원" : "🏮 간절한 소원"}</span>
-              <button type="button" onclick="WishPlaza.cheerOtherWishFromPlaza(${Number(w.id)})"
-                style="padding:5px 12px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ${isCheered ? "#fbbf24" : "#78350f"};${isCheered ? "background:#991b1b;color:#fef08a;" : "background:#362419;color:#f7eedc;"}">
-                ${isCheered ? "❤️ 응원 완료 (" + (w.cheers || 1) + ")" : "🙏 응원하기 (" + (w.cheers || 1) + ")"}
-              </button>
-            </div>
+    const cards = slice.map((w) => {
+      const cheered = cheeredIds.includes(w.id);
+      return `
+        <div class="pz-card${w.fulfilled ? " done" : ""}">
+          <div class="pz-meta"><span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || "익명의 도반")}</span><span>${escapeHtml(w.date)}</span></div>
+          <p>${escapeHtml(w.text)}</p>
+          ${w.fulfilled ? `<p class="pz-done">🎊 이루어졌어요. ${escapeHtml(w.fulfillmentStory || "")}</p>` : ""}
+          <div class="pz-meta">
+            <span>응원 ${Number(w.cheers) || 1}</span>
+            <button type="button" class="pz-btn${cheered ? " on" : ""}" onclick="WishPlaza.cheerOtherWishFromPlaza(${Number(w.id)})">${cheered ? "응원했어요" : "응원하기"}</button>
           </div>
-        `;
-      }).join("");
-    }
+        </div>`;
+    }).join("");
+    const pageBtn = (label, off, state) =>
+      `<button type="button" class="pz-btn${state === "on" ? " primary" : ""}" ${state === "off" ? "disabled" : ""} onclick="WishPlaza.openOtherWishesListModal(${off})">${label}</button>`;
+    const pages = Array.from({ length: totalPages }, (_, p) =>
+      pageBtn(p + 1, p * limit, p + 1 === currentPage ? "on" : "")).join("");
 
-    let pageBtns = "";
-    for (let p = 1; p <= totalPages; p++) {
-      const pOff = (p - 1) * limit;
-      const active = p === currentPage;
-      pageBtns += `
-        <button type="button" onclick="WishPlaza.openOtherWishesListModal(${pOff})"
-          style="padding:6px 11px;border-radius:8px;font-family:monospace;font-size:12px;font-weight:800;cursor:pointer;border:1px solid ${active ? "#f59e0b" : "#5b3a1c"};${active ? "background:#8c1d1d;color:#ffe8b3;" : "background:#26180f;color:#d6c0a0;"}">
-          ${p}
-        </button>
-      `;
-    }
-
-    dialog.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(212,163,89,0.4);padding-bottom:12px;margin-bottom:14px;gap:8px;flex-wrap:wrap;">
-        <div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:22px;">🏮</span>
-            <h3 style="font-size:18px;font-weight:900;color:#fde68a;margin:0;">타 이용자 소원함 (도반들의 소원판)</h3>
-            <span style="padding:2px 10px;border-radius:999px;background:#8c1d1d;color:#ffe8b3;font-size:11px;font-weight:800;border:1px solid #d4a359;font-family:monospace;">
-              offset: ${safeOffset} · ${slice.length}개 출력
-            </span>
-          </div>
-          <p style="font-size:11.5px;color:#d6c0a0;margin:4px 0 0 0;">
-            한 페이지당 8개씩(offset 단위) 도반들의 소원이 출력됩니다. 나가기를 누르면 연등광장으로 바로 돌아갑니다.
-          </p>
-        </div>
-        <button type="button" onclick="WishPlaza.closeSubModal('otherWishesListModal')"
-          style="padding:7px 14px;border-radius:10px;background:#8c1d1d;color:#ffe8b3;border:1px solid #f59e0b;font-size:12px;font-weight:800;cursor:pointer;">
-          ✕ 나가기 (연등광장으로)
-        </button>
-      </div>
-
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:14px;">
-        ${cardsHtml}
-      </div>
-
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid #3b2416;margin-bottom:12px;">
-        <div style="font-size:11px;color:#d6c0a0;font-family:monospace;">
-          페이지 <strong>${currentPage} / ${totalPages}</strong> (offset: <strong>${safeOffset}</strong> · limit: <strong>8</strong> · 표시: ${total === 0 ? 0 : safeOffset + 1}~${safeOffset + slice.length} / 총 ${total}개)
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" onclick="WishPlaza.openOtherWishesListModal(${prevOffset})" ${safeOffset === 0 ? "disabled" : ""}
-            style="padding:6px 11px;border-radius:8px;background:#26180f;color:#f7eedc;border:1px solid #5b3a1c;font-size:11px;font-weight:800;${safeOffset === 0 ? "opacity:0.4;cursor:not-allowed;" : "cursor:pointer;"}">
-            ◀ 이전 8개
-          </button>
-          ${pageBtns}
-          <button type="button" onclick="WishPlaza.openOtherWishesListModal(${nextOffset})" ${safeOffset >= maxOffset ? "disabled" : ""}
-            style="padding:6px 11px;border-radius:8px;background:#26180f;color:#f7eedc;border:1px solid #5b3a1c;font-size:11px;font-weight:800;${safeOffset >= maxOffset ? "opacity:0.4;cursor:not-allowed;" : "cursor:pointer;"}">
-            다음 8개 ▶
-          </button>
-        </div>
-      </div>
-
-      <button type="button" onclick="WishPlaza.closeSubModal('otherWishesListModal')"
-        style="width:100%;padding:11px;border-radius:12px;background:#374151;color:#f3f4f6;border:1px solid #6b7280;font-weight:800;font-size:13px;cursor:pointer;">
-        🏮 나가기 (연등광장으로 돌아가기)
-      </button>
-    `;
-
-    if (typeof dialog.showModal === "function") {
-      if (!dialog.open) dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    this.openWindow(id, `
+      ${this.windowHead(id, "다른 사람들의 소원함")}
+      <p class="pz-note">${total === 0 ? "아직 걸린 소원이 없습니다." : `모두 ${total}개 가운데 ${safeOffset + 1}–${safeOffset + slice.length}번째 소원입니다.`}</p>
+      <div class="pz-grid">${cards}</div>
+      ${totalPages > 1 ? `
+        <div class="pz-pages">
+          ${pageBtn("이전", Math.max(0, safeOffset - limit), safeOffset === 0 ? "off" : "")}
+          ${pages}
+          ${pageBtn("다음", Math.min(maxOffset, safeOffset + limit), safeOffset >= maxOffset ? "off" : "")}
+        </div>` : ""}
+      <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
+    `, true);
   }
 
   cheerOtherWishFromPlaza(wishId) {
@@ -3601,26 +3481,25 @@ class WishPlaza3DEngine {
       if (typeof el.close === "function") el.close();
       else el.removeAttribute("open");
     }
-    // 연등광장이 항상 활성화된 상태로 유지되도록 보장 (사주화면으로 넘어가지 않음!)
+    // 창을 닫아도 광장에 그대로 머문다
     if (this.container && this.container.classList.contains("hidden")) {
       this.container.classList.remove("hidden");
     }
     if (this.canvas) this.canvas.focus();
   }
 
-  /* 내 소원함에서 소원을 적고 걸면: 내 소원함 + 타 이용자 소원함에 동시 추가 & 안내 멘트 출력 */
+  /* 내 소원함에서 소원 걸기: 다른 사람들의 소원함에도 함께 걸린다 */
   submitWishFromMyBoard() {
     const catEl = document.getElementById("myBoardWishCategory");
     const authorEl = document.getElementById("myBoardWishAuthor");
     const textEl = document.getElementById("myBoardWishText");
-    const noticeEl = document.getElementById("myBoardGuidanceNotice");
 
     const category = (catEl && catEl.value) || "🌿 건강·장수";
     const author = ((authorEl && authorEl.value) || "").trim() || this.player.name || "월등재 도반";
     const text = ((textEl && textEl.value) || "").trim();
 
     if (!text) {
-      this.showToast("✍️ 갈망하시는 소원 내용을 적어주세요!");
+      alert("소원을 한 줄 적어주세요.");
       if (textEl) textEl.focus();
       return;
     }
@@ -3665,123 +3544,52 @@ class WishPlaza3DEngine {
     this.openMyWishModal("소원이 이루어졌다면, 다시 와서 알려주세요");
     this.showBlessing(
       "📜",
-      "내 소원함과 타 이용자 소원함에 소원이 함께 걸렸습니다",
+      "소원을 걸었습니다",
       "소원이 이루어졌다면, 다시 와서 알려주세요 ✨",
       6000
     );
   }
 
   openMyWishModal(guidanceMessage) {
+    const id = "myWishBoardModal";
     const wishes = this.loadMyWishes();
-    let dialog = document.getElementById("myWishBoardModal");
-    if (!dialog) {
-      dialog = document.createElement("dialog");
-      dialog.id = "myWishBoardModal";
-      dialog.style.cssText =
-        "background:#1c120b;color:#f7eedc;border:2px solid #d4a359;border-radius:16px;padding:22px;" +
-        "max-width:560px;width:94%;max-height:86vh;overflow:auto;font-family:'Noto Serif KR',serif;";
-      document.body.appendChild(dialog);
-    }
-
-    const defaultAuthor = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.player.name || "월등재 도반";
-
-    let html = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <div style="font-size:18px;font-weight:900;color:#fde68a;">📜 사찰 내부 내 소원판 (絵馬掛所)</div>
-        <button type="button" onclick="WishPlaza.closeSubModal('myWishBoardModal')" style="padding:5px 11px;border-radius:8px;background:#8c1d1d;color:#ffe8b3;border:1px solid #f59e0b;font-size:11px;font-weight:800;cursor:pointer;">✕ 나가기 (연등광장으로)</button>
-      </div>
-      <div style="font-size:12px;color:#d6c0a0;margin-bottom:12px;">
-        갈망하는 소원을 적어 걸어두시면 <strong>내 소원함 + 타 이용자 소원함</strong>에 함께 등재됩니다.
-      </div>
-    `;
-
-    // 안내 멘트 배너 ("소원이 이루어졌다면, 다시 와서 알려주세요")
-    html += `
-      <div id="myBoardGuidanceNotice" style="margin-bottom:14px;padding:12px 14px;border-radius:12px;background:linear-gradient(to right,#3b1d0a,#4a2410);border:2px solid #fbbf24;text-align:center;box-shadow:0 0 18px rgba(251,191,36,0.3);">
-        <div style="font-size:11px;color:#fcd34d;font-weight:700;margin-bottom:2px;">🙏 월등재전 소원판 안내</div>
-        <div style="font-size:14px;font-weight:900;color:#fffbeb;">
-          "${guidanceMessage || "소원이 이루어졌다면, 다시 와서 알려주세요"}"
-        </div>
-      </div>
-    `;
-
-    // 1) 소원 적고 가기 작성 폼
-    html += `
-      <div style="background:#26180f;border:1.5px solid #8c6b3f;border-radius:14px;padding:14px;margin-bottom:16px;">
-        <div style="font-size:13px;font-weight:800;color:#fde68a;margin-bottom:10px;">✍️ 갈망하는 내 소원 적고 가기</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-          <select id="myBoardWishCategory" style="background:#18100b;border:1px solid #a8824b;border-radius:10px;padding:8px;font-size:12px;color:#fef3c7;">
-            <option value="🌿 건강·장수">🌿 건강·장수</option>
-            <option value="🎓 시험·합격">🎓 시험·합격</option>
-            <option value="💰 재물·번창">💰 재물·번창</option>
-            <option value="💖 애정·인연">💖 애정·인연</option>
-            <option value="🏡 가족·화목">🏡 가족·화목</option>
-            <option value="🕊️ 마음·평안">🕊️ 마음·평안</option>
-          </select>
-          <input type="text" id="myBoardWishAuthor" maxlength="15" value="${escapeHtml(defaultAuthor)}" placeholder="이름 / 닉네임"
-            style="background:#18100b;border:1px solid #a8824b;border-radius:10px;padding:8px;font-size:12px;color:#fef3c7;" />
-        </div>
-        <textarea id="myBoardWishText" rows="2" maxlength="120" placeholder="간절히 갈망하는 소원을 이곳에 적어 걸어두세요..."
-          style="width:100%;box-sizing:border-box;background:#18100b;border:1px solid #a8824b;border-radius:10px;padding:10px;font-size:12px;color:#fef3c7;margin-bottom:8px;"></textarea>
-        <button type="button" onclick="WishPlaza.submitWishFromMyBoard()"
-          style="width:100%;padding:10px;border-radius:10px;background:linear-gradient(to right,#d97706,#b45309);color:#fff;border:1px solid #fde68a;font-weight:900;font-size:13px;cursor:pointer;">
-          📜 소원판에 내 소원 적고 걸기 (내 소원함 + 타 이용자 소원함 등록)
-        </button>
-      </div>
-    `;
-
-    // 2) 내가 적은 소원 목록 & 성취 소식 다시 와서 알리기
-    html += `<div style="font-size:13px;font-weight:800;color:#fde68a;margin-bottom:8px;">📜 내가 적고 간 소원 (${wishes.length}개) — 이루어졌다면 알려주세요!</div>`;
-
-    if (wishes.length === 0) {
-      html += `<div style="padding:18px 8px;text-align:center;color:#a8957a;font-size:12px;">아직 적어둔 소원이 없습니다. 위 소원판에 첫 소원을 적어 걸어보세요!</div>`;
-    } else {
-      wishes.forEach((w) => {
-        html += `
-          <div style="border:1px solid ${w.fulfilled ? "#f59e0b" : "#5b3a1c"};background:${w.fulfilled ? "#2e1c0c" : "#26180f"};border-radius:12px;padding:12px 14px;margin-bottom:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#fbbf24;margin-bottom:5px;">
-              <span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || defaultAuthor)}</span>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span>${escapeHtml(w.date)}  ❤️ ${w.cheers || 0}</span>
-                <button type="button" onclick="WishPlaza.deleteMyWish(${Number(w.id)})"
-                  style="padding:3px 8px;border-radius:6px;background:rgba(127,29,29,0.85);color:#fecaca;border:1px solid #ef4444;font-size:10px;font-weight:800;cursor:pointer;">
-                  🗑️ 삭제
-                </button>
-              </div>
-            </div>
-            <div style="font-size:13px;line-height:1.55;color:#f7eedc;margin-bottom:8px;">"${escapeHtml(w.text)}"</div>
-            ${
-              w.fulfilled
-                ? `<div style="padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.15);border:1px solid #f59e0b;font-size:11px;color:#fde68a;">
-                     🎊 <strong>[소원 성취 완료]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}" · 연등광장 도반들에게 축하를 받고 있습니다!
-                   </div>`
-                : `<div style="display:flex;gap:6px;align-items:center;">
-                     <input type="text" id="fulfillInput-${Number(w.id)}" maxlength="120" placeholder="소원이 이루어졌다면 기쁜 성취 소식을 적어주세요!"
-                       style="flex:1;background:#18100b;border:1px solid #a8824b;border-radius:8px;padding:6px 10px;font-size:11px;color:#fef3c7;" />
-                     <button type="button" onclick="WishPlaza.reportWishFulfilled(${Number(w.id)}, document.getElementById('fulfillInput-${Number(w.id)}').value)"
-                       style="padding:6px 10px;border-radius:8px;background:#8c1d1d;color:#ffe8b3;border:1px solid #f59e0b;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">
-                       🎊 성취 알리기
-                     </button>
-                   </div>`
-            }
+    const author = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.player.name || "월등재 도반";
+    const categories = ["🌿 건강·장수", "🎓 시험·합격", "💰 재물·번창", "💖 애정·인연", "🏡 가족·화목", "🕊️ 마음·평안"];
+    const list = wishes.map((w) => {
+      const wid = Number(w.id);
+      return `
+        <div class="pz-card${w.fulfilled ? " done" : ""}">
+          <div class="pz-meta"><span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || author)}</span><span>${escapeHtml(w.date)}</span></div>
+          <p>${escapeHtml(w.text)}</p>
+          ${w.fulfilled
+            ? `<p class="pz-done">🎊 이루어졌어요. ${escapeHtml(w.fulfillmentStory || "")}</p>`
+            : `<div class="pz-row">
+                <input type="text" id="fulfillInput-${wid}" class="field" maxlength="120" aria-label="이루어진 소식" placeholder="이루어졌다면 소식을 적어주세요">
+                <button type="button" class="pz-btn" onclick="WishPlaza.reportWishFulfilled(${wid}, document.getElementById('fulfillInput-${wid}').value)">알리기</button>
+              </div>`}
+          <div class="pz-meta">
+            <span>응원 ${Number(w.cheers) || 0}</span>
+            <button type="button" class="pz-btn" onclick="WishPlaza.deleteMyWish(${wid})">지우기</button>
           </div>
-        `;
-      });
-    }
+        </div>`;
+    }).join("");
 
-    html += `
-      <button type="button" onclick="WishPlaza.closeSubModal('myWishBoardModal')"
-        style="margin-top:6px;width:100%;padding:11px;border-radius:12px;background:#374151;color:#f3f4f6;border:1px solid #6b7280;font-weight:800;cursor:pointer;">
-        🏮 나가기 (연등광장으로 돌아가기)
-      </button>
-    `;
-
-    dialog.innerHTML = html;
-    if (typeof dialog.showModal === "function") {
-      if (!dialog.open) dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    this.openWindow(id, `
+      ${this.windowHead(id, "내 소원함")}
+      <p class="pz-note">여기에 건 소원은 광장에 온 다른 분들도 읽고 응원할 수 있어요.</p>
+      <p class="pz-notice">🙏 ${escapeHtml(guidanceMessage || "소원이 이루어졌다면, 다시 와서 알려주세요")}</p>
+      <div class="pz-card form-stack">
+        <div class="time-row">
+          <select id="myBoardWishCategory" class="field" aria-label="소원 분야">${categories.map((c) => `<option>${c}</option>`).join("")}</select>
+          <input type="text" id="myBoardWishAuthor" class="field" maxlength="15" value="${escapeHtml(author)}" aria-label="이름" placeholder="이름">
+        </div>
+        <textarea id="myBoardWishText" class="field" rows="3" maxlength="120" aria-label="소원" placeholder="바라는 일을 적어주세요"></textarea>
+        <button type="button" class="cta" onclick="WishPlaza.submitWishFromMyBoard()">소원 걸기</button>
+      </div>
+      <h4>${wishes.length ? `내가 건 소원 ${wishes.length}개` : "아직 건 소원이 없습니다"}</h4>
+      ${list}
+      <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
+    `);
   }
 
   /* ==========================================================================
@@ -4071,16 +3879,15 @@ class WishPlaza3DEngine {
 
     if (!this.hintEl) return;
     let text = "";
-    if (this.nearbyOtherUser) text = "🙇 [G] 또는 클릭 — 도반 " + this.nearbyOtherUser.name + " 님과 서로 90도 인사하기";
-    else if (this.isNearWishBoard) text = "📜 [E] 또는 클릭 — 내 소원판에 소원 적기 · 성취 소식 알리기";
-    else if (this.isNearOtherWishBoard) text = "🏮 [E] 또는 클릭 — 타 이용자 소원함 보기 (예/아니요 화면 전환)";
-    else if (this.isNearCoinPond) text = "🪙 가운데 검은 구멍 정중앙을 마우스로 클릭하거나 구멍을 향해 [C] 키를 눌러 동전을 넣으세요";
-    if (text) {
-      this.hintEl.textContent = text;
-      this.hintEl.style.display = "block";
-    } else {
-      this.hintEl.style.display = "none";
-    }
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const open = touch ? "소원판을 누르면" : "소원판을 클릭하거나 E 키를 누르면";
+    if (this.player.isPraying) text = "";
+    else if (this.nearbyOtherUser) text = "🙇 " + (touch ? "인사 버튼을 누르면 " : "G 키를 누르면 ") + this.nearbyOtherUser.name + " 님과 인사합니다";
+    else if (this.isNearWishBoard) text = "📜 " + open + " 내 소원함이 열립니다";
+    else if (this.isNearOtherWishBoard) text = "🏮 " + open + " 다른 사람들의 소원함이 열립니다";
+    else if (this.isNearCoinPond) text = "🪙 가운데 검은 구멍을 " + (touch ? "눌러" : "클릭하거나 C 키를 눌러") + " 동전을 던져보세요";
+    if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
+    this.hintEl.classList.toggle("hidden", !text);
   }
 
   spawnCheerSparkles(pos) {
@@ -4483,11 +4290,7 @@ class WishPlaza3DEngine {
   showBuddhaBlessingModal() {
     const dialog = document.getElementById("buddhaBlessingModal");
     if (!dialog) return;
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
   }
 
   /* ==========================================================================
@@ -4515,11 +4318,7 @@ class WishPlaza3DEngine {
     // 2. Open Exit Confirmation Dialog
     const exitModal = document.getElementById("wishPlazaExitConfirmModal");
     if (!exitModal) return;
-    if (typeof exitModal.showModal === "function") {
-      exitModal.showModal();
-    } else {
-      exitModal.setAttribute("open", "");
-    }
+    openDialog(exitModal);
   }
 
   cancelExit() {
@@ -4548,60 +4347,39 @@ class WishPlaza3DEngine {
     const textEl = document.getElementById("wishDetailText");
     const cheerCountEl = document.getElementById("wishDetailCheerCount");
     const cheerBtn = document.getElementById("wishDetailCheerBtn");
+    const cheerRow = document.getElementById("wishDetailCheerRow");
+
+    if (titleEl) titleEl.textContent = lantern.category;
+    if (authorEl) authorEl.textContent = lantern.author;
+    if (dateEl) dateEl.textContent = lantern.date;
+    if (textEl) textEl.textContent = lantern.text;
+    if (cheerCountEl) cheerCountEl.textContent = lantern.cheers;
+    // 절에서 달아 둔 등에는 응원 대신 소원 띄우기를 권한다
+    if (cheerRow) cheerRow.classList.toggle("hidden", lantern.isDefaultLight);
 
     if (lantern.isDefaultLight) {
-      if (titleEl) titleEl.textContent = lantern.category;
-      if (authorEl) authorEl.textContent = lantern.author;
-      if (dateEl) dateEl.textContent = lantern.date;
-      if (textEl) textEl.textContent = `"${lantern.text}"`;
-      if (cheerCountEl) cheerCountEl.textContent = "조명 가동중";
-      if (cheerBtn) {
-        cheerBtn.innerHTML = `<span>🏮</span><span>내 소원 하늘로 띄우기</span>`;
-        cheerBtn.className = "px-4 py-2 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#f59e0b] hover:to-[#d97706] text-white font-bold border border-[#fde68a] shadow flex items-center space-x-1.5 text-xs transition cursor-pointer";
-        cheerBtn.onclick = () => {
-          if (dialog.close) dialog.close();
-          this.openPlazaLaunchModal();
-        };
-      }
+      this.renderCheerButton("내 소원 띄우기", "primary");
+      if (cheerBtn) cheerBtn.onclick = () => {
+        dialog.close();
+        this.openPlazaLaunchModal();
+      };
     } else {
       let cheeredIds = [];
       try {
         cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
       } catch (e) {}
-      const isCheered = cheeredIds.includes(lantern.id);
-
-      if (titleEl) titleEl.textContent = lantern.category;
-      if (authorEl) authorEl.textContent = lantern.author;
-      if (dateEl) dateEl.textContent = lantern.date;
-      if (textEl) textEl.textContent = `"${lantern.text}"`;
-      if (cheerCountEl) cheerCountEl.textContent = lantern.cheers;
-
-      if (cheerBtn) {
-        cheerBtn.onclick = () => {
-          this.cheerLantern(lantern.id);
-        };
-        if (isCheered) {
-          cheerBtn.innerHTML = `<span>❤️</span><span>응원 완료</span><span class="ml-1 px-1.5 py-0.5 rounded-full bg-stone-900 text-[10px]">${lantern.cheers}</span>`;
-          cheerBtn.className = "px-4 py-2 rounded-xl bg-[#8c1d1d] text-[#ffe8b3] font-bold border border-[#f59e0b] shadow flex items-center space-x-1.5 text-xs";
-        } else {
-          cheerBtn.innerHTML = `<span>🙏</span><span>따뜻한 응원 보내기</span><span class="ml-1 px-1.5 py-0.5 rounded-full bg-stone-900 text-[10px]">${lantern.cheers}</span>`;
-          cheerBtn.className = "px-4 py-2 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#f59e0b] hover:to-[#d97706] text-white font-bold border border-[#fde68a] shadow flex items-center space-x-1.5 text-xs transition cursor-pointer";
-        }
-      }
+      if (cheeredIds.includes(lantern.id)) this.renderCheerButton("응원했어요", "on");
+      else this.renderCheerButton("응원 보내기", "primary");
+      if (cheerBtn) cheerBtn.onclick = () => this.cheerLantern(lantern.id);
     }
 
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
   }
 
   openPlazaLaunchModal() {
     const dialog = document.getElementById("plazaLaunchModal");
     if (!dialog) return;
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
+    openDialog(dialog);
   }
 
   showWeeklyTopModal() {
@@ -4618,33 +4396,21 @@ class WishPlaza3DEngine {
     const textEl = document.getElementById("weeklyTopDetailText");
     const countEl = document.getElementById("weeklyTopDetailCount");
 
-    if (topWish) {
-      if (titleEl) titleEl.textContent = `[${topWish.category}] ${topWish.author} 님의 소원`;
-      if (textEl) textEl.textContent = `"${topWish.text}"`;
-      if (countEl) countEl.textContent = `${topWish.cheers}회의 따뜻한 응원을 받았습니다`;
-    } else {
-      if (titleEl) titleEl.textContent = "🕊️ [주간 1위 명예의 제단] 사찰 상시 축원";
-      if (textEl) textEl.textContent = `"온 세상 모든 인연의 평안과 안녕을 기원하며 정진합니다. 첫 번째 소원 연등을 띄워 도반들의 사랑과 응원을 받아보세요."`;
-      if (countEl) countEl.textContent = "사찰 공식 축원 연등";
+    if (titleEl) titleEl.textContent = topWish ? `${topWish.category} · ${topWish.author} 님` : "아직 응원받은 소원이 없습니다";
+    if (textEl) textEl.textContent = topWish ? topWish.text : "첫 번째 소원 연등을 띄워 도반들의 응원을 받아보세요.";
+    if (countEl) {
+      countEl.textContent = topWish ? topWish.cheers : "";
+      countEl.parentElement.classList.toggle("hidden", !topWish);
     }
 
-    if (typeof dialog.showModal === "function") {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute("open", "");
-    }
+    openDialog(dialog);
   }
 
   updateHudCount() {
     const countEl = document.getElementById("wishPlazaTotalCount");
-    const statusEl = document.getElementById("wishPlazaLightingStatus");
     const ropeWishCount = this.lanterns.filter((l) => !l.isDefaultLight && !l.isSky).length;
     const skyWishCount = this.lanterns.filter((l) => l.isSky).length;
-    const totalHanging = this.lanternSlots ? this.lanternSlots.length : 35;
     if (countEl) countEl.textContent = Math.max(ropeWishCount, skyWishCount);
-    if (statusEl) {
-      statusEl.textContent = "기둥 연결선 공중 연등 " + totalHanging + "등 · 상공 소원 등불 " + skyWishCount + "개";
-    }
   }
 
   showToast(msg) {
@@ -5308,16 +5074,7 @@ class WishPlaza3DEngine {
   }
 
   ensureWeatherHUD() {
-    if (this.weatherHudEl || !this.container) return;
-    const el = document.createElement("div");
-    el.id = "wishPlazaWeatherHud";
-    el.style.cssText =
-      "position:absolute;top:56px;right:12px;z-index:25;display:flex;align-items:center;gap:4px;" +
-      "background:rgba(18,12,8,0.86);border:1px solid rgba(212,163,89,0.55);border-radius:999px;" +
-      "padding:4px 8px;font-family:'Noto Serif KR',sans-serif;font-size:11px;color:#fef3c7;" +
-      "backdrop-filter:blur(4px);box-shadow:0 4px 16px rgba(0,0,0,0.45);flex-wrap:wrap;max-width:calc(100% - 24px);";
-    this.container.appendChild(el);
-    this.weatherHudEl = el;
+    this.weatherHudEl = document.getElementById("wishPlazaWeatherHud");
     this.updateWeatherHUD();
   }
 
@@ -5331,25 +5088,18 @@ class WishPlaza3DEngine {
       this.weather.mode === "auto"
         ? `${curIcon} ${this.weather.liveLabel}`
         : `${curIcon} ${nameMap[this.weather.type]} 체험`;
-    const extraBadge =
+    const detail =
       this.weather.type === "snow" && snowPct > 0
-        ? `<span style="color:#bae6fd;font-size:10px;margin-left:2px;">(적설 ${snowPct}%)</span>`
+        ? ` · 쌓인 눈 ${snowPct}%`
         : this.weather.type === "rain"
-        ? `<span style="color:#93c5fd;font-size:10px;margin-left:2px;">(${this.isPointIndoors(this.player.x, this.player.z) ? "실내·우산접음" : "야외·우산씀"})</span>`
+        ? this.isPointIndoors(this.player.x, this.player.z) ? " · 우산 접음" : " · 우산 씀"
         : "";
+    const chip = (mode, label) =>
+      `<button type="button" class="${this.weather.mode === mode ? "on" : ""}" onclick="WishPlaza.setWeatherMode('${mode}')">${label}</button>`;
 
-    const btnStyle = (active) =>
-      `padding:2px 6px;border-radius:999px;border:1px solid ${active ? "#fbbf24" : "rgba(212,163,89,0.35)"};` +
-      `background:${active ? "#92400e" : "rgba(38,24,15,0.85)"};color:${active ? "#fef08a" : "#e7d5b8"};` +
-      `font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;`;
-
-    this.weatherHudEl.innerHTML = `
-      <span style="font-weight:800;white-space:nowrap;padding:0 4px;">${statusText}${extraBadge}</span>
-      <button type="button" onclick="WishPlaza.setWeatherMode('auto')" style="${btnStyle(this.weather.mode === "auto")}">서울실시간</button>
-      <button type="button" onclick="WishPlaza.setWeatherMode('clear')" style="${btnStyle(this.weather.mode === "clear")}">맑음</button>
-      <button type="button" onclick="WishPlaza.setWeatherMode('rain')" style="${btnStyle(this.weather.mode === "rain")}">🌧️비</button>
-      <button type="button" onclick="WishPlaza.setWeatherMode('snow')" style="${btnStyle(this.weather.mode === "snow")}">❄️눈</button>
-    `;
+    this.weatherHudEl.innerHTML =
+      `<span>${statusText}${detail}</span>` +
+      chip("auto", "지금") + chip("clear", "맑음") + chip("rain", "비") + chip("snow", "눈");
   }
 
   updateWeather(dt, elapsedTime) {
@@ -5816,11 +5566,7 @@ class WishPlaza3DEngine {
     const buddhaPrompt = document.getElementById("wishPlazaBuddhaPrompt");
     const mobilePrayerBtn = document.getElementById("mobilePrayerBtn");
     if (buddhaPrompt) {
-      if (this.isNearBuddhaAltar) {
-        buddhaPrompt.classList.remove("hidden");
-      } else {
-        buddhaPrompt.classList.add("hidden");
-      }
+      buddhaPrompt.classList.toggle("hidden", !this.isNearBuddhaAltar || this.player.isPraying);
     }
     if (mobilePrayerBtn) {
       if (this.isNearBuddhaAltar) {

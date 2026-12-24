@@ -41,6 +41,7 @@ h1, h2, h3, h4, h5, .brand, .tile strong { font-family: var(--serif) !important;
 
 button, summary, select, label.check { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+dialog:focus-visible { outline: none; }
 .ic { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* --------------------------------------------------------------- 머리와 메뉴 */
@@ -254,6 +255,61 @@ label.setting { flex-wrap: nowrap; }
 #barMetal, .bar-metal { background: #f4f2ec; }
 #barWater, .bar-water { background: #7fb8dc; }
 
+/* --------------------------------------------------------------- 연등광장 */
+/* 위아래 띠는 반드시 반투명으로 둔다. 불투명하면 뒤의 3D 장면이 잘려 검은 띠가 생긴다. */
+.pz-top, .pz-under, .pz-above, .pz-bottom { position: relative; z-index: 10; display: flex; }
+.pz-top { align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: linear-gradient(rgba(10, 33, 38, .94), rgba(10, 33, 38, .74)); }
+.pz-under { align-items: flex-end; flex-direction: column; gap: 8px; padding: 8px 12px; pointer-events: none; }
+.pz-above { align-items: center; flex-direction: column; gap: 8px; margin-top: auto; padding: 0 12px 10px; pointer-events: none; }
+.pz-bottom { align-items: flex-end; justify-content: space-between; padding: 10px 12px; background: linear-gradient(rgba(10, 33, 38, .55), rgba(10, 33, 38, .94)); pointer-events: none; }
+.pz-under > *, .pz-above > button { pointer-events: auto; }
+.pz-weather { display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 4px 4px 12px; border-radius: 20px; background: rgba(10, 33, 38, .88); font-size: 13px; white-space: nowrap; }
+.pz-weather span { margin-right: 4px; overflow: hidden; text-overflow: ellipsis; }
+.pz-weather button { min-width: 38px; min-height: 32px; padding: 0 8px; border-radius: 16px; color: var(--mist); }
+.pz-weather button.on { background: var(--moon); color: var(--night); font-weight: 600; }
+.pz-panel:not(.hidden) { display: flex; flex-direction: column; gap: 12px; }
+.pz-panel { width: min(320px, 100%); max-height: 46vh; overflow: auto; align-self: flex-start; padding: 16px; border-radius: 22px; background: rgba(10, 33, 38, .95); }
+.pz-keys { flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--mist); }
+.pz-keys kbd { margin-left: 4px; padding: 2px 8px; border-radius: 8px; background: var(--panel); color: var(--moon); font: 600 13px var(--sans); }
+.pz-hint, .pz-toast { padding: 8px 16px; border-radius: 20px; background: rgba(10, 33, 38, .93); box-shadow: 0 0 0 1px var(--line); color: var(--moon); font-size: 14px; font-weight: 500; text-align: center; text-wrap: balance; }
+.pz-toast { position: fixed; inset: 108px 16px auto; z-index: 50; width: fit-content; max-width: min(480px, 100% - 32px); margin: 0 auto; transition: opacity .3s; }
+.pz-blessing { position: absolute; inset: 22% 16px auto; z-index: 35; width: fit-content; max-width: min(560px, 100% - 32px); margin: 0 auto; padding: 20px 26px; border-radius: 24px; background: rgba(10, 33, 38, .93); text-align: center; opacity: 0; transform: translateY(-10px); transition: opacity .6s, transform .6s; pointer-events: none; }
+.pz-blessing.on { opacity: 1; transform: none; }
+.pz-blessing small { display: block; margin-bottom: 6px; font-size: 14px; color: var(--glow); }
+.pz-blessing strong { font-family: var(--serif); font-size: 21px; line-height: 1.5; }
+
+.pz-box { padding: 22px; border-radius: 24px; background: var(--night); box-shadow: inset 0 0 0 1px var(--line); }
+.pz-wish { font-family: var(--serif); font-size: 19px; line-height: 1.65; }
+.pz-window { width: calc(100% - 24px); max-width: 34rem; max-height: 88dvh; margin: auto; padding: 20px; border: 0; border-radius: 24px; background: var(--night); box-shadow: 0 0 0 1px var(--line); color: var(--moon); overflow: auto; }
+.pz-window.wide { max-width: 46rem; }
+.pz-window::backdrop { background: rgba(5, 18, 21, .78); }
+.pz-window[open] { display: flex; flex-direction: column; gap: 14px; }
+.pz-window > .btn-line { flex: none; }
+.pz-window h4 { margin-top: 6px; font-size: 19px; }
+.pz-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pz-head h3 { font-size: 21px; line-height: 1.4; }
+.pz-close { min-width: 44px; min-height: 44px; margin: -6px -8px -6px 0; font-size: 18px; color: var(--mist); }
+.pz-close:hover { color: var(--moon); }
+.pz-note { font-size: 15px; color: var(--mist); }
+.pz-notice { padding: 12px 16px; border-radius: 18px; background: var(--clay); font-weight: 600; text-align: center; }
+.pz-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: var(--panel); }
+.pz-card.done { box-shadow: inset 0 0 0 1px var(--glow); }
+.pz-card p { font-size: 16px; }
+.pz-card .pz-done { font-size: 15px; color: var(--glow); }
+.pz-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--mist); }
+.pz-meta span:last-child:not(:first-child) { flex: none; }
+.pz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 10px; }
+.pz-grid .pz-card p:first-of-type { flex: 1; }
+.pz-row { display: flex; gap: 8px; align-items: center; }
+.pz-row .cta { flex: 1; width: auto; min-height: 50px; font-size: 16px; }
+.pz-pages { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.pz-btn { flex: none; min-height: 42px; padding: 0 16px; border: 1px solid var(--field-line); border-radius: 21px; font-size: 15px; font-weight: 600; color: var(--moon); }
+.pz-btn:hover { background: var(--panel-2); }
+.pz-btn:disabled { opacity: .45; cursor: default; }
+.pz-btn.primary { border-color: var(--lamp); background: var(--lamp); color: var(--ink); }
+.pz-btn.on { border-color: var(--clay); background: var(--clay); color: var(--moon); }
+textarea.field { height: auto; padding: 12px 16px; border-radius: 20px; line-height: 1.5; resize: vertical; }
+
 /* --------------------------------------------------------------- 타로 */
 .tarot-pickable-deck { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 8px 0; }
 .tarot-pickable-card, .tarot-slot-front {
@@ -299,6 +355,11 @@ dialog.custom-modal::backdrop { background: rgba(5, 18, 21, .78); }
 
 /* --------------------------------------------------------------- 넓은 화면 */
 @media (min-width: 640px) {
+  .pz-top { padding: 10px 24px; }
+  .pz-under { flex-direction: row-reverse; align-items: flex-start; justify-content: space-between; padding: 10px 24px; }
+  .pz-bottom { padding: 12px 24px; }
+  .pz-toast { top: 72px; }
+  .pz-window { padding: 26px; }
   .scene-m { display: none; }
   .scene-d { display: block; }
   .tarot-3slots-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
