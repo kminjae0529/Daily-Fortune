@@ -1,5 +1,7 @@
 package com.chunmyung.saju;
 
+import com.chunmyung.saju.entity.UserEntity;
+import com.chunmyung.saju.repository.UserRepository;
 import com.chunmyung.saju.security.VisitorIdentity;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,9 @@ class ApiSecurityTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
 
     private final Cookie alice = visitor();
     private final Cookie bob = visitor();
@@ -135,5 +140,19 @@ class ApiSecurityTest {
     void questionIsMatchedToTheRightReading(String question, String expected) throws Exception {
         send(post("/api/ai/chat"), alice, "{\"message\":\"" + question + "\"}")
                 .andExpect(jsonPath("$.data.reply").value(containsString(expected)));
+    }
+
+    /** 같은 사람이 동시에 저장되어 두 줄이 생겨도, 그 뒤의 저장이 계속 실패해서는 안 된다. */
+    @Test
+    void savingStillWorksWhenTheSamePersonWasStoredTwice() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            users.save(UserEntity.builder().name("겹친사람").gender("M").birthType("SOLAR")
+                    .birthYear(1996).birthMonth(5).birthDay(15).isTimeUnknown(true).timeCorrectionApplied(true).build());
+        }
+        mvc.perform(post("/api/fortune/save").cookie(alice).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"겹친사람","gender":"M","birthYear":1996,"birthMonth":5,"birthDay":15,"todayGapja":"임신","totalScore":79,
+                 "wealthScore":74,"loveScore":78,"careerScore":82,"healthScore":84,"luckyColor":"다홍","luckyNumber":"8, 5",
+                 "luckyDirection":"남쪽","overallAdvice":"좋은 날"}
+                """)).andExpect(status().isOk());
     }
 }

@@ -1,6 +1,5 @@
 /**
  * Main Application Controller (월등재 - 오늘의 운세 · 사주 · 타로)
- * High-Contrast Comfortable Light Theme (2026 Trend)
  * 12지신 수호동물 상호작용 & KASI 정통 만세력 & 3-Card 대화형 타로 시스템
  */
 
@@ -90,6 +89,15 @@ const ZODIAC_MASCOTS = {
     "꿀꿀! 복주머니를 활짝 열어둘게, 복 듬뿍 받아가 🐷💖"
   ]}
 };
+
+// 행운의 색 이름에 들어 있는 낱말과 실제 색 (앞에 있는 낱말을 먼저 찾는다)
+const LUCKY_COLOR_HEX = [
+  ["에메랄드", "#1f9d6b"], ["민트", "#8fe0c0"], ["포레스트", "#2c6b41"], ["올리브", "#808a35"], ["애플그린", "#86c440"], ["연두", "#b4d95a"],
+  ["레드", "#d62f2f"], ["코랄", "#ff8066"], ["핑크", "#f07f9c"], ["다홍", "#e03a26"], ["버건디", "#7d1f35"], ["주황", "#f0802d"],
+  ["샴페인", "#ecd9b0"], ["골드", "#d9a72e"], ["카멜", "#c49a6b"], ["머스터드", "#d9a520"], ["크림", "#fbf1d2"], ["브라운", "#a67c52"], ["테라코타", "#c4633f"],
+  ["화이트", "#ffffff"], ["실버", "#c3c8ce"], ["아이보리", "#fbf7e6"], ["그레이", "#a9aeb3"], ["진주", "#efeae2"],
+  ["네이비", "#1d3461"], ["스카이", "#7cc4ee"], ["블랙", "#22262b"], ["미드나잇", "#17264d"], ["코발트", "#1f55c0"], ["바다", "#2b88a8"]
+];
 
 const App = {
   currentMode: "daily", // 'daily', 'saju', 'tarot', 'dream', 'mood'
@@ -258,7 +266,7 @@ const App = {
     this.updateAiContextStatus();
 
     const userNameInput = document.getElementById("userName");
-    if (userNameInput && accountData.name) {
+    if (userNameInput && accountData.id && accountData.name) {
       userNameInput.value = accountData.name;
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -281,8 +289,8 @@ const App = {
       unlock: "휴대폰 SMS 인증 휴면·잠금 해제"
     };
 
-    const activeCls = "py-2.5 px-2 rounded-md font-bold bg-[#231710] text-[#f7d88c] shadow-sm border border-[#b48a4e] transition";
-    const inactiveCls = "py-2.5 px-2 rounded-md font-semibold text-[#36281c] hover:text-black transition";
+    const activeCls = "py-2.5 px-2 rounded-md font-bold bg-moon text-ink border border-moon transition";
+    const inactiveCls = "py-2.5 px-2 rounded-md font-semibold text-moon hover:text-white transition";
 
     tabs.forEach(t => {
       const btn = document.getElementById(`authTabBtn-${t}`);
@@ -309,13 +317,13 @@ const App = {
     box.classList.remove("hidden");
 
     if (type === "success") {
-      box.className = "p-3.5 rounded-xl border-2 border-emerald-400 bg-emerald-50 text-emerald-950 text-xs font-bold leading-relaxed";
+      box.className = "p-3.5 rounded-xl border-2 border-line bg-night-600 text-jade text-xs font-bold leading-relaxed";
     } else if (type === "dormant") {
-      box.className = "p-3.5 rounded-xl border-2 border-rose-600 bg-rose-950 text-amber-200 text-xs font-extrabold leading-relaxed shadow-md";
+      box.className = "p-3.5 rounded-xl border-2 border-line bg-clay text-glow text-xs font-extrabold leading-relaxed ";
     } else if (type === "warning") {
-      box.className = "p-3.5 rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-950 text-xs font-bold leading-relaxed";
+      box.className = "p-3.5 rounded-xl border-2 border-line bg-night-600 text-moon text-xs font-bold leading-relaxed";
     } else {
-      box.className = "p-3.5 rounded-xl border-2 border-rose-400 bg-rose-50 text-rose-950 text-xs font-bold leading-relaxed";
+      box.className = "p-3.5 rounded-xl border-2 border-line bg-clay/60 text-peach text-xs font-bold leading-relaxed";
     }
     box.textContent = message;
   },
@@ -360,13 +368,13 @@ const App = {
       if (result.success) {
         if (msgEl) {
           msgEl.textContent = "✅ " + result.message;
-          msgEl.className = "text-[11px] text-emerald-700 mt-1 font-extrabold";
+          msgEl.className = "text-xs text-jade mt-1 font-extrabold";
         }
         this.showAuthAlert("success", "✅ " + result.message);
       } else {
         if (msgEl) {
           msgEl.textContent = "⚠️ " + result.message;
-          msgEl.className = "text-[11px] text-rose-700 mt-1 font-extrabold";
+          msgEl.className = "text-xs text-peach mt-1 font-extrabold";
         }
         this.showAuthAlert("error", "⚠️ " + result.message);
       }
@@ -543,28 +551,15 @@ const App = {
 
   initRealtimeBanner() {
     const now = new Date();
-    const y = now.getFullYear();
     const m = now.getMonth() + 1;
     const d = now.getDate();
-    const days = ["일", "월", "화", "수", "목", "금", "토"];
-    const dayName = days[now.getDay()];
-
-    const iljin = window.CalendarEngine.getDayGanJi(y, m, d);
-    const dateStr = `${y}년 ${m}월 ${d}일 (${dayName})`;
-
-    const bannerDate = document.getElementById("bannerDate");
-    const bannerIljin = document.getElementById("bannerIljin");
-    if (bannerDate && bannerIljin) {
-      bannerDate.textContent = dateStr;
-      bannerIljin.textContent = `· ${iljin.name}(${iljin.hanja})일`;
-    }
 
     this.updateSijinTicker();
     if (!this.sijinTimer) this.sijinTimer = setInterval(() => this.updateSijinTicker(), 60000);
 
     const todayDateTitle = document.getElementById("dailyDateTitle");
     if (todayDateTitle) {
-      todayDateTitle.textContent = `${dateStr} 운세`;
+      todayDateTitle.textContent = `${m}월 ${d}일`;
     }
   },
 
@@ -590,7 +585,7 @@ const App = {
       "가까운 사람과 편안히 머물기 좋은 시각입니다.",
       "하루를 돌아보고 내일을 설계하기 좋은 시각입니다."
     ];
-    el.textContent = `현재 ${branch.char}시(${branch.hanja}時) ${branch.element}(${elementHanja[branch.element]})의 기운이 흐르고 있습니다. ${advice[idx]}`;
+    el.textContent = `지금은 ${branch.char}시, ${branch.element}(${elementHanja[branch.element]}) 기운이 흐릅니다. ${advice[idx]}`;
   },
 
   populateDateSelects() {
@@ -603,7 +598,9 @@ const App = {
         const opt = document.createElement("option");
         const val = padZero && i < 10 ? `0${i}` : `${i}`;
         opt.value = i;
-        opt.textContent = `${val}${suffix}`;
+        opt.textContent = suffix === "시"
+          ? `${i < 6 ? (i ? "새벽" : "밤") : i < 12 ? "오전" : i === 12 ? "낮" : i < 18 ? "오후" : i < 21 ? "저녁" : "밤"} ${i % 12 || 12}시`
+          : `${val}${suffix}`;
         if (i === selectedVal) opt.selected = true;
         select.appendChild(opt);
       }
@@ -661,15 +658,30 @@ const App = {
     if (Number(daySelect.value) > lastDay || !daySelect.value) daySelect.value = String(lastDay);
   },
 
+  // 메뉴에서 이동: 결과 화면을 보고 있었다면 첫 화면으로 돌아온 뒤 전환한다
+  goMode(mode) {
+    this.setMode(mode);
+    this.resetToHome();
+  },
+
+  // 달 안의 글씨: 오늘 화면은 날짜와 일진, 나머지 화면은 메뉴 이름
+  renderMoon(mode) {
+    const now = new Date();
+    const [y, m, d] = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+    const names = { saju: "사주", tarot: "타로", dream: "꿈", mood: "마음" };
+    const lunar = window.CalendarEngine.solarToLunar(y, m, d);
+    const set = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    set("moonTop", mode === "daily" ? `${m}월 ${d}일 ${["일", "월", "화", "수", "목", "금", "토"][now.getDay()]}요일` : "");
+    set("moonMain", names[mode] || `${window.CalendarEngine.getDayGanJi(y, m, d).name}일`);
+    set("moonSub", mode === "daily" && lunar ? `음력 ${lunar.isLeap ? "윤" : ""}${lunar.month}월 ${lunar.day}일` : "");
+  },
+
   // 5대 서비스 모드 변경 (오늘의 운세 / 사주 / 타로 / 꿈해몽 / 마음날씨)
   setMode(mode) {
     this.currentMode = mode;
-    const btnDaily = document.getElementById("modeBtnDaily");
-    const btnSaju = document.getElementById("modeBtnSaju");
-    const btnTarot = document.getElementById("modeBtnTarot");
-    const btnDream = document.getElementById("modeBtnDream");
-    const btnMood = document.getElementById("modeBtnMood");
-
     const heroTitle = document.getElementById("heroTitle");
     const heroSubtitle = document.getElementById("heroSubtitle");
     const sajuFormCard = document.getElementById("sajuFormCard");
@@ -680,17 +692,14 @@ const App = {
     const advFields = document.getElementById("advancedSajuFields");
     const partnerFields = document.getElementById("partnerSection");
     const submitBtnText = document.getElementById("submitBtnText");
-    const formBadgeText = document.getElementById("formBadgeText");
-    const formTitleText = document.getElementById("formTitleText");
-
-    const activeBtnClass = "py-2.5 px-1 rounded-lg text-xs font-bold transition flex flex-col items-center justify-center bg-[#231710] text-[#f7d88c] shadow-md border border-[#b48a4e]";
-    const inactiveBtnClass = "py-2.5 px-1 rounded-lg text-xs font-semibold transition flex flex-col items-center justify-center text-[#36281c] hover:text-black";
-
-    if (btnDaily) btnDaily.className = (mode === "daily") ? activeBtnClass : inactiveBtnClass;
-    if (btnSaju) btnSaju.className = (mode === "saju") ? activeBtnClass : inactiveBtnClass;
-    if (btnTarot) btnTarot.className = (mode === "tarot") ? activeBtnClass : inactiveBtnClass;
-    if (btnDream) btnDream.className = (mode === "dream") ? activeBtnClass : inactiveBtnClass;
-    if (btnMood) btnMood.className = (mode === "mood") ? activeBtnClass : inactiveBtnClass;
+    document.querySelectorAll("[data-mode]").forEach(btn => {
+      const on = btn.dataset.mode === mode;
+      btn.classList.toggle("on", on);
+      if (on) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
+    });
+    const inputSection = document.getElementById("inputSection");
+    if (inputSection) inputSection.dataset.view = mode;
+    this.renderMoon(mode);
 
     // View Cards visibility
     if (sajuFormCard) sajuFormCard.classList.toggle("hidden", mode !== "daily" && mode !== "saju");
@@ -698,40 +707,24 @@ const App = {
     if (dreamStandAloneCard) dreamStandAloneCard.classList.toggle("hidden", mode !== "dream");
     if (moodStandAloneCard) moodStandAloneCard.classList.toggle("hidden", mode !== "mood");
 
-    if (mode === "dream") {
-      // 🌙 꿈해몽 백과 뷰 활성화
-      if (heroTitle) heroTitle.textContent = "동양 정통 꿈해몽 (夢兆) 백과";
-      if (heroSubtitle) heroSubtitle.textContent = "어젯밤 꾼 꿈의 상징을 검색하고 길몽·흉몽 여부와 오행 기반의 현실 실천 조언을 확인하세요.";
-      this.renderDreamList();
-    } else if (mode === "mood") {
-      // 🧘 마음 날씨 힐링 뷰 활성화
-      if (heroTitle) heroTitle.textContent = "마음 날씨 & 오행 힐링 처방소";
-      if (heroSubtitle) heroSubtitle.textContent = "오늘 도반님의 감정 날씨를 짚어보고, 사주 오행 밸런스에 맞춘 심리 처방과 하루 긍정 확언을 만나보세요.";
-      this.selectMoodWeather(this.currentMoodKey || "sunny");
-    } else if (mode === "tarot") {
-      // 🔮 타로 전용 뷰 활성화
-      if (heroTitle) heroTitle.textContent = "마음을 비추는 3-Card 타로";
-      if (heroSubtitle) heroSubtitle.textContent = "질문 주제를 선택하고, 펼쳐진 카드 중 3장을 직접 골라 과거·현재·미래의 현실적 조언을 확인하세요.";
-      this.resetTarotSpread();
-    } else if (mode === "daily") {
-      // ☀️ 오늘의 운세 뷰 활성화
-      if (advFields) advFields.classList.add("hidden");
-      if (partnerFields) partnerFields.classList.remove("expanded");
-      if (heroTitle) heroTitle.textContent = "하늘의 기운과 오늘의 천기(天氣)";
-      if (heroSubtitle) heroSubtitle.textContent = "오늘 하루의 일진(日辰) 바이오리듬과 시간대별 길흉, 행운의 색상과 방위를 짚어드립니다.";
-      if (formBadgeText) formBadgeText.textContent = "☀️ 오늘의 운세 (무료)";
-      if (formTitleText) formTitleText.textContent = "오늘의 운세를 위한 생년월일시(四柱) 입력";
-      if (submitBtnText) submitBtnText.textContent = "오늘의 일진 & 운세 무료 풀이 보기 ☀️";
-    } else {
-      // 📜 정통 사주 뷰 활성화 (연애운·앞으로 나아갈 방향·대운 포함)
-      if (advFields) advFields.classList.remove("hidden");
-      if (partnerFields) partnerFields.classList.add("expanded");
-      if (heroTitle) heroTitle.textContent = "정통 만세력 사주팔자(四柱八字)";
-      if (heroSubtitle) heroSubtitle.textContent = "KASI 정본 역법으로 사주 4주 8자(무료 프리뷰)와 60갑자 일주론·신살·대운·재물 심층 리포트(500원)를 분석합니다.";
-      if (formBadgeText) formBadgeText.textContent = "📜 정통 사주팔자 (무료 체험)";
-      if (formTitleText) formTitleText.textContent = "사주 원국 도출을 위한 생년월일시(四柱) 입력";
-      if (submitBtnText) submitBtnText.textContent = "사주 4주 8자 원국 & 심층 리포트 조회하기 📜";
-    }
+    const isSaju = mode === "saju";
+    if (advFields) advFields.classList.toggle("hidden", !isSaju);
+    if (partnerFields) partnerFields.classList.toggle("expanded", isSaju);
+    if (submitBtnText) submitBtnText.textContent = isSaju ? "내 사주 풀이 보기" : "오늘의 운세 보기";
+
+    const intro = {
+      daily: ["달빛 아래 펼쳐보는\n오늘의 운세", "태어난 날을 알려주시면 바로 풀어드립니다."],
+      saju: ["내가 태어난 순간의\n사주 풀이", "타고난 성향과 오행의 균형, 앞으로의 흐름을 살펴봅니다."],
+      tarot: ["마음을 비추는\n타로 세 장", "주제를 고르고, 끌리는 카드 세 장을 직접 골라보세요."],
+      dream: ["간밤의 꿈,\n무슨 뜻일까요?", "기억나는 낱말로 찾아보고 길몽인지 확인해보세요."],
+      mood: ["오늘 마음은\n어떤 날씨인가요?", "지금 기분을 고르면 어울리는 처방을 전해드립니다."]
+    }[mode];
+    if (heroTitle) heroTitle.textContent = intro[0];
+    if (heroSubtitle) heroSubtitle.textContent = intro[1];
+
+    if (mode === "dream") this.renderDreamList();
+    else if (mode === "mood") this.selectMoodWeather(this.currentMoodKey || "sunny");
+    else if (mode === "tarot") this.resetTarotSpread();
 
     if (window.lucide) window.lucide.createIcons();
   },
@@ -867,9 +860,6 @@ const App = {
     window.scrollTo({ top: 0, behavior: "smooth" });
     this.switchResultTab(this.currentMode === "saju" ? "saju" : "daily");
 
-    setTimeout(() => {
-      this.interactMascot();
-    }, 450);
   },
 
   async saveToDatabase() {
@@ -1049,11 +1039,7 @@ const App = {
 
     // 오늘의 운세 점수
     document.getElementById("resTotalScore").textContent = f.totalScore;
-    let scoreGrade = "평온(平溫)";
-    if (f.totalScore >= 95) scoreGrade = "대대길(大大吉)";
-    else if (f.totalScore >= 88) scoreGrade = "대길(大吉)";
-    else if (f.totalScore >= 80) scoreGrade = "길(吉)";
-    document.getElementById("resScoreGrade").textContent = scoreGrade;
+    document.getElementById("dailyUserName").textContent = s.userInfo.name;
 
     // "내 사주가 좋은 이유 3가지"
     const blessingContainer = document.getElementById("blessingContainer");
@@ -1061,15 +1047,15 @@ const App = {
       blessingContainer.innerHTML = "";
       s.blessingPoints.forEach((b, idx) => {
         const bCard = document.createElement("div");
-        bCard.className = `p-4 rounded-2xl bg-white border border-slate-300 shadow-sm space-y-1.5 animate-slide-up`;
+        bCard.className = `p-4 rounded-2xl bg-night-800 border border-line space-y-1.5 animate-slide-up`;
         bCard.style.animationDelay = `${idx * 120}ms`;
         bCard.innerHTML = `
           <div class="flex items-center justify-between text-xs mb-1">
-            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-400 text-[10px] font-extrabold">${b.badge}</span>
-            <span class="text-slate-500 font-mono text-[10px] font-bold">POINT ${b.step}</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-night-600 text-moon border border-line text-xs font-extrabold">${b.badge}</span>
+            <span class="text-mist font-mono text-xs font-bold">POINT ${b.step}</span>
           </div>
-          <h5 class="text-xs font-extrabold text-slate-900 font-serif-kr">${b.title}</h5>
-          <p class="text-xs text-slate-700 font-medium leading-relaxed">${b.desc}</p>
+          <h5 class="text-xs font-extrabold text-moon font-serif-kr">${b.title}</h5>
+          <p class="text-xs text-mist font-medium leading-relaxed">${b.desc}</p>
         `;
         blessingContainer.appendChild(bCard);
       });
@@ -1080,13 +1066,12 @@ const App = {
     const blessingBtnContainer = document.getElementById("blessingBtnContainer");
     const blessingSection = document.getElementById("blessingSection");
     const resultNavTabs = document.getElementById("resultNavTabs");
-    const dailyScoreBox = document.getElementById("resDailyScoreBox");
+    const profileCard = document.getElementById("profileHeaderCard");
     const sajuDestinyBox = document.getElementById("resSajuDestinyBox");
 
     if (this.currentMode === "daily") {
       // [오늘의 운세 모드]: 운세 점수 뱃지만 노출, 사주 관련 탭/뱃지 일체 격리
-      if (reportTitle) reportTitle.textContent = "님의 오늘의 운세 보고서";
-      if (dailyScoreBox) dailyScoreBox.classList.remove("hidden");
+      if (profileCard) profileCard.classList.add("hidden");
       if (sajuDestinyBox) sajuDestinyBox.classList.add("hidden");
       if (blessingBtnContainer) blessingBtnContainer.classList.add("hidden");
       if (blessingSection) blessingSection.classList.remove("expanded");
@@ -1099,8 +1084,8 @@ const App = {
       if (dailyPane) dailyPane.classList.remove("hidden");
     } else {
       // [정통 사주 모드]: 사주 체질 및 용신 뱃지 노출, 운세 점수 숨김, 사주 네비게이션 탭 노출
-      if (reportTitle) reportTitle.textContent = "님의 정통 사주명식 & 미래 로드맵 보고서";
-      if (dailyScoreBox) dailyScoreBox.classList.add("hidden");
+      if (reportTitle) reportTitle.textContent = "님의 사주 풀이";
+      if (profileCard) profileCard.classList.remove("hidden");
       if (sajuDestinyBox) sajuDestinyBox.classList.remove("hidden");
 
       const destinyGrade = document.getElementById("resSajuDestinyGrade");
@@ -1130,16 +1115,26 @@ const App = {
     document.getElementById("dailyAvoidText").textContent = f.avoid;
     document.getElementById("dailyTenGodBadge").textContent = f.todayTenGod;
 
-    document.getElementById("idxMoneyScore").textContent = `${f.scores.money}%`;
-    document.getElementById("idxLoveScore").textContent = `${f.scores.love}%`;
-    document.getElementById("idxHealthScore").textContent = `${f.scores.health}%`;
-    document.getElementById("idxCareerScore").textContent = `${f.scores.career}%`;
+    document.getElementById("idxMoneyScore").textContent = f.scores.money;
+    document.getElementById("idxLoveScore").textContent = f.scores.love;
+    document.getElementById("idxHealthScore").textContent = f.scores.health;
+    document.getElementById("idxCareerScore").textContent = f.scores.career;
+
+    // 점수 고리: 가장 높은 분야만 등불색으로 강조
+    const best = Math.max(...Object.values(f.scores));
+    document.querySelectorAll("[data-ring]").forEach(ring => {
+      const score = f.scores[ring.dataset.ring];
+      ring.style.setProperty("--v", score);
+      ring.classList.toggle("best", score === best);
+    });
+    document.getElementById("dailyTenGodWhy").textContent =
+      `오늘의 천간 ${f.todayIljin.gan.char}(${f.todayIljin.gan.hanja})을 내 일간 ${s.pillars.day.gan.char}(${s.pillars.day.gan.hanja})을 기준으로 본 관계입니다.`;
 
     // 12운성 및 합·충 신호등 렌더링
     const tsBadge = document.getElementById("dailyTwelveStageBadge");
     const tsDesc = document.getElementById("dailyTwelveStageDesc");
     if (f.twelveStage && tsBadge && tsDesc) {
-      tsBadge.textContent = `${f.twelveStage.name}(${f.twelveStage.hanja}) · ${f.twelveStage.badge} (${f.twelveStage.power}점)`;
+      tsBadge.textContent = `${f.twelveStage.name}(${f.twelveStage.hanja}), ${f.twelveStage.badge}`;
       tsDesc.textContent = f.twelveStage.desc;
     }
 
@@ -1147,17 +1142,8 @@ const App = {
     if (hcList && f.hapChungSignals) {
       hcList.innerHTML = "";
       f.hapChungSignals.forEach(sig => {
-        const badgeCls = sig.type === "HAP"
-          ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-          : sig.type === "CHUNG"
-            ? "bg-rose-100 text-rose-900 border-rose-300"
-            : "bg-slate-100 text-slate-800 border-slate-300";
         const row = document.createElement("div");
-        row.className = "flex items-start space-x-1.5 text-xs";
-        row.innerHTML = `
-          <span class="px-2 py-0.5 rounded-md border text-[10px] font-black shrink-0 ${badgeCls}">${sig.label}</span>
-          <span class="text-stone-800 font-medium leading-snug">${sig.desc}</span>
-        `;
+        row.innerHTML = `<b class="${sig.type === "CHUNG" ? "warn" : ""}">${sig.label}</b><p>${sig.desc}</p>`;
         hcList.appendChild(row);
       });
     }
@@ -1168,26 +1154,20 @@ const App = {
 
     document.getElementById("luckyColor").textContent = f.lucky.color;
     document.getElementById("luckyNumbers").textContent = f.lucky.numbers;
-    document.getElementById("luckyDirection").textContent = f.lucky.direction;
+    document.getElementById("luckyDirection").textContent = f.lucky.direction.split(" (")[0];
+    this.renderLuckySwatches(f.lucky.color);
     document.getElementById("luckyFood").textContent = f.lucky.food;
 
     const hourlyContainer = document.getElementById("hourlyContainer");
     hourlyContainer.innerHTML = "";
     f.hourlyFlow.forEach(h => {
-      const card = document.createElement("div");
-      card.className = "p-3 rounded-2xl bg-slate-50 border border-slate-300 flex flex-col justify-between space-y-2 overflow-hidden shadow-sm";
-      card.innerHTML = `
-        <div class="flex items-center justify-between text-xs flex-wrap gap-1">
-          <span class="text-slate-900 font-extrabold text-xs">${h.time}</span>
-          <div class="flex items-center space-x-1 shrink-0">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-900 border border-indigo-200">${h.tenGodBadge || '기운'}</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${h.statusBadgeClass || 'bg-amber-100 text-amber-900'}">${h.status}</span>
-          </div>
-        </div>
-        <p class="text-xs text-slate-700 font-medium leading-relaxed" style="word-break: keep-all; overflow-wrap: break-word;">${h.desc}</p>
-      `;
-      hourlyContainer.appendChild(card);
+      const label = h.time.split(" (")[0];
+      const range = (h.time.match(/\d+(?=:)/g) || []).map(Number).join("–") + "시";
+      const row = document.createElement("div");
+      row.innerHTML = `<b>${label} <small>${range}</small></b><p class="${h.status.startsWith("신중") ? "warn" : ""}">${h.desc}</p>`;
+      hourlyContainer.appendChild(row);
     });
+    this.renderHourlyArc(f.hourlyFlow);
 
     // 3. 정통 사주명식 & 💖 연애운 통합 렌더링
     this.renderPillarsTable(s.pillars);
@@ -1222,7 +1202,7 @@ const App = {
       partnerCard.classList.add("hidden");
     }
 
-    document.getElementById("iljuTitle").textContent = `${s.iljuDetail.name} (${s.iljuDetail.symbol})`;
+    document.getElementById("iljuTitle").textContent = `${s.iljuDetail.name}, ${s.iljuDetail.symbol.replace(/\s*\(.*/, "")}`;
     document.getElementById("iljuDesc").textContent = s.iljuDetail.desc;
     document.getElementById("iljuStrength").textContent = s.iljuDetail.strength;
     document.getElementById("iljuCaution").textContent = s.iljuDetail.caution;
@@ -1235,19 +1215,19 @@ const App = {
     if (s.sinsal && s.sinsal.length > 0) {
       s.sinsal.forEach(item => {
         const div = document.createElement("div");
-        div.className = "p-3 rounded-2xl bg-slate-50 border border-slate-300 space-y-1";
+        div.className = "p-3 rounded-2xl bg-night-800 border border-line space-y-1";
         div.innerHTML = `
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-slate-900 font-serif-kr">${item.name}</span>
-            <span class="text-[11px] font-bold text-slate-600">${item.type}</span>
+            <span class="text-xs font-extrabold text-moon font-serif-kr">${item.name}</span>
+            <span class="text-xs font-bold text-mist">${item.type}</span>
           </div>
-          <div class="text-xs text-indigo-700 font-bold">위치: ${item.position || "사주 원국"}</div>
-          <p class="text-xs text-slate-700 font-medium">${item.modern}</p>
+          <div class="text-xs text-glow font-bold">위치: ${item.position || "사주 원국"}</div>
+          <p class="text-xs text-mist font-medium">${item.modern}</p>
         `;
         sinsalContainer.appendChild(div);
       });
     } else {
-      sinsalContainer.innerHTML = `<p class="text-xs text-slate-600 font-medium col-span-2">사주의 균형이 온화하여 특수한 흉살이 없으며 평탄한 복록을 누립니다.</p>`;
+      sinsalContainer.innerHTML = `<p class="text-xs text-mist font-medium col-span-2">사주의 균형이 온화하여 특수한 흉살이 없으며 평탄한 복록을 누립니다.</p>`;
     }
 
     // 대운 렌더링
@@ -1256,12 +1236,12 @@ const App = {
     daeunContainer.innerHTML = "";
     s.daeunList.forEach(d => {
       const dCard = document.createElement("div");
-      dCard.className = "p-2 rounded-2xl bg-slate-50 border border-slate-300 text-center";
+      dCard.className = "p-2 rounded-2xl bg-night-800 border border-line text-center";
       dCard.innerHTML = `
-        <div class="text-[10px] text-amber-900 font-extrabold">${d.startAge}~${d.endAge}세</div>
-        <div class="font-serif-kr text-sm font-extrabold text-slate-900 my-0.5">${d.ganHanja}${d.jiHanja}</div>
-        <div class="text-[10px] text-slate-700 font-bold">${d.name}</div>
-        <div class="text-[9px] text-slate-500 font-medium">${d.tenGod}</div>
+        <div class="text-xs text-moon font-extrabold">${d.startAge}~${d.endAge}세</div>
+        <div class="font-serif-kr text-sm font-extrabold text-moon my-0.5">${d.ganHanja}${d.jiHanja}</div>
+        <div class="text-xs text-mist font-bold">${d.name}</div>
+        <div class="text-xs text-mist font-medium">${d.tenGod}</div>
       `;
       daeunContainer.appendChild(dCard);
     });
@@ -1303,22 +1283,22 @@ const App = {
       if (s.missingElements && s.missingElements.length > 0) {
         s.missingElements.forEach(m => {
           const card = document.createElement("div");
-          card.className = "p-3 rounded-2xl bg-rose-50 border border-rose-300 space-y-1 text-xs";
+          card.className = "p-3 rounded-2xl bg-clay/60 border border-line space-y-1 text-xs";
           card.innerHTML = `
             <div class="flex items-center justify-between">
-              <span class="font-extrabold text-rose-950">⚠️ 원국에 없는 오행: ${m.name} (0개)</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 font-extrabold">결핍 기운</span>
+              <span class="font-extrabold text-peach">원국에 없는 오행: ${m.name} (0개)</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-clay/60 text-peach font-extrabold">결핍 기운</span>
             </div>
-            <p class="text-xs text-slate-800 font-medium">• <strong>특징:</strong> ${m.lack}</p>
-            <p class="text-xs text-emerald-900 font-bold">• <strong>개운 처방:</strong> ${m.remedy}</p>
+            <p class="text-xs text-moon font-medium">• <strong>특징:</strong> ${m.lack}</p>
+            <p class="text-xs text-jade font-bold">• <strong>개운 처방:</strong> ${m.remedy}</p>
           `;
           missingContainer.appendChild(card);
         });
       } else {
         missingContainer.innerHTML = `
-          <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 col-span-2 text-center text-xs">
-            <span class="font-extrabold text-emerald-950 block mb-0.5">🎉 오행구족(五行具足) 사주</span>
-            <p class="text-xs text-slate-700 font-medium">목·화·토·금·수의 5대 기운이 결핍 없이 골고루 존재하여, 삶의 굴곡을 유연하게 넘기는 원만한 사주입니다.</p>
+          <div class="p-3.5 rounded-2xl bg-night-600 border border-line col-span-2 text-center text-xs">
+            <span class="font-extrabold text-jade block mb-0.5">오행구족(五行具足) 사주</span>
+            <p class="text-xs text-mist font-medium">목·화·토·금·수의 5대 기운이 결핍 없이 골고루 존재하여, 삶의 굴곡을 유연하게 넘기는 원만한 사주입니다.</p>
           </div>
         `;
       }
@@ -1330,13 +1310,13 @@ const App = {
       if (s.missingTenGods && s.missingTenGods.length > 0) {
         s.missingTenGods.forEach(mt => {
           const card = document.createElement("div");
-          card.className = "p-3 rounded-2xl bg-amber-50 border border-amber-300 space-y-1 text-xs";
+          card.className = "p-3 rounded-2xl bg-night-600 border border-line space-y-1 text-xs";
           card.innerHTML = `
             <div class="flex items-center justify-between">
-              <span class="font-extrabold text-amber-950">${mt.type} : ${mt.title}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-extrabold">특화 잠재력</span>
+              <span class="font-extrabold text-moon">${mt.type} : ${mt.title}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-night-600 text-moon font-extrabold">특화 잠재력</span>
             </div>
-            <p class="text-xs text-slate-800 font-medium leading-relaxed">${mt.meaning}</p>
+            <p class="text-xs text-moon font-medium leading-relaxed">${mt.meaning}</p>
           `;
           missingTenGodsContainer.appendChild(card);
         });
@@ -1412,14 +1392,14 @@ const App = {
       selectedDaeun.forEach((d, idx) => {
         const ph = phases[idx] || { label: "주요 대운 변곡점", badge: "변곡점" };
         const card = document.createElement("div");
-        card.className = "p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-1.5 text-xs";
+        card.className = "p-3.5 rounded-2xl bg-night-600 border border-line space-y-1.5 text-xs";
         card.innerHTML = `
           <div class="flex items-center justify-between">
-            <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-600 text-white font-extrabold">${ph.badge}</span>
-            <span class="font-extrabold text-indigo-900">${d.startAge}~${d.endAge}세</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-moon text-ink font-extrabold">${ph.badge}</span>
+            <span class="font-extrabold text-moon">${d.startAge}~${d.endAge}세</span>
           </div>
-          <h5 class="font-serif-kr text-xs font-black text-slate-900">${d.name} (${d.ganHanja}${d.jiHanja}) 대운</h5>
-          <p class="text-[11px] text-slate-700 font-medium">십신: <strong>${d.tenGod}</strong> 흐름 속에서 ${idx === 1 ? "인생 최고의 역량 발휘와 재정적 확장" : (idx === 0 ? "전문성 연마와 핵심 발판 마련" : "장기적 안정과 명예로운 결실")}이 성취됩니다.</p>
+          <h5 class="font-serif-kr text-xs font-black text-moon">${d.name} (${d.ganHanja}${d.jiHanja}) 대운</h5>
+          <p class="text-xs text-mist font-medium">십신: <strong>${d.tenGod}</strong> 흐름 속에서 ${idx === 1 ? "인생 최고의 역량 발휘와 재정적 확장" : (idx === 0 ? "전문성 연마와 핵심 발판 마련" : "장기적 안정과 명예로운 결실")}이 성취됩니다.</p>
         `;
         milesEl.appendChild(card);
       });
@@ -1468,17 +1448,40 @@ const App = {
     if (personEl) personEl.textContent = remedyPersonMap[yongsin] || remedyPersonMap["목"];
   },
 
+  // 시간대별 기운을 이은 곡선. 기운이 좋을수록 위에 놓인다
+  renderHourlyArc(flow) {
+    const box = document.getElementById("hourlyArc");
+    if (!box) return;
+    const height = { "최고조": 44, "활력": 58, "역동": 68, "순조": 78, "안정": 82, "조율": 96, "신중": 110 };
+    const pts = flow.map((h, i) => {
+      const status = h.status.split("(")[0];
+      return { x: 34 + i * 94, y: height[status] || 78, status, label: h.time.split(" (")[0] };
+    });
+    const path = pts.map((p, i) => i === 0 ? `M${p.x} ${p.y}` : `C${pts[i - 1].x + 45} ${pts[i - 1].y} ${p.x - 45} ${p.y} ${p.x} ${p.y}`).join("");
+    box.innerHTML = `<svg viewBox="0 0 350 150" role="img" aria-label="${pts.map(p => `${p.label} ${p.status}`).join(", ")}">
+      <path d="${path}"/>${pts.map(p => `<g class="${p.status === "신중" ? "warn" : ""}"><circle cx="${p.x}" cy="${p.y}" r="10"/><text x="${p.x}" y="${p.y - 19}">${p.status}</text><text x="${p.x}" y="145" class="t">${p.label}</text></g>`).join("")}</svg>`;
+  },
+
+  renderLuckySwatches(colorText) {
+    const box = document.getElementById("luckySwatches");
+    if (!box) return;
+    box.innerHTML = colorText.split(",").map(name => {
+      const hit = LUCKY_COLOR_HEX.find(([word]) => name.includes(word));
+      return hit ? `<i style="background:${hit[1]}"></i>` : "";
+    }).join("");
+  },
+
   renderPillarsTable(pillars) {
     const setPillarBadge = (ganBadgeId, jiBadgeId, ganObj, jiObj, tenGodGanId, tenGodJiId, tenGodGan, tenGodJi, jijangganId, jiChar) => {
       const gEl = document.getElementById(ganBadgeId);
       const jEl = document.getElementById(jiBadgeId);
       if (gEl && ganObj) {
-        gEl.className = `w-11 h-11 sm:w-14 sm:h-14 mx-auto rounded-xl flex flex-col items-center justify-center font-serif-kr text-lg sm:text-xl font-black my-1 shadow-sm ${this.getElementClass(ganObj.element)}`;
-        gEl.innerHTML = `<span>${ganObj.hanja}</span><span class="text-[10px] font-sans font-bold opacity-80">${ganObj.char}</span>`;
+        gEl.className = `w-12 h-14 sm:w-14 leading-tight mx-auto rounded-xl flex flex-col items-center justify-center font-serif-kr text-lg sm:text-xl font-black my-1 shadow-sm ${this.getElementClass(ganObj.element)}`;
+        gEl.innerHTML = `<span>${ganObj.hanja}</span><span class="text-xs font-sans font-bold opacity-80">${ganObj.char}</span>`;
       }
       if (jEl && jiObj) {
-        jEl.className = `w-11 h-11 sm:w-14 sm:h-14 mx-auto rounded-xl flex flex-col items-center justify-center font-serif-kr text-lg sm:text-xl font-black my-1 shadow-sm ${this.getElementClass(jiObj.element)}`;
-        jEl.innerHTML = `<span>${jiObj.hanja}</span><span class="text-[10px] font-sans font-bold opacity-80">${jiObj.char}</span>`;
+        jEl.className = `w-12 h-14 sm:w-14 leading-tight mx-auto rounded-xl flex flex-col items-center justify-center font-serif-kr text-lg sm:text-xl font-black my-1 shadow-sm ${this.getElementClass(jiObj.element)}`;
+        jEl.innerHTML = `<span>${jiObj.hanja}</span><span class="text-xs font-sans font-bold opacity-80">${jiObj.char}</span>`;
       }
       if (document.getElementById(tenGodGanId)) document.getElementById(tenGodGanId).textContent = tenGodGan || "-";
       if (document.getElementById(tenGodJiId)) document.getElementById(tenGodJiId).textContent = tenGodJi || "-";
@@ -1532,12 +1535,12 @@ const App = {
     this.activeTab = tabName;
     const tabBtns = document.querySelectorAll(".result-tab-btn");
     tabBtns.forEach(btn => {
-      btn.className = "result-tab-btn tab-btn px-3.5 py-2 rounded-xl font-bold whitespace-nowrap modern-chip text-slate-800 hover:text-black";
+      btn.className = "result-tab-btn tab-btn px-3.5 py-2 rounded-xl font-bold whitespace-nowrap modern-chip text-moon hover:text-white";
     });
 
     const activeBtn = document.getElementById(`tabBtn-${tabName}`);
     if (activeBtn) {
-      activeBtn.className = "result-tab-btn tab-btn px-3.5 py-2 rounded-xl font-bold whitespace-nowrap active-tab bg-slate-900 text-white";
+      activeBtn.className = "result-tab-btn tab-btn px-3.5 py-2 rounded-xl font-bold whitespace-nowrap active-tab bg-moon text-ink";
     }
 
     const panes = document.querySelectorAll(".tab-pane");
@@ -1556,7 +1559,7 @@ const App = {
   // ==========================================================================
   goToPaidSajuFromDaily() {
     // 데모 버전: 결제 모달 스킵 후 정통 사주 모드로 완전 전환 + 전체 결과 렌더링 + 사주 원국표 탭 표시
-    this.currentMode = "saju";
+    this.setMode("saju");
     this.renderResults();
     this.applyPaywallState(true, null);
     this.switchResultTab("saju");
@@ -1631,9 +1634,9 @@ const App = {
   selectPaymentMethod(method) {
     this.selectedPayMethod = method;
     const methods = [
-      { key: "TOSS_PAY", nameKr: "토스페이", activeBorder: "border-2 border-[#0064FF] bg-blue-50/70", activeText: "text-[#0064FF]", btnBg: "bg-[#0064FF] text-white" },
-      { key: "KAKAO_PAY", nameKr: "카카오페이", activeBorder: "border-2 border-yellow-400 bg-yellow-50/80", activeText: "text-amber-900", btnBg: "bg-[#FEE500] text-[#191919]" },
-      { key: "NAVER_PAY", nameKr: "네이버페이", activeBorder: "border-2 border-[#03C75A] bg-emerald-50/70", activeText: "text-[#03C75A]", btnBg: "bg-[#03C75A] text-white" }
+      { key: "TOSS_PAY", nameKr: "토스페이", activeBorder: "border-2 border-[#0064FF] bg-night-600", activeText: "text-[#0064FF]", btnBg: "bg-[#0064FF] text-moon" },
+      { key: "KAKAO_PAY", nameKr: "카카오페이", activeBorder: "border-2 border-line bg-night-600", activeText: "text-moon", btnBg: "bg-[#FEE500] text-[#191919]" },
+      { key: "NAVER_PAY", nameKr: "네이버페이", activeBorder: "border-2 border-[#03C75A] bg-night-600", activeText: "text-[#03C75A]", btnBg: "bg-[#03C75A] text-moon" }
     ];
 
     methods.forEach(m => {
@@ -1659,8 +1662,8 @@ const App = {
           qEl.textContent = `선택하신 [${m.nameKr}]로 500원을 결제하시겠습니까?`;
         }
       } else {
-        btn.className = "w-full p-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-between transition text-left";
-        chk.className = "text-xs font-bold text-slate-400";
+        btn.className = "w-full p-3 rounded-2xl border border-line bg-night-800 hover:bg-night-600 flex items-center justify-between transition text-left";
+        chk.className = "text-xs font-bold text-mist";
         chk.textContent = "○ 선택";
       }
     });
@@ -1777,26 +1780,26 @@ const App = {
       if (payBox) {
         const list = (payRes && payRes.data) || [];
         if (list.length === 0) {
-          payBox.innerHTML = `<div class="p-3 rounded-xl bg-stone-50 text-center text-stone-500">아직 500원 결제 내역이 없습니다.</div>`;
+          payBox.innerHTML = `<div class="p-3 rounded-xl bg-night-800 text-center text-mist">아직 이용 내역이 없습니다.</div>`;
         } else {
           payBox.innerHTML = list.map(p => {
             const badge = p.payment_method === "KAKAO_PAY"
-              ? `<span class="px-2 py-0.5 rounded bg-[#FEE500] text-[#191919] font-black text-[10px]">카카오페이</span>`
+              ? `<span class="px-2 py-0.5 rounded bg-[#FEE500] text-[#191919] font-black text-xs">카카오페이</span>`
               : p.payment_method === "NAVER_PAY"
-                ? `<span class="px-2 py-0.5 rounded bg-[#03C75A] text-white font-black text-[10px]">네이버페이</span>`
-                : `<span class="px-2 py-0.5 rounded bg-[#0064FF] text-white font-black text-[10px]">토스페이</span>`;
+                ? `<span class="px-2 py-0.5 rounded bg-[#03C75A] text-moon font-black text-xs">네이버페이</span>`
+                : `<span class="px-2 py-0.5 rounded bg-[#0064FF] text-moon font-black text-xs">토스페이</span>`;
             return `
-              <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e8ded2] flex items-center justify-between">
+              <div class="p-3 rounded-xl bg-night-800 border border-line flex items-center justify-between">
                 <div>
                   <div class="flex items-center space-x-1.5 mb-0.5">
                     ${badge}
-                    <span class="font-extrabold text-stone-900">${escapeHtml(p.user_name)} 님 (${escapeHtml(p.ilju_name || "사주리포트")})</span>
+                    <span class="font-extrabold text-moon">${escapeHtml(p.user_name)} 님 (${escapeHtml(p.ilju_name || "사주리포트")})</span>
                   </div>
-                  <div class="text-[11px] text-stone-500">주문번호: ${p.merchant_uid} · ${String(p.paid_at || "").replace("T", " ").slice(0, 19)}</div>
+                  <div class="text-xs text-mist">주문번호: ${p.merchant_uid} · ${String(p.paid_at || "").replace("T", " ").slice(0, 19)}</div>
                 </div>
                 <div class="text-right">
-                  <span class="text-sm font-black text-emerald-700">${p.amount}원</span>
-                  <span class="block text-[10px] font-bold text-emerald-800">결제완료(PAID)</span>
+                  <span class="text-sm font-black text-jade">${p.amount}원</span>
+                  <span class="block text-xs font-bold text-jade">결제완료(PAID)</span>
                 </div>
               </div>
             `;
@@ -1807,24 +1810,24 @@ const App = {
       if (sajuBox) {
         const sList = (sajuRes && sajuRes.data) || [];
         if (sList.length === 0) {
-          sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-stone-50 text-center text-stone-500">저장된 사주 기록이 없습니다.</div>`;
+          sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-night-800 text-center text-mist">저장된 사주 기록이 없습니다.</div>`;
         } else {
           sajuBox.innerHTML = sList.map(s => `
-            <div class="p-3 rounded-xl bg-white border border-stone-200 flex items-center justify-between">
+            <div class="p-3 rounded-xl bg-night-800 border border-line flex items-center justify-between">
               <div>
-                <span class="font-extrabold text-stone-900">${escapeHtml(s.name)} (${s.birth_year}.${s.birth_month}.${s.birth_day})</span>
-                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">${escapeHtml(s.ilju_name)} · ${escapeHtml(s.zodiac_animal)}</span>
-                <div class="text-[11px] text-stone-600 mt-0.5">
+                <span class="font-extrabold text-moon">${escapeHtml(s.name)} (${s.birth_year}.${s.birth_month}.${s.birth_day})</span>
+                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-night-600 text-moon font-bold text-xs">${escapeHtml(s.ilju_name)} · ${escapeHtml(s.zodiac_animal)}</span>
+                <div class="text-xs text-mist mt-0.5">
                   4주: ${escapeHtml(`${s.year_cheongan}${s.year_jiji}년 ${s.month_cheongan}${s.month_jiji}월 ${s.day_cheongan}${s.day_jiji}일 ${s.time_cheongan ? `${s.time_cheongan}${s.time_jiji}시` : "시간 모름"} · 체질: ${s.strength_status || "-"} (용신: ${s.yongsin || "-"})`)}
                 </div>
               </div>
-              <span class="text-[10px] text-stone-400 font-mono">#${s.saju_id}</span>
+              <span class="text-xs text-mist font-mono whitespace-nowrap">#${s.saju_id}</span>
             </div>
           `).join("");
         }
       }
     } catch (e) {
-      if (sajuBox) sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 text-rose-800">기록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</div>`;
+      if (sajuBox) sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-clay/60 text-peach">기록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</div>`;
     }
   },
 
@@ -1891,7 +1894,7 @@ const App = {
       if (!tbody) return;
 
       if (!listJson.success || !listJson.data || listJson.data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-stone-500 font-serif-kr">등록된 회원이 없습니다.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-mist font-serif-kr">등록된 회원이 없습니다.</td></tr>`;
         return;
       }
 
@@ -1899,26 +1902,26 @@ const App = {
         const isDormant = acc.accountStatus === "DORMANT_LOCKED";
         const isWarn = acc.accountStatus === "WARNING_SMS_SENT";
         const statusBadge = isDormant
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300">🔒 휴면잠금(10회)</span>`
+          ? `<span class="px-2 py-0.5 rounded-full text-xs font-black bg-clay/60 text-peach border border-line">휴면잠금(10회)</span>`
           : isWarn
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">⚠️ 경고문자(5회+)</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">정상 ACTIVE</span>`;
+          ? `<span class="px-2 py-0.5 rounded-full text-xs font-black bg-night-600 text-glow border border-line">경고문자(5회+)</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-night-600 text-jade border border-line">정상 ACTIVE</span>`;
 
         const roleBadge = acc.role === "ROLE_ADMIN"
-          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-200 text-amber-900 border border-amber-400">👑 최고관리자</span>`
-          : `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-stone-100 text-stone-700">일반회원</span>`;
+          ? `<span class="px-1.5 py-0.5 rounded text-xs font-black bg-night-600 text-moon border border-line">최고관리자</span>`
+          : `<span class="px-1.5 py-0.5 rounded text-xs font-medium bg-night-800 text-mist">일반회원</span>`;
 
         const actionBtn = (isDormant || acc.failedAttempts > 0)
-          ? `<button type="button" onclick="App.unlockAccountByAdmin(${acc.id}, '${acc.loginId}')" class="px-2.5 py-1 rounded bg-[#8c1d1d] hover:bg-[#a31d1d] text-white text-[10px] font-bold transition shadow-xs">🔓 잠금·오류 초기화</button>`
-          : `<span class="text-stone-400 text-[10px]">정상 유지</span>`;
+          ? `<button type="button" onclick="App.unlockAccountByAdmin(${acc.id}, '${acc.loginId}')" class="px-2.5 py-1 rounded bg-lamp hover:bg-lamp-bright text-ink text-xs font-bold transition ">잠금·오류 초기화</button>`
+          : `<span class="text-mist text-xs">정상 유지</span>`;
 
         return `
-          <tr class="hover:bg-[#fbf7ee] transition">
-            <td class="py-2.5 px-3 font-mono font-bold text-[#1b140e]">${acc.loginId}</td>
-            <td class="py-2.5 px-3 font-semibold text-stone-800">${escapeHtml(acc.name)}</td>
-            <td class="py-2.5 px-3 text-stone-600 font-mono text-[11px]">${acc.phoneNumber || "-"}</td>
+          <tr class="hover:bg-night-600 transition">
+            <td class="py-2.5 px-3 font-mono font-bold text-moon">${acc.loginId}</td>
+            <td class="py-2.5 px-3 font-semibold text-moon">${escapeHtml(acc.name)}</td>
+            <td class="py-2.5 px-3 text-mist font-mono text-xs">${acc.phoneNumber || "-"}</td>
             <td class="py-2.5 px-3 text-center">${roleBadge}</td>
-            <td class="py-2.5 px-3 text-center font-bold ${acc.failedAttempts >= 5 ? 'text-rose-600' : 'text-stone-700'}">${acc.failedAttempts}회</td>
+            <td class="py-2.5 px-3 text-center font-bold ${acc.failedAttempts >= 5 ? 'text-peach' : 'text-mist'}">${acc.failedAttempts}회</td>
             <td class="py-2.5 px-3 text-center">${statusBadge}</td>
             <td class="py-2.5 px-3 text-center">${actionBtn}</td>
           </tr>
@@ -2019,7 +2022,7 @@ const App = {
     const userRow = document.createElement("div");
     userRow.className = "flex justify-end animate-slide-up";
     const safeUserDiv = document.createElement("div");
-    safeUserDiv.className = "p-3 rounded-2xl rounded-tr-xs bg-[#8c1d1d] text-[#fff6df] border border-[#d4a359] shadow-xs max-w-[82%] font-medium leading-relaxed";
+    safeUserDiv.className = "p-3 rounded-2xl rounded-tr-xs bg-lamp text-ink border border-lamp max-w-[82%] font-medium leading-relaxed";
     safeUserDiv.textContent = userText;
     userRow.appendChild(safeUserDiv);
     listEl.appendChild(userRow);
@@ -2029,12 +2032,12 @@ const App = {
     const loadingRow = document.createElement("div");
     loadingRow.className = "flex items-start space-x-2 animate-slide-up";
     loadingRow.innerHTML = `
-      <div class="w-7 h-7 rounded-lg bg-[#8c1d1d] text-[#fff6df] border border-[#d4a359] flex items-center justify-center text-sm shrink-0">🧙‍♂️</div>
-      <div class="p-3 rounded-2xl rounded-tl-xs bg-[#fffdf9] border border-[#c8b08a] flex items-center space-x-1.5">
+      <div class="ai-avatar" aria-hidden="true"><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><path d="M19 14.5A8 8 0 1 1 10 4.5a6.5 6.5 0 0 0 9 10z"/></svg></div>
+      <div class="p-3 rounded-2xl rounded-tl-xs bg-night-800 border border-line flex items-center space-x-1.5">
         <span class="typing-dot"></span>
         <span class="typing-dot"></span>
         <span class="typing-dot"></span>
-        <span class="text-[11px] text-[#5c4d3c] font-bold ml-1">천기(天氣)를 읽는 중...</span>
+        <span class="text-xs text-moon font-bold ml-1">천기(天氣)를 읽는 중...</span>
       </div>
     `;
     listEl.appendChild(loadingRow);
@@ -2098,15 +2101,15 @@ const App = {
     row.className = "flex items-start space-x-2 animate-slide-up";
 
     const formattedHtml = escapeHtml(replyText || "")
-      .replace(/\*\*(.*?)\*\*/g, "<strong class='text-[#8c1d1d] font-black'>$1</strong>")
+      .replace(/\*\*(.*?)\*\*/g, "<strong class='text-peach font-black'>$1</strong>")
       .replace(/\n/g, "<br/>");
 
     row.innerHTML = `
-      <div class="w-7 h-7 rounded-lg bg-[#8c1d1d] text-[#fff6df] border border-[#d4a359] flex items-center justify-center text-sm shrink-0 shadow-xs">🧙‍♂️</div>
-      <div class="p-3 rounded-2xl rounded-tl-xs bg-[#fffdf9] border border-[#c8b08a] text-[#2c2219] shadow-xs space-y-1.5 max-w-[86%]">
-        <div class="inline-block px-2 py-0.5 rounded bg-[#f5e4c3] text-[#5c2d0c] border border-[#b48a4e] text-[10px] font-black">${escapeHtml(badgeTitle)}</div>
+      <div class="ai-avatar" aria-hidden="true"><svg class="ic" width="18" height="18" viewBox="0 0 24 24"><path d="M19 14.5A8 8 0 1 1 10 4.5a6.5 6.5 0 0 0 9 10z"/></svg></div>
+      <div class="p-3 rounded-2xl rounded-tl-xs bg-night-800 border border-line text-moon space-y-1.5 max-w-[86%]">
+        <div class="inline-block px-2 py-0.5 rounded bg-night-800 text-moon border border-line text-xs font-black">${escapeHtml(badgeTitle)}</div>
         <div class="ai-reply-body leading-relaxed font-medium text-xs"></div>
-        ${followUpTip ? `<div class="pt-1.5 border-t border-[#e8dcc8] text-[11px] text-[#6b563e] font-bold">${escapeHtml(followUpTip)}</div>` : ""}
+        ${followUpTip ? `<div class="pt-1.5 border-t border-line text-xs text-moon font-bold">${escapeHtml(followUpTip)}</div>` : ""}
       </div>
     `;
     listEl.appendChild(row);
@@ -2225,7 +2228,7 @@ const App = {
       cardEl.id = `pickCard-${idx}`;
       cardEl.setAttribute("onclick", `App.pick3CardTarot(${idx}, event)`);
       cardEl.innerHTML = `
-        <div class="tarot-card-seal">🎴</div>
+        <div class="tarot-card-seal"></div>
         <div class="tarot-card-pattern"></div>
         <span class="tarot-card-number">${idx + 1}</span>
       `;
@@ -2249,9 +2252,9 @@ const App = {
       const btn = document.getElementById(`tarotCat-${c}`);
       if (btn) {
         if (c === cat) {
-          btn.className = "px-3.5 py-1.5 rounded-full font-bold bg-[#8c1d1d] text-[#fff6df] border border-[#d4a359] shadow-sm transition";
+          btn.className = "px-3.5 py-1.5 rounded-full font-bold bg-lamp text-ink border border-lamp transition";
         } else {
-          btn.className = "px-3.5 py-1.5 rounded-full font-bold bg-[#efe5d4] text-[#36281c] hover:bg-[#e3d3b9] border border-[#c2aa84] transition";
+          btn.className = "px-3.5 py-1.5 rounded-full font-bold bg-night-800 text-moon hover:bg-night-600 border border-line transition";
         }
       }
     });
@@ -2262,7 +2265,7 @@ const App = {
     const promptText = document.getElementById("tarotPickPromptText");
     if (promptText) {
       promptText.textContent = `👇 [${catLabels[cat] || "새로운 고민"}] 주제로 카드가 새로 셔플되었습니다! 카드를 3장 다시 골라주세요 (0/3)`;
-      promptText.className = "text-xs font-bold text-[#8c1d1d] animate-pulse";
+      promptText.className = "text-xs font-bold text-peach animate-pulse";
     }
   },
 
@@ -2300,10 +2303,10 @@ const App = {
         if (i < count) {
           const picked = this.tarotPickedCards[i].card;
           const shortName = picked.nameKr ? picked.nameKr.split(" (")[0] : picked.name;
-          previewEl.className = "p-2 rounded-xl bg-indigo-600 text-white text-center text-xs font-bold py-3 shadow-sm border border-indigo-700 transition animate-scale-pop";
-          previewEl.innerHTML = `✓ ${slotNames[i]}<br><span class="text-[11px] font-extrabold opacity-95">${shortName}</span>`;
+          previewEl.className = "p-2 rounded-xl bg-moon text-ink text-center text-xs font-bold py-3 border border-moon transition animate-scale-pop";
+          previewEl.innerHTML = `✓ ${slotNames[i]}<br><span class="text-xs font-extrabold opacity-95">${shortName}</span>`;
         } else {
-          previewEl.className = "p-2 rounded-xl bg-white border border-dashed border-indigo-300 text-center text-xs font-bold text-slate-400 py-3";
+          previewEl.className = "p-2 rounded-xl bg-night-800 border border-dashed border-line text-center text-xs font-bold text-mist py-3";
           previewEl.innerHTML = `${i + 1}. ${slotNames[i]}`;
         }
       }
@@ -2315,13 +2318,13 @@ const App = {
     if (count === 3) {
       if (promptText) {
         promptText.textContent = "✨ 3장의 카드를 모두 골랐습니다! 아래 버튼을 눌러 종합 타로 해석을 확인하세요.";
-        promptText.className = "text-xs font-black text-indigo-900";
+        promptText.className = "text-xs font-black text-moon";
       }
       if (actionBox) actionBox.classList.remove("hidden");
     } else {
       if (promptText) {
         promptText.textContent = `👇 마음을 가다듬고, 끌리는 카드를 ${3 - count}장 더 골라주세요 (${count}/3)`;
-        promptText.className = "text-xs font-bold text-indigo-700 animate-pulse";
+        promptText.className = "text-xs font-bold text-glow animate-pulse";
       }
       if (actionBox) actionBox.classList.add("hidden");
     }
@@ -2453,20 +2456,20 @@ const App = {
       }
 
       storyEl.innerHTML = `
-        <span class="text-indigo-950 font-extrabold block mb-2 text-xs border-b border-indigo-200 pb-1.5 flex items-center justify-between">
+        <span class="text-moon font-extrabold block mb-2 text-xs border-b border-line pb-1.5 flex items-center justify-between">
           <span>【${catNames[cat] || "종합"} 현실 직시 3단계 스토리】</span>
-          <span class="text-[10px] text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">희망고문 없는 팩트 리딩</span>
+          <span class="text-xs text-peach bg-clay/60 px-2 py-0.5 rounded-full border border-line">희망고문 없는 팩트 리딩</span>
         </span>
         <span class="block mb-2">
-          <strong class="text-indigo-950 font-bold block mb-0.5">1단계 과거 (원인과 팩트):</strong>
+          <strong class="text-moon font-bold block mb-0.5">1단계 과거 (원인과 팩트):</strong>
           [${c1.nameKr}] — ${c1.realityCheck} 과거에 ${c1.summary}
         </span>
         <span class="block mb-2">
-          <strong class="text-rose-950 font-bold block mb-0.5">2단계 현재 (뼈아픈 현실 직언):</strong>
+          <strong class="text-peach font-bold block mb-0.5">2단계 현재 (뼈아픈 현실 직언):</strong>
           [${c2.nameKr}] — 지금 눈가리고 아웅 할 때가 아닙니다. ${getAdviceByCat(c2, 1)}
         </span>
         <span class="block">
-          <strong class="text-slate-950 font-bold block mb-0.5">3단계 미래 (현실적 결말 & 엄중한 경고):</strong>
+          <strong class="text-moon font-bold block mb-0.5">3단계 미래 (현실적 결말 & 엄중한 경고):</strong>
           [${c3.nameKr}] — ${futureSynthesis}
         </span>
       `;
@@ -2554,18 +2557,18 @@ const App = {
       const btn = document.getElementById(`exportPrevTabBtn-${t}`);
       if (btn) {
         if (t === tabKey) {
-          btn.className = "px-2.5 py-1 rounded-md font-bold bg-[#231710] text-[#f7d88c] shadow-sm";
+          btn.className = "px-2.5 py-1 rounded-md font-bold bg-moon text-ink ";
         } else {
-          btn.className = "px-2.5 py-1 rounded-md font-semibold text-stone-700 hover:text-black";
+          btn.className = "px-2.5 py-1 rounded-md font-semibold text-mist hover:text-white";
         }
       }
       // 2. 상단 카테고리 카드 스타일 동기화
       const card = document.getElementById(`exportCard-${t}`);
       if (card) {
         if (t === tabKey) {
-          card.className = "export-category-card flex items-center justify-between p-2.5 rounded-xl bg-amber-100/90 border-2 border-[#8c1d1d] shadow-sm ring-1 ring-[#8c1d1d] cursor-pointer transition select-none";
+          card.className = "export-category-card flex items-center justify-between p-2.5 rounded-xl bg-night-600 border-2 border-line ring-1 ring-lamp cursor-pointer transition select-none";
         } else {
-          card.className = "export-category-card flex items-center justify-between p-2.5 rounded-xl bg-white border-2 border-stone-200 cursor-pointer hover:border-amber-400 transition select-none";
+          card.className = "export-category-card flex items-center justify-between p-2.5 rounded-xl bg-night-800 border-2 border-line cursor-pointer hover:border-lamp transition select-none";
         }
       }
     });
@@ -2606,7 +2609,7 @@ const App = {
 
     if (tab === "daily") {
       if (!f) {
-        box.innerHTML = `<div class="text-stone-500 py-6 text-center">오늘의 운세 데이터가 없습니다. 먼저 분석을 진행해주세요.</div>`;
+        box.innerHTML = `<div class="text-mist py-6 text-center">오늘의 운세 데이터가 없습니다. 먼저 분석을 진행해주세요.</div>`;
         return;
       }
       const mascot = this.currentMascot || (window.ZODIAC_MASCOTS && s && s.pillars ? window.ZODIAC_MASCOTS[s.pillars.year.ji.char] : null) || {
@@ -2623,61 +2626,61 @@ const App = {
       box.innerHTML = `
         <div class="space-y-3 font-serif-kr">
           <!-- 상단 총운 요약 헤더 -->
-          <div class="p-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-start justify-between">
+          <div class="p-3 rounded-xl bg-night-600 border border-line flex items-start justify-between">
             <div>
               <div class="flex items-center space-x-2">
-                <span class="text-xs font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded">${safe(f.dateString)}</span>
-                <span class="text-xs text-stone-600 font-bold">오늘의 일진: ${safe(f.todayIljin ? f.todayIljin.name : "")} (${safe(f.todayTenGod)})</span>
+                <span class="text-xs font-black text-moon bg-night-600 px-2 py-0.5 rounded">${safe(f.dateString)}</span>
+                <span class="text-xs text-mist font-bold">오늘의 일진: ${safe(f.todayIljin ? f.todayIljin.name : "")} (${safe(f.todayTenGod)})</span>
               </div>
-              <h4 class="text-sm sm:text-base font-black text-[#451a03] mt-1">${safe(f.theme)}</h4>
-              <p class="text-[11px] text-[#78350f] mt-0.5 leading-relaxed font-sans">${safe(f.summary)}</p>
+              <h4 class="text-sm sm:text-base font-black text-moon mt-1">${safe(f.theme)}</h4>
+              <p class="text-xs text-glow mt-0.5 leading-relaxed font-sans">${safe(f.summary)}</p>
             </div>
             <div class="text-right shrink-0 ml-2">
-              <span class="text-2xl sm:text-3xl font-black text-[#b45309] font-sans">${f.totalScore}점</span>
-              <span class="block text-[10px] font-bold text-[#92400e]">${f.totalScore >= 90 ? "대대길(大大吉)" : (f.totalScore >= 80 ? "대길(大吉)" : "평온(平溫)")}</span>
+              <span class="text-2xl sm:text-3xl font-black text-glow font-sans">${f.totalScore}점</span>
+              <span class="block text-xs font-bold text-glow">${f.totalScore >= 90 ? "대대길(大大吉)" : (f.totalScore >= 80 ? "대길(大吉)" : "평온(平溫)")}</span>
             </div>
           </div>
 
           <!-- 4대 운세 세부 지수 -->
           <div class="grid grid-cols-4 gap-1.5 text-center font-sans">
-            <div class="p-2 rounded-lg bg-amber-50 border border-amber-200">
-              <span class="text-[10px] text-amber-800 font-bold block">💰 재물운</span>
-              <strong class="text-sm font-black text-amber-900">${f.scores ? f.scores.money : 85}%</strong>
+            <div class="p-2 rounded-lg bg-night-600 border border-line">
+              <span class="text-xs text-glow font-bold block">재물운</span>
+              <strong class="text-sm font-black text-moon">${f.scores ? f.scores.money : 85}%</strong>
             </div>
-            <div class="p-2 rounded-lg bg-rose-50 border border-rose-200">
-              <span class="text-[10px] text-rose-800 font-bold block">💖 애정운</span>
-              <strong class="text-sm font-black text-rose-900">${f.scores ? f.scores.love : 88}%</strong>
+            <div class="p-2 rounded-lg bg-clay/60 border border-line">
+              <span class="text-xs text-peach font-bold block">애정운</span>
+              <strong class="text-sm font-black text-peach">${f.scores ? f.scores.love : 88}%</strong>
             </div>
-            <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
-              <span class="text-[10px] text-emerald-800 font-bold block">🌿 건강운</span>
-              <strong class="text-sm font-black text-emerald-900">${f.scores ? f.scores.health : 90}%</strong>
+            <div class="p-2 rounded-lg bg-night-600 border border-line">
+              <span class="text-xs text-jade font-bold block">건강운</span>
+              <strong class="text-sm font-black text-jade">${f.scores ? f.scores.health : 90}%</strong>
             </div>
-            <div class="p-2 rounded-lg bg-sky-50 border border-sky-200">
-              <span class="text-[10px] text-sky-800 font-bold block">💼 직업운</span>
-              <strong class="text-sm font-black text-sky-900">${f.scores ? f.scores.career : 92}%</strong>
+            <div class="p-2 rounded-lg bg-night-600 border border-line">
+              <span class="text-xs text-glow font-bold block">직업운</span>
+              <strong class="text-sm font-black text-moon">${f.scores ? f.scores.career : 92}%</strong>
             </div>
           </div>
 
           <!-- 🐾 12지신 수호동물 파트너 인사 & 명언 -->
-          <div class="p-2.5 rounded-xl bg-amber-50/80 border border-amber-300 flex items-center space-x-3">
+          <div class="p-2.5 rounded-xl bg-night-600 border border-line flex items-center space-x-3">
             <span class="text-3xl shrink-0 select-none">${mascot.emoji}</span>
             <div class="text-xs space-y-0.5">
               <div class="flex items-center space-x-1.5">
-                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-200 text-amber-950">수호동물 ${mascot.name} ${mascot.emoji}</span>
-                <span class="text-[10px] text-stone-500 font-medium">나만의 평생 수호 파트너</span>
+                <span class="px-2 py-0.5 rounded text-xs font-black bg-night-600 text-moon">수호동물 ${mascot.name} ${mascot.emoji}</span>
+                <span class="text-xs text-mist font-medium">나만의 평생 수호 파트너</span>
               </div>
-              <p class="font-bold text-stone-900">"${s ? escapeHtml(s.userInfo.name) : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
-              <p class="text-[11px] text-amber-900 font-sans font-medium">💬 <em>${mascot.quotes ? mascot.quotes[0] : '너의 직관과 결단을 믿어봐! 오늘은 감이 최고야 ✨'}</em></p>
+              <p class="font-bold text-moon">"${s ? escapeHtml(s.userInfo.name) : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
+              <p class="text-xs text-moon font-sans font-medium"><em>${mascot.quotes ? mascot.quotes[0] : '너의 직관과 결단을 믿어봐! 오늘은 감이 최고야 ✨'}</em></p>
             </div>
           </div>
 
           <!-- 12운성 & 합충 신호등 -->
           ${f.twelveStage ? `
-          <div class="p-2.5 rounded-lg bg-[#faf4e8] border border-[#d5c19e] text-xs">
+          <div class="p-2.5 rounded-lg bg-night-800 border border-line text-xs">
             <div class="flex items-center justify-between mb-1">
-              <span class="font-bold text-[#8c1d1d]">⚡ 12운성 일진 에너지: ${safe(f.twelveStage.name)}(${safe(f.twelveStage.hanja)}) · ${safe(f.twelveStage.badge)} (${f.twelveStage.power}점)</span>
+              <span class="font-bold text-peach">12운성 일진 에너지: ${safe(f.twelveStage.name)}(${safe(f.twelveStage.hanja)}) · ${safe(f.twelveStage.badge)} (${f.twelveStage.power}점)</span>
             </div>
-            <p class="text-[11px] text-stone-700 leading-relaxed font-sans">${safe(f.twelveStage.desc)}</p>
+            <p class="text-xs text-mist leading-relaxed font-sans">${safe(f.twelveStage.desc)}</p>
           </div>
           ` : ''}
 
@@ -2685,9 +2688,9 @@ const App = {
           ${f.hapChungSignals && f.hapChungSignals.length > 0 ? `
           <div class="space-y-1">
             ${f.hapChungSignals.map(sig => `
-              <div class="flex items-start space-x-1.5 text-[11px] p-1.5 rounded bg-white border border-stone-200">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 ${sig.type === 'HAP' ? 'bg-emerald-100 text-emerald-900' : (sig.type === 'CHUNG' ? 'bg-rose-100 text-rose-900' : 'bg-stone-100 text-stone-800')}">${safe(sig.label)}</span>
-                <span class="text-stone-700 font-sans">${safe(sig.desc)}</span>
+              <div class="flex items-start space-x-1.5 text-xs p-1.5 rounded bg-night-800 border border-line">
+                <span class="px-1.5 py-0.5 rounded text-xs font-black shrink-0 ${sig.type === 'HAP' ? 'bg-night-600 text-jade' : (sig.type === 'CHUNG' ? 'bg-clay/60 text-peach' : 'bg-night-800 text-moon')}">${safe(sig.label)}</span>
+                <span class="text-mist font-sans">${safe(sig.desc)}</span>
               </div>
             `).join("")}
           </div>
@@ -2695,36 +2698,36 @@ const App = {
 
           <!-- 추천 및 주의 행동 -->
           <div class="grid grid-cols-2 gap-2 text-xs font-sans">
-            <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-950 border border-emerald-200">
-              <strong class="block text-emerald-900 font-bold mb-0.5">✅ 오늘의 추천:</strong>
-              <p class="text-[11px] leading-relaxed">${safe(f.action)}</p>
+            <div class="p-2.5 rounded-lg bg-night-600 text-jade border border-line">
+              <strong class="block text-jade font-bold mb-0.5">오늘의 추천:</strong>
+              <p class="text-xs leading-relaxed">${safe(f.action)}</p>
             </div>
-            <div class="p-2.5 rounded-lg bg-rose-50 text-rose-950 border border-rose-200">
-              <strong class="block text-rose-900 font-bold mb-0.5">⚠️ 오늘의 주의:</strong>
-              <p class="text-[11px] leading-relaxed">${safe(f.avoid)}</p>
+            <div class="p-2.5 rounded-lg bg-clay/60 text-peach border border-line">
+              <strong class="block text-peach font-bold mb-0.5">오늘의 주의:</strong>
+              <p class="text-xs leading-relaxed">${safe(f.avoid)}</p>
             </div>
           </div>
 
           <!-- 행운 아이템 -->
-          <div class="p-2.5 rounded-lg bg-white border border-stone-200 text-xs flex flex-wrap gap-x-4 gap-y-1 text-stone-800">
-            <span>🎨 행운 컬러: <strong class="text-amber-900">${safe(f.lucky ? f.lucky.color : "-")}</strong></span>
-            <span>🔢 행운 번호: <strong class="text-amber-900">${safe(f.lucky ? f.lucky.numbers : "-")}</strong></span>
-            <span>🧭 길한 방위: <strong class="text-amber-900">${safe(f.lucky ? f.lucky.direction : "-")}</strong></span>
-            <span>🍲 추천 음식: <strong class="text-amber-900">${safe(f.lucky ? f.lucky.food : "-")}</strong></span>
+          <div class="p-2.5 rounded-lg bg-night-800 border border-line text-xs flex flex-wrap gap-x-4 gap-y-1 text-moon">
+            <span>행운 컬러: <strong class="text-moon">${safe(f.lucky ? f.lucky.color : "-")}</strong></span>
+            <span>행운 번호: <strong class="text-moon">${safe(f.lucky ? f.lucky.numbers : "-")}</strong></span>
+            <span>길한 방위: <strong class="text-moon">${safe(f.lucky ? f.lucky.direction : "-")}</strong></span>
+            <span>추천 음식: <strong class="text-moon">${safe(f.lucky ? f.lucky.food : "-")}</strong></span>
           </div>
 
           <!-- ⏰ 시간대별 정밀 운세 리듬 & 12시진 흐름표 -->
           <div class="pt-1">
-            <span class="font-bold text-stone-900 block mb-1 text-xs">⏰ 시간대별 일진 리듬 & 길흉 흐름표:</span>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto text-[11px] font-sans">
+            <span class="font-bold text-moon block mb-1 text-xs">시간대별 일진 리듬 & 길흉 흐름표:</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto text-xs font-sans">
               ${hourlyList.map(slot => `
-                <div class="p-2 rounded bg-white border border-stone-200 flex items-center justify-between">
+                <div class="p-2 rounded bg-night-800 border border-line flex items-center justify-between">
                   <div class="pr-2">
-                    <strong class="text-stone-900">${safe(slot.time)}</strong>
-                    <span class="text-[10px] text-amber-800 ml-1 font-bold">${safe(slot.tenGodBadge)}</span>
-                    <p class="text-[10px] text-stone-500 mt-0.5">${safe(slot.desc)}</p>
+                    <strong class="text-moon">${safe(slot.time)}</strong>
+                    <span class="text-xs text-glow ml-1 font-bold">${safe(slot.tenGodBadge)}</span>
+                    <p class="text-xs text-mist mt-0.5">${safe(slot.desc)}</p>
                   </div>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-black shrink-0 ${slot.status && slot.status.includes('吉') ? 'bg-amber-100 text-amber-900 border border-amber-300' : (slot.status && slot.status.includes('凶') ? 'bg-rose-100 text-rose-900 border border-rose-300' : 'bg-slate-100 text-slate-800 border border-slate-300')}">${safe(slot.status)}</span>
+                  <span class="px-2 py-0.5 rounded text-xs font-black shrink-0 ${slot.status && slot.status.includes('吉') ? 'bg-night-600 text-moon border border-line' : (slot.status && slot.status.includes('凶') ? 'bg-clay/60 text-peach border border-line' : 'bg-night-800 text-moon border border-line')}">${safe(slot.status)}</span>
                 </div>
               `).join("")}
             </div>
@@ -2733,7 +2736,7 @@ const App = {
       `;
     } else if (tab === "saju") {
       if (!s) {
-        box.innerHTML = `<div class="text-stone-500 py-6 text-center">사주 원국 데이터가 없습니다. 메인 화면에서 사주 분석을 먼저 진행해주세요.</div>`;
+        box.innerHTML = `<div class="text-mist py-6 text-center">사주 원국 데이터가 없습니다. 메인 화면에서 사주 분석을 먼저 진행해주세요.</div>`;
         return;
       }
       const p = s.pillars;
@@ -2755,74 +2758,74 @@ const App = {
 
       box.innerHTML = `
         <div class="space-y-3 font-serif-kr">
-          <div class="flex items-center justify-between pb-1 border-b border-stone-200">
-            <span class="font-bold text-stone-900 text-sm">사주 4주 8자 (四柱八字) 만세력</span>
-            <span class="text-xs text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">본원: ${p.day.gan.char}(${p.day.gan.hanja})</span>
+          <div class="flex items-center justify-between pb-1 border-b border-line">
+            <span class="font-bold text-moon text-sm">사주 4주 8자 (四柱八字) 만세력</span>
+            <span class="text-xs text-moon font-bold bg-night-600 px-2 py-0.5 rounded border border-line">본원: ${p.day.gan.char}(${p.day.gan.hanja})</span>
           </div>
 
           <!-- 4주 8자 만세력 테이블 (천간, 지지, 십신, 지장간, 12운성 포함) -->
           <div class="overflow-x-auto">
             <table class="w-full text-center border-collapse text-xs">
               <thead>
-                <tr class="bg-[#f5eee3] text-stone-700 border-b border-stone-300">
+                <tr class="bg-night-800 text-mist border-b border-line">
                   <th class="p-1.5 font-bold">구분</th>
                   ${columns.map(c => `<th class="p-1.5 font-bold">${c.label}</th>`).join("")}
                 </tr>
               </thead>
-              <tbody class="divide-y divide-stone-200">
-                <tr class="bg-amber-50/50">
-                  <td class="p-1.5 text-stone-500 font-bold text-[10px]">천간 십신</td>
-                  ${columns.map(c => `<td class="p-1.5 text-[11px] font-bold text-amber-900">${c.pil ? (c.isMaster ? '★ 일간(나)' : getTenGodName(c.pil.tenGodGan)) : '모름'}</td>`).join("")}
+              <tbody class="divide-y divide-line">
+                <tr class="bg-night-600">
+                  <td class="p-1.5 text-mist font-bold text-xs">천간 십신</td>
+                  ${columns.map(c => `<td class="p-1.5 text-xs font-bold text-moon">${c.pil ? (c.isMaster ? '★ 일간(나)' : getTenGodName(c.pil.tenGodGan)) : '모름'}</td>`).join("")}
                 </tr>
                 <tr class="font-bold text-base">
-                  <td class="p-2 text-stone-500 font-bold text-xs bg-stone-50">천간 (天干)</td>
-                  ${columns.map(c => `<td class="p-2 ${c.isMaster ? 'text-amber-950 bg-amber-100/60 font-black ring-1 ring-amber-400' : 'text-stone-900'}">${c.pil ? `${c.pil.gan.char}<span class="text-xs text-stone-500 ml-0.5">(${c.pil.gan.hanja})</span>` : '-'}</td>`).join("")}
+                  <td class="p-2 text-mist font-bold text-xs bg-night-800">천간 (天干)</td>
+                  ${columns.map(c => `<td class="p-2 ${c.isMaster ? 'text-moon bg-night-600 font-black ring-1 ring-lamp' : 'text-moon'}">${c.pil ? `${c.pil.gan.char}<span class="text-xs text-mist ml-0.5">(${c.pil.gan.hanja})</span>` : '-'}</td>`).join("")}
                 </tr>
                 <tr class="font-bold text-base">
-                  <td class="p-2 text-stone-500 font-bold text-xs bg-stone-50">지지 (地支)</td>
-                  ${columns.map(c => `<td class="p-2 ${c.isMaster ? 'text-amber-950 bg-amber-100/60 font-black ring-1 ring-amber-400' : 'text-stone-900'}">${c.pil ? `${c.pil.ji.char}<span class="text-xs text-stone-500 ml-0.5">(${c.pil.ji.hanja})</span>` : '-'}</td>`).join("")}
+                  <td class="p-2 text-mist font-bold text-xs bg-night-800">지지 (地支)</td>
+                  ${columns.map(c => `<td class="p-2 ${c.isMaster ? 'text-moon bg-night-600 font-black ring-1 ring-lamp' : 'text-moon'}">${c.pil ? `${c.pil.ji.char}<span class="text-xs text-mist ml-0.5">(${c.pil.ji.hanja})</span>` : '-'}</td>`).join("")}
                 </tr>
-                <tr class="bg-amber-50/50">
-                  <td class="p-1.5 text-stone-500 font-bold text-[10px]">지지 십신</td>
-                  ${columns.map(c => `<td class="p-1.5 text-[11px] font-bold text-stone-700">${c.pil ? getTenGodName(c.pil.tenGodJi) : '모름'}</td>`).join("")}
+                <tr class="bg-night-600">
+                  <td class="p-1.5 text-mist font-bold text-xs">지지 십신</td>
+                  ${columns.map(c => `<td class="p-1.5 text-xs font-bold text-mist">${c.pil ? getTenGodName(c.pil.tenGodJi) : '모름'}</td>`).join("")}
                 </tr>
-                <tr class="bg-stone-50">
-                  <td class="p-1.5 text-stone-500 font-bold text-[10px]">12운성</td>
-                  ${columns.map(c => `<td class="p-1.5 text-[11px] font-bold text-[#8c1d1d]">${c.pil ? getPillarStage(p.day.gan.char, c.pil.ji.char) : '모름'}</td>`).join("")}
+                <tr class="bg-night-800">
+                  <td class="p-1.5 text-mist font-bold text-xs">12운성</td>
+                  ${columns.map(c => `<td class="p-1.5 text-xs font-bold text-peach">${c.pil ? getPillarStage(p.day.gan.char, c.pil.ji.char) : '모름'}</td>`).join("")}
                 </tr>
                 <tr>
-                  <td class="p-1.5 text-stone-500 font-bold text-[10px] bg-stone-50">지장간</td>
-                  ${columns.map(c => `<td class="p-1.5 text-[10px] text-stone-500 font-sans">${c.pil ? j(c.pil.ji.char) : '모름'}</td>`).join("")}
+                  <td class="p-1.5 text-mist font-bold text-xs bg-night-800">지장간</td>
+                  ${columns.map(c => `<td class="p-1.5 text-xs text-mist font-sans">${c.pil ? j(c.pil.ji.char) : '모름'}</td>`).join("")}
                 </tr>
               </tbody>
             </table>
           </div>
 
           <!-- 60갑자 일주론 상세 해설 (본원 성향, 강점, 주의점, 연애 스타일, 재물 스타일) -->
-          <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-2">
-            <div class="flex items-center justify-between pb-1 border-b border-amber-200">
-              <span class="font-bold text-amber-950 text-sm">🌿 60갑자 일주론 심층 분석: ${safe(s.iljuDetail.name)} (${safe(s.iljuDetail.symbol)})</span>
-              <span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">기질: ${safe(s.iljuDetail.nature)}</span>
+          <div class="p-3 rounded-xl bg-night-600 border border-line text-xs space-y-2">
+            <div class="flex items-center justify-between pb-1 border-b border-line">
+              <span class="font-bold text-moon text-sm">60갑자 일주론 심층 분석: ${safe(s.iljuDetail.name)} (${safe(s.iljuDetail.symbol)})</span>
+              <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">기질: ${safe(s.iljuDetail.nature)}</span>
             </div>
-            <p class="text-[11px] text-stone-800 leading-relaxed font-sans pt-0.5"><strong>본원 성향:</strong> ${safe(s.iljuDetail.desc)}</p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-sans pt-1">
-              <div class="p-2 rounded bg-white border border-stone-200">
-                <strong class="text-emerald-900 block mb-0.5">✨ 타고난 강점:</strong>
-                <span class="text-stone-700">${safe(s.iljuDetail.strength)}</span>
+            <p class="text-xs text-moon leading-relaxed font-sans pt-0.5"><strong>본원 성향:</strong> ${safe(s.iljuDetail.desc)}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-sans pt-1">
+              <div class="p-2 rounded bg-night-800 border border-line">
+                <strong class="text-jade block mb-0.5">타고난 강점:</strong>
+                <span class="text-mist">${safe(s.iljuDetail.strength)}</span>
               </div>
-              <div class="p-2 rounded bg-white border border-stone-200">
-                <strong class="text-rose-900 block mb-0.5">⚠️ 주의할 점:</strong>
-                <span class="text-stone-700">${safe(s.iljuDetail.caution)}</span>
+              <div class="p-2 rounded bg-night-800 border border-line">
+                <strong class="text-peach block mb-0.5">주의할 점:</strong>
+                <span class="text-mist">${safe(s.iljuDetail.caution)}</span>
               </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-sans pt-1">
-              <div class="p-2 rounded bg-pink-50/80 border border-pink-200">
-                <strong class="text-pink-900 block mb-0.5">💖 연애 스타일:</strong>
-                <span class="text-stone-700">${safe(s.iljuDetail.loveStyle)}</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-sans pt-1">
+              <div class="p-2 rounded bg-clay/60 border border-line">
+                <strong class="text-peach block mb-0.5">연애 스타일:</strong>
+                <span class="text-mist">${safe(s.iljuDetail.loveStyle)}</span>
               </div>
-              <div class="p-2 rounded bg-amber-100/50 border border-amber-300">
-                <strong class="text-amber-950 block mb-0.5">💰 재물 스타일:</strong>
-                <span class="text-stone-700">${safe(s.iljuDetail.wealthStyle)}</span>
+              <div class="p-2 rounded bg-night-600 border border-line">
+                <strong class="text-moon block mb-0.5">재물 스타일:</strong>
+                <span class="text-mist">${safe(s.iljuDetail.wealthStyle)}</span>
               </div>
             </div>
           </div>
@@ -2830,15 +2833,15 @@ const App = {
           <!-- 내 사주가 특별히 좋은 이유 3가지 (3대 복록 카드) -->
           ${s.blessingPoints && s.blessingPoints.length > 0 ? `
           <div class="space-y-1.5 pt-1">
-            <span class="font-bold text-amber-950 block text-xs">✨ 내 사주가 특별히 좋은 이유 3가지 (3대 타고난 복록):</span>
+            <span class="font-bold text-moon block text-xs">내 사주가 특별히 좋은 이유 3가지 (3대 타고난 복록):</span>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs font-sans">
               ${s.blessingPoints.map((pt, idx) => `
-                <div class="p-2.5 rounded-xl bg-white border border-amber-200/80 shadow-xs space-y-1">
+                <div class="p-2.5 rounded-xl bg-night-800 border border-line space-y-1">
                   <div class="flex items-center space-x-1.5">
-                    <span class="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">${idx + 1}</span>
-                    <strong class="text-stone-900 text-xs font-serif-kr">${safe(pt.title)}</strong>
+                    <span class="w-4 h-4 rounded-full bg-lamp text-ink text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+                    <strong class="text-moon text-xs font-serif-kr">${safe(pt.title)}</strong>
                   </div>
-                  <p class="text-[11px] text-stone-600 leading-relaxed">${safe(pt.desc)}</p>
+                  <p class="text-xs text-mist leading-relaxed">${safe(pt.desc)}</p>
                 </div>
               `).join("")}
             </div>
@@ -2849,15 +2852,15 @@ const App = {
           ${s.daeunList && s.daeunList.length > 0 ? `
           <div class="pt-2">
             <div class="flex items-center justify-between mb-1.5">
-              <span class="font-bold text-stone-900 text-xs">🌊 10년 주기 대운(大運) 흐름표</span>
-              <span class="text-[10px] text-stone-500">${s.isForward ? '순행(順行)' : '역행(逆行)'} · 대운수 ${s.daeunNumber || 1}</span>
+              <span class="font-bold text-moon text-xs">10년 주기 대운(大運) 흐름표</span>
+              <span class="text-xs text-mist">${s.isForward ? '순행(順行)' : '역행(逆行)'} · 대운수 ${s.daeunNumber || 1}</span>
             </div>
-            <div class="grid grid-cols-5 sm:grid-cols-10 gap-1 text-center font-sans text-[10px]">
+            <div class="grid grid-cols-5 sm:grid-cols-10 gap-1 text-center font-sans text-xs">
               ${s.daeunList.map(d => `
-                <div class="p-1.5 rounded-lg border border-stone-200 bg-white">
-                  <span class="text-stone-500 block text-[9px]">${d.startAge}~${d.endAge}세</span>
-                  <strong class="text-stone-900 text-xs block my-0.5">${d.ganChar}${d.jiChar}</strong>
-                  <span class="text-[9px] text-amber-800 font-bold block truncate">${getTenGodName(d.tenGod)}</span>
+                <div class="p-1.5 rounded-lg border border-line bg-night-800">
+                  <span class="text-mist block text-xs">${d.startAge}~${d.endAge}세</span>
+                  <strong class="text-moon text-xs block my-0.5">${d.ganChar}${d.jiChar}</strong>
+                  <span class="text-xs text-glow font-bold block truncate">${getTenGodName(d.tenGod)}</span>
                 </div>
               `).join("")}
             </div>
@@ -2867,31 +2870,31 @@ const App = {
       `;
     } else if (tab === "element") {
       if (!s) {
-        box.innerHTML = `<div class="text-stone-500 py-6 text-center">오행 분석 데이터가 없습니다.</div>`;
+        box.innerHTML = `<div class="text-mist py-6 text-center">오행 분석 데이터가 없습니다.</div>`;
         return;
       }
       const elMap = [
-        { name: "목(木)", key: "목", color: "bg-emerald-500", light: "bg-emerald-50 text-emerald-900 border-emerald-200", pct: s.elements["목"] || 0 },
-        { name: "화(火)", key: "화", color: "bg-rose-500", light: "bg-rose-50 text-rose-900 border-rose-200", pct: s.elements["화"] || 0 },
-        { name: "토(土)", key: "토", color: "bg-amber-500", light: "bg-amber-50 text-amber-900 border-amber-200", pct: s.elements["토"] || 0 },
-        { name: "금(金)", key: "금", color: "bg-slate-400", light: "bg-slate-50 text-slate-900 border-slate-200", pct: s.elements["금"] || 0 },
-        { name: "수(水)", key: "수", color: "bg-sky-500", light: "bg-sky-50 text-sky-900 border-sky-200", pct: s.elements["수"] || 0 }
+        { name: "목(木)", key: "목", color: "bar-wood", light: "bg-night-600 text-jade border-line", pct: s.elements["목"] || 0 },
+        { name: "화(火)", key: "화", color: "bar-fire", light: "bg-clay/60 text-peach border-line", pct: s.elements["화"] || 0 },
+        { name: "토(土)", key: "토", color: "bar-earth", light: "bg-night-600 text-moon border-line", pct: s.elements["토"] || 0 },
+        { name: "금(金)", key: "금", color: "bar-metal", light: "bg-night-800 text-moon border-line", pct: s.elements["금"] || 0 },
+        { name: "수(水)", key: "수", color: "bar-water", light: "bg-night-600 text-moon border-line", pct: s.elements["수"] || 0 }
       ];
 
       box.innerHTML = `
         <div class="space-y-3 font-serif-kr">
-          <div class="flex items-center justify-between pb-1 border-b border-stone-200">
-            <span class="font-bold text-stone-900 text-sm">☯ 5대 오행 분포 & 사주 체질</span>
-            <span class="text-xs text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">체질: ${safe(s.strengthStatus)} (${s.strengthScore || 50}점)</span>
+          <div class="flex items-center justify-between pb-1 border-b border-line">
+            <span class="font-bold text-moon text-sm">5대 오행 분포 & 사주 체질</span>
+            <span class="text-xs text-moon font-bold bg-night-600 px-2 py-0.5 rounded border border-line">체질: ${safe(s.strengthStatus)} (${s.strengthScore || 50}점)</span>
           </div>
 
           <!-- 5대 오행 비율 게이지 바 -->
           <div class="grid grid-cols-5 gap-1.5 text-center font-sans">
             ${elMap.map(el => `
               <div class="p-2 rounded-xl border ${el.light}">
-                <span class="text-[10px] font-bold block">${el.name}</span>
+                <span class="text-xs font-bold block">${el.name}</span>
                 <strong class="text-sm font-black block my-0.5">${el.pct}%</strong>
-                <div class="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden">
+                <div class="w-full bg-night-800 rounded-full h-1.5 overflow-hidden">
                   <div class="${el.color} h-full" style="width: ${el.pct}%;"></div>
                 </div>
               </div>
@@ -2899,46 +2902,46 @@ const App = {
           </div>
 
           <!-- 신강/신약 체질 상세 총평 -->
-          <div class="p-2.5 rounded-lg bg-stone-50 border border-stone-200 text-xs font-sans space-y-1">
-            <strong class="text-stone-900 font-serif-kr font-bold block">⚖️ 체질 종합 판정:</strong>
-            <p class="text-[11px] text-stone-700 leading-relaxed">${safe(s.strengthDesc)}</p>
+          <div class="p-2.5 rounded-lg bg-night-800 border border-line text-xs font-sans space-y-1">
+            <strong class="text-moon font-serif-kr font-bold block">체질 종합 판정:</strong>
+            <p class="text-xs text-mist leading-relaxed">${safe(s.strengthDesc)}</p>
           </div>
 
           <!-- 결핍된 오행 개운 처방 -->
           ${s.missingElements && s.missingElements.length > 0 ? `
           <div class="space-y-1.5 pt-1">
-            <span class="font-bold text-stone-900 text-xs">💧 결핍된 오행 분석 & 맞춤 개운 비책:</span>
+            <span class="font-bold text-moon text-xs">결핍된 오행 분석 & 맞춤 개운 비책:</span>
             <div class="space-y-1.5 text-xs font-sans">
               ${s.missingElements.map(m => `
-                <div class="p-2.5 rounded-lg bg-white border border-stone-200 space-y-1">
+                <div class="p-2.5 rounded-lg bg-night-800 border border-line space-y-1">
                   <div class="flex items-center justify-between">
-                    <strong class="text-amber-950 font-bold font-serif-kr text-xs">${safe(m.name)} 기운 결핍</strong>
-                    <span class="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-bold">보완 필요</span>
+                    <strong class="text-moon font-bold font-serif-kr text-xs">${safe(m.name)} 기운 결핍</strong>
+                    <span class="text-xs text-glow bg-night-600 px-1.5 py-0.5 rounded border border-line font-bold">보완 필요</span>
                   </div>
-                  <p class="text-[11px] text-stone-600 leading-relaxed">${safe(m.desc)}</p>
-                  <p class="text-[11px] text-emerald-800 font-medium">🌿 <strong>생활 개운법:</strong> ${safe(m.remedy)}</p>
+                  <p class="text-xs text-mist leading-relaxed">${safe(m.desc)}</p>
+                  <p class="text-xs text-jade font-medium"><strong>생활 개운법:</strong> ${safe(m.remedy)}</p>
                 </div>
               `).join("")}
             </div>
           </div>
           ` : `
-          <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 font-sans">
-            🎉 <strong>오행구족(五行具足):</strong> 사주 원국에 5가지 오행이 모두 고르게 분포하여 한쪽으로 치우침이 없는 원만한 조화를 이루고 있습니다.
+          <div class="p-2.5 rounded-lg bg-night-600 border border-line text-xs text-jade font-sans">
+            <strong>오행구족(五行具足):</strong> 사주 원국에 5가지 오행이 모두 고르게 분포하여 한쪽으로 치우침이 없는 원만한 조화를 이루고 있습니다.
           </div>
           `}
 
           <!-- 없는 십신 특화 잠재력 카드 -->
           ${s.missingTenGods && s.missingTenGods.length > 0 ? `
           <div class="space-y-1.5 pt-1">
-            <span class="font-bold text-stone-900 text-xs">🌟 없는 십신(十神)의 숨겨진 잠재력:</span>
+            <span class="font-bold text-moon text-xs">없는 십신(十神)의 숨겨진 잠재력:</span>
             <div class="space-y-1.5 text-xs font-sans">
               ${s.missingTenGods.map(tg => `
-                <div class="p-2.5 rounded-lg bg-amber-50/50 border border-amber-200/80 space-y-1">
+                <div class="p-2.5 rounded-lg bg-night-600 border border-line space-y-1">
                   <div class="flex items-center justify-between">
-                    <strong class="text-stone-900 font-bold text-xs font-serif-kr">${safe(tg.title)}</strong>
-                    <span class="text-[10px] text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded font-bold">특수 재능</span>
+                    <strong class="text-moon font-bold text-xs font-serif-kr">${safe(tg.title)}</strong>
+                    <span class="text-xs text-moon bg-night-600 px-1.5 py-0.5 rounded font-bold">특수 재능</span>
                   </div>
-                  <p class="text-[11px] text-stone-700 leading-relaxed">${safe(tg.desc)}</p>
+                  <p class="text-xs text-mist leading-relaxed">${safe(tg.desc)}</p>
                 </div>
               `).join("")}
             </div>
@@ -2946,39 +2949,39 @@ const App = {
           ` : ''}
 
           <!-- 수호 용신 처방 소견 -->
-          <div class="p-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 text-xs font-sans space-y-1">
-            <div class="flex items-center justify-between pb-1 border-b border-amber-200">
-              <span class="font-bold text-amber-950 font-serif-kr text-xs">🛡️ 내 인생의 수호 용신(用神): ${safe(s.yongsin)}</span>
-              <span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">최고의 길신</span>
+          <div class="p-3 rounded-xl bg-night-600 border border-line text-xs font-sans space-y-1">
+            <div class="flex items-center justify-between pb-1 border-b border-line">
+              <span class="font-bold text-moon font-serif-kr text-xs">내 인생의 수호 용신(用神): ${safe(s.yongsin)}</span>
+              <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">최고의 길신</span>
             </div>
-            <p class="text-[11px] text-stone-700 leading-relaxed pt-0.5">${safe(s.yongsinDesc)}</p>
+            <p class="text-xs text-mist leading-relaxed pt-0.5">${safe(s.yongsinDesc)}</p>
           </div>
         </div>
       `;
     } else if (tab === "sinsal") {
       if (!s || !s.sinsal || s.sinsal.length === 0) {
-        box.innerHTML = `<div class="text-stone-500 py-6 text-center">신살 데이터가 없거나 평온한 사주 원국입니다.</div>`;
+        box.innerHTML = `<div class="text-mist py-6 text-center">신살 데이터가 없거나 평온한 사주 원국입니다.</div>`;
         return;
       }
       box.innerHTML = `
         <div class="space-y-2.5 font-serif-kr">
-          <div class="flex items-center justify-between pb-1.5 border-b border-stone-200">
-            <span class="font-bold text-stone-900 text-sm">🔮 사주 8대 핵심 신살(神煞) 분석</span>
-            <span class="text-xs text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">${s.sinsal.length}개 신살 보유</span>
+          <div class="flex items-center justify-between pb-1.5 border-b border-line">
+            <span class="font-bold text-moon text-sm">사주 8대 핵심 신살(神煞) 분석</span>
+            <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">${s.sinsal.length}개 신살 보유</span>
           </div>
           <div class="space-y-2">
             ${s.sinsal.map(sal => {
               const isGood = sal.type && (sal.type.includes("길") || sal.type.includes("귀인") || sal.type.includes("복"));
               return `
-                <div class="p-3 rounded-xl bg-white border border-stone-200 text-xs space-y-1">
+                <div class="p-3 rounded-xl bg-night-800 border border-line text-xs space-y-1">
                   <div class="flex items-center justify-between">
-                    <strong class="text-sm font-black ${isGood ? 'text-[#8c1d1d]' : 'text-stone-900'}">${safe(sal.name)}</strong>
+                    <strong class="text-sm font-black ${isGood ? 'text-peach' : 'text-moon'}">${safe(sal.name)}</strong>
                     <div class="space-x-1">
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isGood ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${safe(sal.type)}</span>
-                      <span class="px-2 py-0.5 rounded-full text-[10px] bg-stone-100 text-stone-700 font-bold">${safe(sal.position)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-xs font-black ${isGood ? 'bg-night-600 text-jade' : 'bg-clay/60 text-peach'}">${safe(sal.type)}</span>
+                      <span class="px-2 py-0.5 rounded-full text-xs bg-night-800 text-mist font-bold">${safe(sal.position)}</span>
                     </div>
                   </div>
-                  <p class="text-[11px] text-stone-700 font-sans leading-relaxed pt-0.5">${safe(sal.modern || sal.desc)}</p>
+                  <p class="text-xs text-mist font-sans leading-relaxed pt-0.5">${safe(sal.modern || sal.desc)}</p>
                 </div>
               `;
             }).join("")}
@@ -2987,7 +2990,7 @@ const App = {
       `;
     } else if (tab === "future") {
       if (!s) {
-        box.innerHTML = `<div class="text-stone-500 py-6 text-center">미래 전략 데이터가 없습니다.</div>`;
+        box.innerHTML = `<div class="text-mist py-6 text-center">미래 전략 데이터가 없습니다.</div>`;
         return;
       }
       const careerAdvice = s.iljuDetail.careerAdvice || `전문직, 기획, IT 플랫폼, 미디어 및 [${s.yongsin}] 오행 관련 특화 산업 분야에서 큰 두각을 나타냅니다.`;
@@ -2999,52 +3002,52 @@ const App = {
       box.innerHTML = `
         <div class="space-y-3 font-serif-kr">
           <!-- 미래 인생 나침반 -->
-          <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs space-y-1.5">
-            <span class="font-bold text-amber-950 text-sm block">🧭 미래 인생 나침반 (용신 기반 최적 행로)</span>
-            <p class="text-[11px] text-stone-700 font-sans leading-relaxed">${safe(s.compass ? s.compass.actionPlan : "당신의 수호 용신 에너지를 적극 활용하여 장기적인 전문성과 주도성을 확보하세요.")}</p>
+          <div class="p-3 rounded-xl bg-night-600 border border-line text-xs space-y-1.5">
+            <span class="font-bold text-moon text-sm block">미래 인생 나침반 (용신 기반 최적 행로)</span>
+            <p class="text-xs text-mist font-sans leading-relaxed">${safe(s.compass ? s.compass.actionPlan : "당신의 수호 용신 에너지를 적극 활용하여 장기적인 전문성과 주도성을 확보하세요.")}</p>
           </div>
 
           <!-- 10년 대운으로 보는 3대 도약 타이밍 -->
-          <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs space-y-2 font-sans">
-            <span class="font-bold text-indigo-950 font-serif-kr text-sm block">🚀 10년 대운으로 보는 3대 도약 타이밍</span>
+          <div class="p-3 rounded-xl bg-night-600 border border-line text-xs space-y-2 font-sans">
+            <span class="font-bold text-moon font-serif-kr text-sm block">10년 대운으로 보는 3대 도약 타이밍</span>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <div class="p-2 rounded-lg bg-white border border-indigo-100">
-                <strong class="text-indigo-900 block text-xs">1차 도약기 (${s.daeunList && s.daeunList[1] ? s.daeunList[1].startAge : 17}~${s.daeunList && s.daeunList[1] ? s.daeunList[1].endAge : 26}세)</strong>
-                <p class="text-[10px] text-stone-600 mt-0.5">전문 역량의 토대를 닦고 독자적인 커리어 발판을 단단히 다지는 결정적 시기</p>
+              <div class="p-2 rounded-lg bg-night-800 border border-line">
+                <strong class="text-moon block text-xs">1차 도약기 (${s.daeunList && s.daeunList[1] ? s.daeunList[1].startAge : 17}~${s.daeunList && s.daeunList[1] ? s.daeunList[1].endAge : 26}세)</strong>
+                <p class="text-xs text-mist mt-0.5">전문 역량의 토대를 닦고 독자적인 커리어 발판을 단단히 다지는 결정적 시기</p>
               </div>
-              <div class="p-2 rounded-lg bg-white border border-indigo-100">
-                <strong class="text-indigo-900 block text-xs">2차 황금기 (${s.daeunList && s.daeunList[2] ? s.daeunList[2].startAge : 27}~${s.daeunList && s.daeunList[2] ? s.daeunList[2].endAge : 36}세)</strong>
-                <p class="text-[10px] text-stone-600 mt-0.5">인생 최대의 에너지와 기회가 결합하여 폭발적인 성취와 명예를 획득하는 전성기</p>
+              <div class="p-2 rounded-lg bg-night-800 border border-line">
+                <strong class="text-moon block text-xs">2차 황금기 (${s.daeunList && s.daeunList[2] ? s.daeunList[2].startAge : 27}~${s.daeunList && s.daeunList[2] ? s.daeunList[2].endAge : 36}세)</strong>
+                <p class="text-xs text-mist mt-0.5">인생 최대의 에너지와 기회가 결합하여 폭발적인 성취와 명예를 획득하는 전성기</p>
               </div>
-              <div class="p-2 rounded-lg bg-white border border-indigo-100">
-                <strong class="text-indigo-900 block text-xs">3차 수확기 (${s.daeunList && s.daeunList[3] ? s.daeunList[3].startAge : 37}~${s.daeunList && s.daeunList[3] ? s.daeunList[3].endAge : 46}세)</strong>
-                <p class="text-[10px] text-stone-600 mt-0.5">구축된 자산과 네트워크를 바탕으로 풍요로운 결실을 거두고 시스템을 완성하는 시기</p>
+              <div class="p-2 rounded-lg bg-night-800 border border-line">
+                <strong class="text-moon block text-xs">3차 수확기 (${s.daeunList && s.daeunList[3] ? s.daeunList[3].startAge : 37}~${s.daeunList && s.daeunList[3] ? s.daeunList[3].endAge : 46}세)</strong>
+                <p class="text-xs text-mist mt-0.5">구축된 자산과 네트워크를 바탕으로 풍요로운 결실을 거두고 시스템을 완성하는 시기</p>
               </div>
             </div>
           </div>
 
           <!-- 경계해야 할 함정과 방패 전략 -->
-          <div class="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-sans space-y-1">
-            <strong class="text-rose-950 font-serif-kr block">🛡️ 인생에서 경계해야 할 함정과 방패 전략:</strong>
-            <p class="text-[11px] text-stone-700 leading-relaxed">${safe(s.compass ? s.compass.trapAndShield : s.iljuDetail.caution)}</p>
+          <div class="p-2.5 rounded-lg bg-clay/60 border border-line text-xs font-sans space-y-1">
+            <strong class="text-peach font-serif-kr block">인생에서 경계해야 할 함정과 방패 전략:</strong>
+            <p class="text-xs text-mist leading-relaxed">${safe(s.compass ? s.compass.trapAndShield : s.iljuDetail.caution)}</p>
           </div>
 
           <!-- 자산 증식 스타일 & 직업군 -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-sans">
-            <div class="p-2.5 rounded-lg bg-white border border-stone-200">
-              <strong class="text-amber-950 block font-bold mb-0.5">💰 자산 증식 스타일:</strong>
-              <p class="text-[11px] text-stone-600 leading-relaxed">${safe(s.iljuDetail.wealthStyle)}</p>
+            <div class="p-2.5 rounded-lg bg-night-800 border border-line">
+              <strong class="text-moon block font-bold mb-0.5">자산 증식 스타일:</strong>
+              <p class="text-xs text-mist leading-relaxed">${safe(s.iljuDetail.wealthStyle)}</p>
             </div>
-            <div class="p-2.5 rounded-lg bg-white border border-stone-200">
-              <strong class="text-stone-900 block font-bold mb-0.5">💼 적성 직업군 & 천직:</strong>
-              <p class="text-[11px] text-stone-600 leading-relaxed">${safe(careerAdvice)}</p>
+            <div class="p-2.5 rounded-lg bg-night-800 border border-line">
+              <strong class="text-moon block font-bold mb-0.5">적성 직업군 & 천직:</strong>
+              <p class="text-xs text-mist leading-relaxed">${safe(careerAdvice)}</p>
             </div>
           </div>
 
           <!-- ⚠️ 투자 주의 리스크 관리 & 자산 방어 전략 -->
-          <div class="p-2.5 rounded-lg bg-amber-50/90 border border-amber-300 text-xs font-sans space-y-1">
-            <strong class="text-amber-950 font-serif-kr block font-bold">⚠️ 평생 재물 & 투자 리스크 관리 지침:</strong>
-            <p class="text-[11px] text-stone-700 leading-relaxed">${escapeHtml(safe(wealthAdvice))} ${riskText}</p>
+          <div class="p-2.5 rounded-lg bg-night-600 border border-line text-xs font-sans space-y-1">
+            <strong class="text-moon font-serif-kr block font-bold">평생 재물 & 투자 리스크 관리 지침:</strong>
+            <p class="text-xs text-mist leading-relaxed">${escapeHtml(safe(wealthAdvice))} ${riskText}</p>
           </div>
         </div>
       `;
@@ -3052,10 +3055,9 @@ const App = {
       const cards = this.tarotPickedCards || [];
       if (cards.length === 0) {
         box.innerHTML = `
-          <div class="p-6 text-center text-stone-600 space-y-2 font-serif-kr bg-white rounded-xl border border-dashed border-stone-300">
-            <span class="text-3xl block">🎴</span>
-            <strong class="text-sm text-stone-800 block">선택된 타로 카드가 없습니다.</strong>
-            <p class="text-xs text-stone-500 font-sans leading-relaxed">
+          <div class="p-6 text-center text-mist space-y-2 font-serif-kr bg-night-800 rounded-xl border border-dashed border-line">
+            <strong class="text-sm text-moon block">선택된 타로 카드가 없습니다.</strong>
+            <p class="text-xs text-mist font-sans leading-relaxed">
               상단 메뉴의 <strong>'🃏 3-Card 타로'</strong>에서 카드를 3장 뽑으시면<br>
               현실 직시 팩트 점괘와 과거·현재·미래 스토리 분석이 서책에 함께 포함됩니다.
             </p>
@@ -3066,9 +3068,9 @@ const App = {
       const posNames = ["과거 (Past / 원인과 배경)", "현재 (Present / 뼈아픈 직언)", "미래 (Future / 현실적 결말)"];
       box.innerHTML = `
         <div class="space-y-2.5 font-serif-kr">
-          <div class="flex items-center justify-between pb-1.5 border-b border-stone-200">
-            <span class="font-bold text-stone-900 text-sm">🃏 3-Card 대화형 타로 점괘 심층 리딩</span>
-            <span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">과거·현재·미래 스프레드</span>
+          <div class="flex items-center justify-between pb-1.5 border-b border-line">
+            <span class="font-bold text-moon text-sm">3-Card 대화형 타로 점괘 심층 리딩</span>
+            <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">과거·현재·미래 스프레드</span>
           </div>
           <div class="space-y-2">
             ${cards.map((cObj, idx) => {
@@ -3083,23 +3085,23 @@ const App = {
               const isReversed = !!c.isReversed;
 
               return `
-                <div class="p-3 rounded-xl bg-white border border-stone-200 text-xs space-y-1">
+                <div class="p-3 rounded-xl bg-night-800 border border-line text-xs space-y-1">
                   <div class="flex items-center justify-between">
                     <div>
-                      <span class="text-[10px] text-stone-500 font-bold">${posNames[idx] || `카드 ${idx+1}`}</span>
-                      <strong class="text-sm font-black text-[#8c1d1d] ml-1.5">${safe(displayName)}</strong>
+                      <span class="text-xs text-mist font-bold">${posNames[idx] || `카드 ${idx+1}`}</span>
+                      <strong class="text-sm font-black text-peach ml-1.5">${safe(displayName)}</strong>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isReversed ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${isReversed ? '🔄 역방향' : '⬆ 정방향'}</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-black ${isReversed ? 'bg-clay/60 text-peach' : 'bg-night-600 text-jade'}">${isReversed ? '🔄 역방향' : '⬆ 정방향'}</span>
                   </div>
                   ${keywords.length > 0 ? `
-                  <div class="flex flex-wrap gap-1 font-sans text-[10px]">
-                    ${keywords.map(kw => `<span class="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 font-medium">#${safe(kw)}</span>`).join("")}
+                  <div class="flex flex-wrap gap-1 font-sans text-xs">
+                    ${keywords.map(kw => `<span class="px-1.5 py-0.5 rounded bg-night-800 text-mist font-medium">#${safe(kw)}</span>`).join("")}
                   </div>
                   ` : ''}
-                  <p class="text-[11px] text-stone-700 font-sans leading-relaxed pt-0.5">${safe(summary)}</p>
-                  ${realityCheck ? `<p class="text-[11px] text-stone-600 font-sans italic bg-stone-50 p-1.5 rounded">⚡ <strong>현실 팩트 체크:</strong> ${safe(realityCheck)}</p>` : ''}
-                  <div class="p-2 rounded bg-amber-50/70 border border-amber-200 text-[11px] text-amber-950 font-sans font-medium">
-                    💡 <strong>실천 조언:</strong> ${safe(advice)}
+                  <p class="text-xs text-mist font-sans leading-relaxed pt-0.5">${safe(summary)}</p>
+                  ${realityCheck ? `<p class="text-xs text-mist font-sans italic bg-night-800 p-1.5 rounded"><strong>현실 팩트 체크:</strong> ${safe(realityCheck)}</p>` : ''}
+                  <div class="p-2 rounded bg-night-600 border border-line text-xs text-moon font-sans font-medium">
+                    <strong>실천 조언:</strong> ${safe(advice)}
                   </div>
                 </div>
               `;
@@ -3111,28 +3113,27 @@ const App = {
       const logs = this.aiChatHistory || [];
       if (logs.length === 0) {
         box.innerHTML = `
-          <div class="text-stone-600 text-center py-6 space-y-2 font-serif-kr">
-            <span class="text-2xl">🧙‍♂️</span>
-            <p class="font-bold text-stone-800 text-xs">아직 AI 도사와의 상담 이력이 없습니다.</p>
-            <p class="text-[11px] text-stone-500 font-sans">우측 상단 <strong>'🧙‍♂️ AI 명리·꿈해몽 도사'</strong> 챗봇에서 질문을 남기시면 문답 전문이 서책에 함께 포함됩니다.</p>
+          <div class="text-mist text-center py-6 space-y-2 font-serif-kr">
+            <p class="font-bold text-moon text-xs">아직 AI 도사와의 상담 이력이 없습니다.</p>
+            <p class="text-xs text-mist font-sans">우측 상단 <strong>'🧙‍♂️ AI 명리·꿈해몽 도사'</strong> 챗봇에서 질문을 남기시면 문답 전문이 서책에 함께 포함됩니다.</p>
           </div>
         `;
         return;
       }
       box.innerHTML = `
         <div class="space-y-2.5 font-serif-kr">
-          <div class="flex items-center justify-between pb-1.5 border-b border-stone-200">
-            <span class="font-bold text-stone-900 text-sm">🧙‍♂️ AI 명리·꿈해몽 도사 실시간 상담록</span>
-            <span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">총 ${logs.length}건 기록</span>
+          <div class="flex items-center justify-between pb-1.5 border-b border-line">
+            <span class="font-bold text-moon text-sm">AI 명리·꿈해몽 도사 실시간 상담록</span>
+            <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">총 ${logs.length}건 기록</span>
           </div>
           <div class="space-y-2 text-xs font-sans">
             ${logs.map((chat, idx) => `
-              <div class="p-2.5 rounded-xl ${chat.role === 'user' ? 'bg-amber-50/60 border border-amber-200 text-amber-950' : 'bg-white border border-stone-200 text-stone-800'} space-y-1">
-                <div class="flex items-center justify-between text-[10px] font-bold">
-                  <span class="${chat.role === 'user' ? 'text-amber-900' : 'text-stone-600'}">${chat.role === 'user' ? '🙋‍♂️ 내 질문' : '🧙‍♂️ AI 도사의 처방'}</span>
-                  <span class="text-stone-400 font-mono">${chat.time || ''}</span>
+              <div class="p-2.5 rounded-xl ${chat.role === 'user' ? 'bg-night-600 border border-line text-moon' : 'bg-night-800 border border-line text-moon'} space-y-1">
+                <div class="flex items-center justify-between text-xs font-bold">
+                  <span class="${chat.role === 'user' ? 'text-moon' : 'text-mist'}">${chat.role === 'user' ? '🙋‍♂️ 내 질문' : '🧙‍♂️ AI 도사의 처방'}</span>
+                  <span class="text-mist font-mono">${chat.time || ''}</span>
                 </div>
-                <p class="text-[11px] leading-relaxed whitespace-pre-wrap">${escapeHtml(safe(chat.text))}</p>
+                <p class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(safe(chat.text))}</p>
               </div>
             `).join("")}
           </div>
@@ -3144,26 +3145,26 @@ const App = {
       };
       box.innerHTML = `
         <div class="space-y-3 font-serif-kr">
-          <div class="flex items-center justify-between pb-1.5 border-b border-stone-200">
-            <span class="font-bold text-stone-900 text-sm">🐾 나만의 12지신 수호동물 파트너</span>
-            <span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">평생의 수호신</span>
+          <div class="flex items-center justify-between pb-1.5 border-b border-line">
+            <span class="font-bold text-moon text-sm">나만의 12지신 수호동물 파트너</span>
+            <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">평생의 수호신</span>
           </div>
-          <div class="p-3.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 flex items-center space-x-3.5">
+          <div class="p-3.5 rounded-xl bg-night-600 border border-line flex items-center space-x-3.5">
             <span class="text-4xl shrink-0 select-none">${mascot.emoji}</span>
             <div class="space-y-0.5">
               <div class="flex items-center space-x-1.5">
-                <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-200 text-amber-950">수호동물 ${mascot.name} ${mascot.emoji}</span>
-                <span class="text-[10px] text-stone-500 font-medium">${s ? `${escapeHtml(s.userInfo.name)}님의 평생 수호 파트너` : '나만의 수호신'}</span>
+                <span class="px-2 py-0.5 rounded text-xs font-black bg-night-600 text-moon">수호동물 ${mascot.name} ${mascot.emoji}</span>
+                <span class="text-xs text-mist font-medium">${s ? `${escapeHtml(s.userInfo.name)}님의 평생 수호 파트너` : '나만의 수호신'}</span>
               </div>
-              <p class="text-xs font-bold text-stone-900">"${s ? escapeHtml(s.userInfo.name) : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
-              <div class="p-2 rounded-lg bg-white/90 border border-amber-200 text-[11px] text-amber-950 font-sans font-medium mt-1">
-                💬 <strong>수호동물의 특별 명언:</strong> <em>${mascot.quotes ? mascot.quotes[0] : '너의 직관과 결단을 믿어봐! 오늘은 감이 최고야 ✨'}</em>
+              <p class="text-xs font-bold text-moon">"${s ? escapeHtml(s.userInfo.name) : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
+              <div class="p-2 rounded-lg bg-night-800 border border-line text-xs text-moon font-sans font-medium mt-1">
+                <strong>수호동물의 특별 명언:</strong> <em>${mascot.quotes ? mascot.quotes[0] : '너의 직관과 결단을 믿어봐! 오늘은 감이 최고야 ✨'}</em>
               </div>
             </div>
           </div>
-          <div class="p-3 rounded-xl bg-white border border-stone-200 text-xs font-sans space-y-1">
-            <strong class="text-stone-900 font-bold font-serif-kr block">🛡️ 12지신 수호동물의 수호 역할:</strong>
-            <p class="text-[11px] text-stone-600 leading-relaxed">
+          <div class="p-3 rounded-xl bg-night-800 border border-line text-xs font-sans space-y-1">
+            <strong class="text-moon font-bold font-serif-kr block">12지신 수호동물의 수호 역할:</strong>
+            <p class="text-xs text-mist leading-relaxed">
               태어난 해의 지지(地支) 기운을 바탕으로 나와 가장 깊은 영적 인연을 맺은 파트너입니다.
               마음이 흔들리거나 중요한 결정을 앞두고 있을 때, 수호동물의 맑고 총명한 기운을 상기하며 평정심을 유지하세요.
             </p>
@@ -3442,25 +3443,25 @@ const App = {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>월등재(月燈齋) 인터랙티브 명리 서책 - ${safeStr(name)}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700;900&family=Pretendard:wght@300;400;500;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap');
 
     :root {
-      --bg-paper: #fcf9f2;
-      --dancheong-red: #8c1d1d;
-      --dancheong-red-dark: #6b1515;
-      --dancheong-gold: #c59b27;
-      --dancheong-gold-light: #f5eed9;
+      --bg-paper: #f7f1dd;
+      --dancheong-red: #a83a14;
+      --dancheong-red-dark: #6b2c1a;
+      --dancheong-gold: #f27a4b;
+      --dancheong-gold-light: #f7f1dd;
       --dancheong-blue: #1e3a5f;
       --dancheong-green: #1b4d3e;
       --border-ink: #e3d5be;
-      --text-main: #231710;
-      --text-muted: #6b5c50;
+      --text-main: #0e2a30;
+      --text-muted: #4a5f62;
       --card-bg: #ffffff;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      font-family: 'IBM Plex Sans KR', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
       background-color: var(--bg-paper);
       color: var(--text-main);
       line-height: 1.6;
@@ -3469,10 +3470,10 @@ const App = {
       padding-bottom: 60px;
     }
 
-    .font-serif { font-family: 'Noto Serif KR', serif; }
+    .font-serif { font-family: 'Gowun Batang', 'Noto Serif KR', serif; }
 
     .header-banner {
-      background: linear-gradient(135deg, #1f140e 0%, #3a1a14 50%, #1f140e 100%);
+      background: linear-gradient(135deg, #0e2a30 0%, #17393f 50%, #0e2a30 100%);
       color: #f7eedc;
       padding: 30px 20px 24px;
       text-align: center;
@@ -3486,16 +3487,16 @@ const App = {
       background: linear-gradient(90deg, var(--dancheong-red), var(--dancheong-gold), var(--dancheong-green), var(--dancheong-blue));
     }
     .header-title {
-      font-family: 'Noto Serif KR', serif;
+      font-family: 'Gowun Batang', 'Noto Serif KR', serif;
       font-size: 26px;
       font-weight: 900;
-      color: #fce8bd;
+      color: #f7f1dd;
       letter-spacing: -0.5px;
       margin-bottom: 6px;
     }
     .header-sub {
       font-size: 13px;
-      color: #d6c0a0;
+      color: #b9cbc8;
       font-weight: 500;
     }
 
@@ -3521,7 +3522,7 @@ const App = {
       position: sticky;
       top: 0;
       z-index: 50;
-      background: rgba(252, 249, 242, 0.95);
+      background: rgba(247, 241, 221, 0.95);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border-ink);
       padding: 10px 0;
@@ -3549,7 +3550,7 @@ const App = {
       cursor: pointer;
       white-space: nowrap;
       transition: all 0.2s ease;
-      font-family: 'Noto Serif KR', serif;
+      font-family: 'Gowun Batang', 'Noto Serif KR', serif;
       text-decoration: none;
       display: inline-block;
       touch-action: manipulation;
@@ -3608,7 +3609,7 @@ const App = {
     }
 
     .cat-title {
-      font-family: 'Noto Serif KR', serif;
+      font-family: 'Gowun Batang', 'Noto Serif KR', serif;
       font-size: 18px;
       font-weight: 900;
       color: var(--dancheong-red);
@@ -3624,7 +3625,7 @@ const App = {
       font-weight: 700;
       padding: 3px 8px;
       border-radius: 6px;
-      font-family: 'Pretendard', sans-serif;
+      font-family: 'IBM Plex Sans KR', sans-serif;
     }
 
     .card-box {
@@ -3694,7 +3695,7 @@ const App = {
   <div style="max-width: 860px; margin: 12px auto 0; padding: 0 20px;">
     <div style="background: #fdf8ee; border: 1px solid #ebd9b8; border-radius: 10px; padding: 8px 14px; font-size: 11px; color: #78350f; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
       <span>📱 <strong>모바일 팁:</strong> 카카오톡/파일 뷰어에서 탭 전환이 안 될 땐 <strong>[전체 보기]</strong>를 누르시거나 <strong>[브라우저(Safari/Chrome)로 열기]</strong>를 선택하세요.</span>
-      <button type="button" onclick="toggleAllView(document.getElementById('toggleViewBtn'))" style="font-size: 11px; font-weight: 700; padding: 4px 10px; background: #8c1d1d; color: #fff; border: none; border-radius: 6px; cursor: pointer;">📖 전체 보기</button>
+      <button type="button" onclick="toggleAllView(document.getElementById('toggleViewBtn'))" style="font-size: 11px; font-weight: 700; padding: 4px 10px; background: #a83a14; color: #fff; border: none; border-radius: 6px; cursor: pointer;">📖 전체 보기</button>
     </div>
   </div>
 
@@ -3771,7 +3772,7 @@ const App = {
 
       ${f.twelveStage ? `
       <div class="card-box" style="background: #fdfbf7; border-color: #e7ddcd; margin-bottom: 12px;">
-        <strong style="color: #8c1d1d; font-size: 13px;">⚡ 12운성 일진 에너지: ${safeStr(f.twelveStage.name)}(${safeStr(f.twelveStage.hanja)}) · ${safeStr(f.twelveStage.badge)} (${f.twelveStage.power}점)</strong>
+        <strong style="color: #a83a14; font-size: 13px;">⚡ 12운성 일진 에너지: ${safeStr(f.twelveStage.name)}(${safeStr(f.twelveStage.hanja)}) · ${safeStr(f.twelveStage.badge)} (${f.twelveStage.power}점)</strong>
         <p style="font-size: 12px; color: #57534e; margin-top: 4px; line-height: 1.6;">${safeStr(f.twelveStage.desc)}</p>
       </div>
       ` : ''}
@@ -3871,11 +3872,11 @@ const App = {
             <td style="font-weight: bold; color: #57534e;">${getTenGodName(s.pillars.year.tenGodJi)}</td>
           </tr>
           <tr style="background: #fff;">
-            <td style="font-weight: bold; color: #8c1d1d; font-size: 11px;">12운성</td>
-            <td style="font-weight: bold; color: #8c1d1d;">${s.pillars.hour ? getPillarStage(s.pillars.day.gan.char, s.pillars.hour.ji.char) : '모름'}</td>
-            <td style="font-weight: 900; color: #8c1d1d; background: #fffbeb;">${getPillarStage(s.pillars.day.gan.char, s.pillars.day.ji.char)}</td>
-            <td style="font-weight: bold; color: #8c1d1d;">${getPillarStage(s.pillars.day.gan.char, s.pillars.month.ji.char)}</td>
-            <td style="font-weight: bold; color: #8c1d1d;">${getPillarStage(s.pillars.day.gan.char, s.pillars.year.ji.char)}</td>
+            <td style="font-weight: bold; color: #a83a14; font-size: 11px;">12운성</td>
+            <td style="font-weight: bold; color: #a83a14;">${s.pillars.hour ? getPillarStage(s.pillars.day.gan.char, s.pillars.hour.ji.char) : '모름'}</td>
+            <td style="font-weight: 900; color: #a83a14; background: #fffbeb;">${getPillarStage(s.pillars.day.gan.char, s.pillars.day.ji.char)}</td>
+            <td style="font-weight: bold; color: #a83a14;">${getPillarStage(s.pillars.day.gan.char, s.pillars.month.ji.char)}</td>
+            <td style="font-weight: bold; color: #a83a14;">${getPillarStage(s.pillars.day.gan.char, s.pillars.year.ji.char)}</td>
           </tr>
         </tbody>
       </table>
@@ -3994,7 +3995,7 @@ const App = {
         <div style="space-y: 8px;">
           ${s.missingElements.map(m => `
             <div style="padding: 10px; background: #fff; border: 1px solid var(--border-ink); border-radius: 8px; margin-bottom: 6px;">
-              <strong style="color: #8c1d1d; font-size: 12px;">${safeStr(m.name)} 기운 결핍</strong>
+              <strong style="color: #a83a14; font-size: 12px;">${safeStr(m.name)} 기운 결핍</strong>
               <p style="font-size: 11px; color: #57534e; margin-top: 2px;">${safeStr(m.desc)}</p>
               <p style="font-size: 11px; color: #047857; font-weight: bold; margin-top: 4px;">🌿 생활 개운 처방: ${safeStr(m.remedy)}</p>
             </div>
@@ -4038,7 +4039,7 @@ const App = {
           return `
             <div class="card-box" style="margin-bottom: 0;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                <strong style="font-size: 14px; color: ${isGood ? '#8c1d1d' : '#1c1917'};">${safeStr(sal.name)}</strong>
+                <strong style="font-size: 14px; color: ${isGood ? '#a83a14' : '#1c1917'};">${safeStr(sal.name)}</strong>
                 <div>
                   <span class="badge" style="background: ${isGood ? '#ecfdf5; color: #065f46;' : '#ffe4e6; color: #9f1239;'}">${safeStr(sal.type)}</span>
                   <span class="badge" style="background: #f5f5f4; color: #57534e;">${safeStr(sal.position)}</span>
@@ -4067,7 +4068,7 @@ const App = {
 
       <div class="grid-2" style="margin-bottom: 12px;">
         <div class="card-box">
-          <strong style="color: #8c1d1d; font-size: 13px; display: block; margin-bottom: 6px;">💼 천직 & 직업 적성:</strong>
+          <strong style="color: #a83a14; font-size: 13px; display: block; margin-bottom: 6px;">💼 천직 & 직업 적성:</strong>
           <p style="font-size: 12px; color: #44403c; line-height: 1.7;">${safeStr(careerAdvice)}</p>
         </div>
         <div class="card-box">
@@ -4133,7 +4134,7 @@ const App = {
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                 <div>
                   <span style="font-size: 11px; font-weight: 700; color: #78716c;">${posNames[idx] || `카드 ${idx+1}`}</span>
-                  <strong style="font-size: 15px; color: #8c1d1d; margin-left: 6px;">${safeStr(displayName)}</strong>
+                  <strong style="font-size: 15px; color: #a83a14; margin-left: 6px;">${safeStr(displayName)}</strong>
                 </div>
                 <span style="font-size: 11px; color: ${isReversed ? '#e11d48' : '#16a34a'}; font-weight: bold;">(${isReversed ? '역방향' : '정방향'})</span>
               </div>
@@ -4164,7 +4165,7 @@ const App = {
       <div style="padding: 10px 0;">
         ${aiLogs.map(item => `
           <div style="margin-bottom: 12px; padding: 12px; border-radius: 10px; background: ${item.role === 'user' ? '#fdf8ee' : '#ffffff'}; border: 1px solid var(--border-ink);">
-            <div style="font-size: 11px; font-weight: bold; color: ${item.role === 'user' ? '#8c1d1d' : '#1e3a5f'}; margin-bottom: 4px; display: flex; justify-content: space-between;">
+            <div style="font-size: 11px; font-weight: bold; color: ${item.role === 'user' ? '#a83a14' : '#1e3a5f'}; margin-bottom: 4px; display: flex; justify-content: space-between;">
               <span>${item.role === 'user' ? '🙋‍♂️ 도반의 질문' : '🧙‍♂️ AI 도사의 처방'}</span>
               <span style="color: #a8a29e; font-weight: normal;">${safeStr(item.time)}</span>
             </div>
@@ -4323,9 +4324,9 @@ ${window.location.origin}/`;
       const btn = document.getElementById(`dreamCatBtn-${c}`);
       if (btn) {
         if (c === cat) {
-          btn.className = "px-2.5 py-1 rounded-full font-bold bg-[#231710] text-[#f7d88c] whitespace-nowrap shadow-xs border border-[#b48a4e]";
+          btn.className = "px-2.5 py-1 rounded-full font-bold bg-moon text-ink whitespace-nowrap border border-moon";
         } else {
-          btn.className = "px-2.5 py-1 rounded-full font-semibold bg-stone-100 text-stone-700 hover:bg-stone-200 whitespace-nowrap border border-stone-200";
+          btn.className = "px-2.5 py-1 rounded-full font-semibold bg-night-800 text-mist hover:bg-night-600 whitespace-nowrap border border-line";
         }
       }
     });
@@ -4367,10 +4368,9 @@ ${window.location.origin}/`;
 
     if (filtered.length === 0) {
       container.innerHTML = `
-        <div class="p-8 text-center text-stone-500 font-serif-kr bg-white rounded-xl border border-dashed border-stone-300 space-y-2">
-          <span class="text-3xl block">🌙</span>
-          <strong class="text-stone-800 text-xs block">'${escapeHtml(this.currentDreamSearchQuery)}'에 일치하는 전통 꿈해몽 데이터가 없습니다.</strong>
-          <p class="text-[11px] text-stone-500 font-sans">
+        <div class="p-8 text-center text-mist font-serif-kr bg-night-800 rounded-xl border border-dashed border-line space-y-2">
+          <strong class="text-moon text-xs block">'${escapeHtml(this.currentDreamSearchQuery)}'에 일치하는 전통 꿈해몽 데이터가 없습니다.</strong>
+          <p class="text-xs text-mist font-sans">
             하단의 <strong>[🧙‍♂️ AI 도사에게 질문하기]</strong> 버튼을 누르시면<br>
             AI 명리 도사가 도반님의 꿈을 즉시 심층 분석해드립니다.
           </p>
@@ -4380,30 +4380,29 @@ ${window.location.origin}/`;
     }
 
     container.innerHTML = filtered.map(d => `
-      <div class="p-3.5 rounded-xl bg-white border border-[#e2d5c3] shadow-xs space-y-2 font-serif-kr hover:border-amber-400 transition">
+      <div class="p-3.5 rounded-xl bg-night-800 border border-line space-y-2 font-serif-kr hover:border-lamp transition">
         <div class="flex items-start justify-between gap-2">
           <div class="flex items-center space-x-2">
             <span class="text-2xl shrink-0 select-none">${d.symbol}</span>
             <div>
-              <h4 class="text-xs sm:text-sm font-bold text-stone-900">${d.title}</h4>
-              <span class="text-[10px] text-stone-500">${d.categoryName}</span>
+              <h4 class="text-xs sm:text-sm font-bold text-moon">${d.title}</h4>
+              <span class="text-xs text-mist">${d.categoryName}</span>
             </div>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 border ${d.badgeColor}">
+          <span class="px-2 py-0.5 rounded-full text-xs font-black shrink-0 border ${d.badgeColor}">
             ${d.badge}
           </span>
         </div>
-        <p class="text-[11px] text-amber-950 font-bold font-sans bg-amber-50/70 p-2 rounded-lg border border-amber-200/80 leading-relaxed">
-          ✨ <strong>핵심 해몽:</strong> ${d.summary}
+        <p class="text-xs text-moon font-bold font-sans bg-night-600 p-2 rounded-lg border border-line leading-relaxed">
+          <strong>핵심 해몽:</strong> ${d.summary}
         </p>
-        <p class="text-[11px] text-stone-600 font-sans leading-relaxed pt-0.5">
+        <p class="text-xs text-mist font-sans leading-relaxed pt-0.5">
           ${d.desc}
         </p>
-        <div class="flex items-center justify-between pt-1 border-t border-stone-100 text-[10px]">
-          <span class="text-emerald-800 font-bold font-sans">💡 실천 조언: ${d.advice}</span>
-          <button type="button" onclick="App.openAiChatWithPrompt('${d.title}에 대해 더 자세히 해몽해주세요')" class="text-[10px] text-purple-700 hover:text-purple-900 font-bold underline shrink-0 font-sans">
-            도사에게 더 묻기 ➔
-          </button>
+        <div class="flex items-center justify-between pt-1 border-t border-line text-xs">
+          <span class="text-jade font-bold font-sans">실천 조언: ${d.advice}</span>
+          <button type="button" onclick="App.openAiChatWithPrompt('${d.title}에 대해 더 자세히 해몽해주세요')" class="text-xs text-glow hover:text-white font-bold underline shrink-0 font-sans">
+            도사에게 더 묻기</button>
         </div>
       </div>
     `).join("");
@@ -4428,9 +4427,9 @@ ${window.location.origin}/`;
       const btn = document.getElementById(`moodBtn-${k}`);
       if (btn) {
         if (k === moodKey) {
-          btn.className = "mood-weather-btn p-2 rounded-xl border-2 border-[#8c1d1d] bg-amber-100/90 shadow-sm ring-1 ring-[#8c1d1d] transition flex flex-col items-center justify-center space-y-0.5";
+          btn.className = "mood-weather-btn p-2 rounded-xl border-2 border-line bg-night-600 ring-1 ring-lamp transition flex flex-col items-center justify-center space-y-0.5";
         } else {
-          btn.className = "mood-weather-btn p-2 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition flex flex-col items-center justify-center space-y-0.5";
+          btn.className = "mood-weather-btn p-2 rounded-xl border-2 border-line bg-night-800 hover:border-lamp transition flex flex-col items-center justify-center space-y-0.5";
         }
       }
     });
@@ -4445,47 +4444,46 @@ ${window.location.origin}/`;
     if (!data) return;
 
     box.innerHTML = `
-      <div class="flex items-center justify-between pb-2 border-b border-amber-300">
+      <div class="flex items-center justify-between pb-2 border-b border-line">
         <div class="flex items-center space-x-2">
           <span class="text-2xl">${data.emoji}</span>
           <div>
-            <h4 class="text-sm font-black text-amber-950">${data.name}</h4>
-            <span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-2 py-0.5 rounded">${data.element}</span>
+            <h4 class="text-sm font-black text-moon">${data.name}</h4>
+            <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">${data.element}</span>
           </div>
         </div>
-        <span class="text-[10px] text-stone-500 font-sans">감정 조율 처방</span>
+        <span class="text-xs text-mist font-sans">감정 조율 처방</span>
       </div>
 
-      <div class="p-2.5 rounded-xl bg-white/90 border border-amber-200 text-xs font-sans text-stone-700 leading-relaxed">
+      <div class="p-2.5 rounded-xl bg-night-800 border border-line text-xs font-sans text-mist leading-relaxed">
         <strong>마음 상태 진단:</strong> ${data.stateDesc}
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-sans">
-        <div class="p-2.5 rounded-xl bg-white border border-stone-200 space-y-1">
-          <strong class="text-amber-950 block text-[11px] font-bold">🍵 추천 힐링 차 & 음식:</strong>
-          <p class="text-[11px] text-stone-700">${data.prescription.tea}</p>
+        <div class="p-2.5 rounded-xl bg-night-800 border border-line space-y-1">
+          <strong class="text-moon block text-xs font-bold">추천 힐링 차 & 음식:</strong>
+          <p class="text-xs text-mist">${data.prescription.tea}</p>
         </div>
-        <div class="p-2.5 rounded-xl bg-white border border-stone-200 space-y-1">
-          <strong class="text-amber-950 block text-[11px] font-bold">🎨 마음 밸런스 행운 컬러:</strong>
-          <p class="text-[11px] text-stone-700">${data.prescription.color}</p>
+        <div class="p-2.5 rounded-xl bg-night-800 border border-line space-y-1">
+          <strong class="text-moon block text-xs font-bold">마음 밸런스 행운 컬러:</strong>
+          <p class="text-xs text-mist">${data.prescription.color}</p>
         </div>
       </div>
 
-      <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-sans space-y-1">
-        <strong class="text-emerald-950 block text-[11px] font-bold">🧘 마음 챙김 실천 행동:</strong>
-        <p class="text-[11px] text-emerald-900 leading-relaxed">${data.prescription.action}</p>
+      <div class="p-2.5 rounded-xl bg-night-600 border border-line text-xs font-sans space-y-1">
+        <strong class="text-jade block text-xs font-bold">마음 챙김 실천 행동:</strong>
+        <p class="text-xs text-jade leading-relaxed">${data.prescription.action}</p>
       </div>
 
-      <div class="p-3 rounded-xl bg-gradient-to-r from-amber-100 to-orange-100 border border-amber-300 text-xs font-serif-kr space-y-1">
-        <span class="text-[10px] font-black text-amber-900 block">✨ 오늘의 마음 치유 긍정 확언 (Daily Affirmation):</span>
-        <p class="text-xs text-amber-950 font-bold leading-relaxed italic">"${data.prescription.affirmation}"</p>
+      <div class="p-3 rounded-xl bg-night-600 border border-line text-xs font-serif-kr space-y-1">
+        <span class="text-xs font-black text-moon block">오늘의 마음 치유 긍정 확언 (Daily Affirmation):</span>
+        <p class="text-xs text-moon font-bold leading-relaxed italic">"${data.prescription.affirmation}"</p>
       </div>
 
       <div class="pt-1 flex items-center justify-between text-xs font-sans">
-        <span class="text-[11px] text-stone-500">마음이 버거울 땐 혼자 앓지 마세요.</span>
-        <button type="button" onclick="App.openAiChatWithPrompt('오늘 제 기분이 [${data.name}] 상태인데, 마음을 편안하게 다스릴 수 있는 따뜻한 위로와 조언 부탁드립니다.')" class="px-3 py-1.5 rounded-lg bg-[#231710] text-[#f7d88c] font-bold text-[11px] hover:bg-[#362419] transition flex items-center space-x-1 shadow-xs">
-          <span>🧙‍♂️</span>
-          <span>도사에게 위로받기 ➔</span>
+        <span class="text-xs text-mist">마음이 버거울 땐 혼자 앓지 마세요.</span>
+        <button type="button" onclick="App.openAiChatWithPrompt('오늘 제 기분이 [${data.name}] 상태인데, 마음을 편안하게 다스릴 수 있는 따뜻한 위로와 조언 부탁드립니다.')" class="px-3 py-1.5 rounded-lg bg-moon text-ink font-bold text-xs hover:bg-white transition flex items-center space-x-1 ">
+          <span>도사에게 위로받기</span>
         </button>
       </div>
     `;
@@ -4639,39 +4637,39 @@ ${window.location.origin}/`;
 
     if (gridEl) {
       if (slice.length === 0) {
-        gridEl.innerHTML = `<div class="col-span-2 p-6 text-center text-stone-400">아직 등록된 소원이 없습니다.</div>`;
+        gridEl.innerHTML = `<div class="col-span-2 p-6 text-center text-mist">아직 등록된 소원이 없습니다.</div>`;
       } else {
         gridEl.innerHTML = slice.map((w, idx) => {
           const isCheered = cheeredIds.includes(w.id);
           const itemNo = safeOffset + idx + 1;
           return `
-            <div class="p-3.5 rounded-xl bg-[#26180f] border ${w.fulfilled ? "border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.25)]" : "border-[#5b3a1c]"} flex flex-col justify-between gap-2.5">
+            <div class="p-3.5 rounded-xl bg-night-900 border ${w.fulfilled ? "border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.25)]" : "border-[#5b3a1c]"} flex flex-col justify-between gap-2.5">
               <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-[11px]">
+                <div class="flex items-center justify-between text-xs">
                   <div class="flex items-center space-x-1.5">
-                    <span class="px-1.5 py-0.5 rounded bg-[#18100b] text-amber-400 font-mono text-[10px] border border-amber-900">#${itemNo}</span>
-                    <span class="px-2 py-0.5 rounded bg-[#362419] text-amber-200 font-bold text-[10px]">${escapeHtml(w.category || "소원")}</span>
-                    <span class="text-stone-200 font-bold">${escapeHtml(w.author || "익명의 도반")}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-night-900 text-glow font-mono text-xs border border-line">#${itemNo}</span>
+                    <span class="px-2 py-0.5 rounded bg-moon text-ink font-bold text-xs">${escapeHtml(w.category || "소원")}</span>
+                    <span class="text-moon font-bold">${escapeHtml(w.author || "익명의 도반")}</span>
                   </div>
-                  <span class="text-stone-400 text-[10px] font-mono">${escapeHtml(w.date)}</span>
+                  <span class="text-mist text-xs font-mono">${escapeHtml(w.date)}</span>
                 </div>
-                <p class="text-xs text-[#fff6df] font-serif-kr leading-relaxed">
+                <p class="text-xs text-moon font-serif-kr leading-relaxed">
                   "${escapeHtml(w.text)}"
                 </p>
                 ${
                   w.fulfilled
-                    ? `<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-400/60 text-[11px] text-amber-200">
-                         🎊 <strong>[소원 성취]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}"
+                    ? `<div class="p-2 rounded-lg bg-lamp border border-lamp text-xs text-ink">
+                         <strong>[소원 성취]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}"
                        </div>`
                     : ""
                 }
               </div>
-              <div class="flex items-center justify-between pt-1.5 border-t border-stone-800/80">
-                <span class="text-[10px] text-stone-400">${w.fulfilled ? "🌟 성취된 소원" : "🏮 간절한 소원"}</span>
-                <button type="button" onclick="App.cheerWish(${Number(w.id)})" class="px-3 py-1 rounded-full ${isCheered ? "bg-[#991b1b] border-amber-400 text-[#fef08a]" : "bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 text-stone-200"} border text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer">
+              <div class="flex items-center justify-between pt-1.5 border-t border-line">
+                <span class="text-xs text-mist">${w.fulfilled ? "🌟 성취된 소원" : "🏮 간절한 소원"}</span>
+                <button type="button" onclick="App.cheerWish(${Number(w.id)})" class="px-3 py-1 rounded-full ${isCheered ? "bg-[#991b1b] border-amber-400 text-[#fef08a]" : "bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 text-stone-200"} border text-xs font-bold flex items-center space-x-1 transition cursor-pointer">
                   <span>${isCheered ? "❤️" : "🙏"}</span>
                   <span>${isCheered ? "응원 완료" : "응원하기"}</span>
-                  <span class="ml-1 px-1.5 py-0.2 rounded-full bg-[#140c07] text-amber-300 font-mono text-[10px]">${w.cheers || 1}</span>
+                  <span class="ml-1 px-1.5 py-0.2 rounded-full bg-night-900 text-glow font-mono text-xs">${w.cheers || 1}</span>
                 </button>
               </div>
             </div>
@@ -4699,17 +4697,17 @@ ${window.location.origin}/`;
       }
 
       pagEl.innerHTML = `
-        <div class="text-[11px] text-[#d6c0a0] font-mono">
+        <div class="text-xs text-glow font-mono">
           페이지 <strong>${currentPage} / ${totalPages}</strong> (offset: <strong>${safeOffset}</strong> · limit: <strong>8</strong> · 표시: ${total === 0 ? 0 : safeOffset + 1}~${safeOffset + slice.length} / 총 ${total}개)
         </div>
         <div class="flex items-center space-x-1.5">
           <button type="button" onclick="App.renderHomeCommunityWishes(${prevOffset})" ${safeOffset === 0 ? "disabled" : ""}
-            class="px-2.5 py-1 rounded-lg bg-[#26180f] text-stone-200 border border-stone-700 text-xs font-bold ${safeOffset === 0 ? "opacity-40 cursor-not-allowed" : "hover:border-amber-500 cursor-pointer"}">
+            class="px-2.5 py-1 rounded-lg bg-moon text-ink border border-moon text-xs font-bold ${safeOffset === 0 ? "opacity-40 cursor-not-allowed" : "hover:border-amber-500 cursor-pointer"}">
             ◀ 이전 8개
           </button>
           ${pageBtns}
           <button type="button" onclick="App.renderHomeCommunityWishes(${nextOffset})" ${safeOffset >= maxOffset ? "disabled" : ""}
-            class="px-2.5 py-1 rounded-lg bg-[#26180f] text-stone-200 border border-stone-700 text-xs font-bold ${safeOffset >= maxOffset ? "opacity-40 cursor-not-allowed" : "hover:border-amber-500 cursor-pointer"}">
+            class="px-2.5 py-1 rounded-lg bg-moon text-ink border border-moon text-xs font-bold ${safeOffset >= maxOffset ? "opacity-40 cursor-not-allowed" : "hover:border-amber-500 cursor-pointer"}">
             다음 8개 ▶
           </button>
         </div>
@@ -4754,9 +4752,9 @@ ${window.location.origin}/`;
       const btn = document.getElementById(`wishCat-${c}`);
       if (btn) {
         if (c === cat) {
-          btn.className = "wish-cat-btn py-2 px-1 rounded-lg border border-amber-500 bg-[#362419] text-amber-200 font-bold";
+          btn.className = "wish-cat-btn py-2 px-1 rounded-lg border border-moon bg-moon text-ink font-bold";
         } else {
-          btn.className = "wish-cat-btn py-2 px-1 rounded-lg border border-stone-700 bg-[#231710] text-stone-300 font-medium hover:border-amber-700";
+          btn.className = "wish-cat-btn py-2 px-1 rounded-lg border border-line bg-night-900 text-mist font-medium hover:border-lamp";
         }
       }
     });
@@ -4893,9 +4891,9 @@ ${window.location.origin}/`;
       const content = document.getElementById(`wishTabContent-${t}`);
       if (btn) {
         if (t === tab) {
-          btn.className = "px-3.5 py-1.5 rounded-lg font-bold bg-[#8c1d1d] text-[#ffe8b3] border border-[#d4a359] shadow transition cursor-pointer";
+          btn.className = "px-3.5 py-1.5 rounded-lg font-bold bg-lamp text-ink border border-lamp transition cursor-pointer";
         } else {
-          btn.className = "px-3.5 py-1.5 rounded-lg font-semibold bg-[#24160f] text-stone-300 hover:text-white border border-stone-700 transition cursor-pointer";
+          btn.className = "px-3.5 py-1.5 rounded-lg font-semibold bg-moon text-ink border border-moon transition cursor-pointer";
         }
       }
       if (content) {
@@ -4937,36 +4935,36 @@ ${window.location.origin}/`;
 
     if (bannerEl && topWish) {
       bannerEl.innerHTML = `
-        <div class="flex items-center justify-between text-xs font-bold text-[#fde047] mb-2 flex-wrap gap-1">
+        <div class="flex items-center justify-between text-xs font-bold text-glow mb-2 flex-wrap gap-1">
           <div class="flex items-center space-x-1.5">
             <span class="text-base animate-bounce">👑</span>
             <span class="font-serif-kr tracking-wide">월등재(月燈齋) 주간 최다 응원 1위 연등 · 명예의 전당</span>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full bg-[#8c1d1d] text-[#ffe8b3] text-[10px] border border-[#d4a359] font-mono shadow-xs">
+          <span class="px-2.5 py-0.5 rounded-full bg-lamp text-ink text-xs border border-lamp font-mono ">
             🙏 도반 ${topWish.cheers}명의 응원
           </span>
         </div>
         
-        <div class="p-3 rounded-xl bg-[#140b07]/90 border border-amber-500/50 mb-2.5 shadow-sm">
-          <div class="flex items-center justify-between text-[11px] mb-1">
-            <span class="font-bold text-[#fde68a] flex items-center space-x-1">
+        <div class="p-3 rounded-xl bg-night-900/90 border border-line mb-2.5 ">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-glow flex items-center space-x-1">
               <span class="text-xs">🏮</span>
               <span>[${escapeHtml(topWish.category)}] ${escapeHtml(topWish.author)} 님의 소원</span>
             </span>
-            <span class="text-stone-400 text-[10px] font-mono">${escapeHtml(topWish.date)}</span>
+            <span class="text-mist text-xs font-mono">${escapeHtml(topWish.date)}</span>
           </div>
-          <p class="text-xs sm:text-sm font-serif-kr text-[#fff6df] leading-relaxed font-bold">
+          <p class="text-xs sm:text-sm font-serif-kr text-moon leading-relaxed font-bold">
             "${escapeHtml(topWish.text)}"
           </p>
         </div>
 
-        <div class="flex items-start space-x-2.5 text-[11px] text-amber-200 bg-[#7c1d1d]/40 p-2.5 rounded-xl border border-amber-500/40">
+        <div class="flex items-start space-x-2.5 text-xs text-ink bg-lamp p-2.5 rounded-xl border border-lamp">
           <span class="text-base shrink-0 mt-0.5">🌟</span>
           <div class="leading-relaxed font-sans">
-            <p class="font-bold text-[#fef08a] mb-0.5">
+            <p class="font-bold text-glow mb-0.5">
               소원연등 1위 소원은 [${escapeHtml(topWish.author)}] 님의 소원입니다!
             </p>
-            <p class="text-amber-100/90 text-[10.5px]">
+            <p class="text-glow text-[10.5px]">
               월등재 도반들의 따뜻한 마음과 간절한 기도가 모여 은하수 하늘을 가장 환하게 밝혔습니다. 소원이 기적처럼 이루어지시길 월등재이 온 마음을 다해 간절히 응원합니다! 🏮✨
             </p>
           </div>
@@ -4988,22 +4986,22 @@ ${window.location.origin}/`;
         const isCheered = cheeredIds.includes(w.id);
         const isTop = w.id === topWish.id;
         return `
-          <div class="p-3 rounded-xl bg-[#24160f] border ${isTop ? 'border-amber-500/80 shadow-[0_0_12px_rgba(245,158,11,0.2)]' : 'border-stone-800'} flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 transition hover:border-amber-700">
+          <div class="p-3 rounded-xl bg-night-900 border ${isTop ? 'border-line shadow-[0_0_12px_rgba(245,158,11,0.2)]' : 'border-line'} flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 transition hover:border-lamp">
             <div class="space-y-1 flex-1">
-              <div class="flex items-center space-x-2 text-[11px]">
-                ${isTop ? '<span class="text-xs font-bold text-amber-400">👑 1위</span>' : `<span class="text-[10px] text-stone-500 font-mono">${idx + 1}위</span>`}
-                <span class="px-2 py-0.5 rounded-md bg-[#362419] text-amber-300 font-bold border border-amber-900 text-[10px]">${escapeHtml(w.category)}</span>
-                <span class="text-stone-300 font-semibold">${escapeHtml(w.author)}</span>
-                <span class="text-stone-500 text-[10px] font-mono">${escapeHtml(w.date)}</span>
+              <div class="flex items-center space-x-2 text-xs">
+                ${isTop ? '<span class="text-xs font-bold text-glow">👑 1위</span>' : `<span class="text-xs text-mist font-mono">${idx + 1}위</span>`}
+                <span class="px-2 py-0.5 rounded-md bg-moon text-ink font-bold border border-moon text-xs">${escapeHtml(w.category)}</span>
+                <span class="text-mist font-semibold">${escapeHtml(w.author)}</span>
+                <span class="text-mist text-xs font-mono">${escapeHtml(w.date)}</span>
               </div>
-              <p class="text-xs text-amber-100/90 font-serif-kr leading-relaxed">
+              <p class="text-xs text-glow font-serif-kr leading-relaxed">
                 "${escapeHtml(w.text)}"
               </p>
             </div>
-            <button type="button" onclick="App.cheerWish(${Number(w.id)})" class="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 rounded-full ${isCheered ? 'bg-[#991b1b] border-amber-400 text-[#fef08a]' : 'bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 hover:border-amber-600 text-stone-200'} border text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer">
+            <button type="button" onclick="App.cheerWish(${Number(w.id)})" class="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 rounded-full ${isCheered ? 'bg-lamp border-lamp text-ink' : 'bg-lamp hover:bg-lamp-bright border-lamp hover:border-lamp text-ink'} border text-xs font-bold transition active:scale-95 cursor-pointer">
               <span>${isCheered ? '❤️' : '🙏'}</span>
               <span>${isCheered ? '응원 완료' : '응원하기'}</span>
-              <span class="px-1.5 py-0.2 rounded-full bg-[#180e08] text-amber-300 text-[10px] font-mono ml-0.5">${w.cheers}</span>
+              <span class="px-1.5 py-0.2 rounded-full bg-night-900 text-glow text-xs font-mono ml-0.5">${w.cheers}</span>
             </button>
           </div>
         `;
@@ -5046,7 +5044,7 @@ ${window.location.origin}/`;
     const skyText = document.getElementById("wishSkyText");
     if (skyText) {
       skyText.textContent = `✨ [${wish.author}] 님께 따뜻한 응원을 보냈습니다! 서로를 축원하는 마음에 큰 복(福)이 함께합니다.`;
-      skyText.className = "z-10 text-[11px] text-emerald-300 font-bold font-serif-kr mt-1 animate-pulse";
+      skyText.className = "z-10 text-xs text-jade font-bold font-serif-kr mt-1 animate-pulse";
     }
   },
 
@@ -5081,7 +5079,7 @@ ${window.location.origin}/`;
     }
     if (skyText) {
       skyText.textContent = "소원 연등이 은하수 밤하늘을 타고 별똥별 사이로 높이 날아오릅니다... ✨";
-      skyText.className = "z-10 text-[11px] text-amber-300 font-bold animate-pulse font-serif-kr mt-1";
+      skyText.className = "z-10 text-xs text-glow font-bold animate-pulse font-serif-kr mt-1";
     }
 
     if (window.confetti) {
@@ -5128,7 +5126,7 @@ ${window.location.origin}/`;
       }
       if (skyText) {
         skyText.textContent = `도반 [${authorName}] 님의 소원 연등이 밤하늘에 닿았습니다. 모두의 응원과 함께 반드시 이루어집니다 🏮`;
-        skyText.className = "z-10 text-[11px] text-emerald-300 font-bold font-serif-kr mt-1";
+        skyText.className = "z-10 text-xs text-jade font-bold font-serif-kr mt-1";
       }
       this.switchWishTab("plaza");
       this.renderWishPlaza();
@@ -5149,25 +5147,25 @@ ${window.location.origin}/`;
     if (myCountBadge) myCountBadge.textContent = wishes.length;
 
     if (wishes.length === 0) {
-      container.innerHTML = `<div class="text-stone-500 py-4 text-center text-xs">아직 내가 띄운 소원 연등이 없습니다. [✍️ 내 소원 연등 띄우기]에서 첫 소원을 밤하늘에 올려보세요!</div>`;
+      container.innerHTML = `<div class="text-mist py-4 text-center text-xs">아직 내가 띄운 소원 연등이 없습니다. [✍️ 내 소원 연등 띄우기]에서 첫 소원을 밤하늘에 올려보세요!</div>`;
       return;
     }
 
     container.innerHTML = wishes.map(w => `
-      <div class="p-3 rounded-xl bg-[#24160f] border border-amber-900/80 flex items-start justify-between gap-2.5">
+      <div class="p-3 rounded-xl bg-night-900 border border-line flex items-start justify-between gap-2.5">
         <div class="space-y-1 flex-1">
-          <div class="flex items-center space-x-2 text-[11px]">
-            <span class="text-amber-400 font-bold text-[10px] mr-1.5">[${escapeHtml(w.category)}]</span>
-            <span class="text-stone-300 font-medium">${escapeHtml(w.author || '나의 소원')}</span>
-            <span class="text-stone-500 text-[10px] font-mono">${escapeHtml(w.date)}</span>
+          <div class="flex items-center space-x-2 text-xs">
+            <span class="text-glow font-bold text-xs mr-1.5">[${escapeHtml(w.category)}]</span>
+            <span class="text-mist font-medium">${escapeHtml(w.author || '나의 소원')}</span>
+            <span class="text-mist text-xs font-mono">${escapeHtml(w.date)}</span>
           </div>
-          <p class="text-xs text-stone-200 font-serif-kr">${escapeHtml(w.text)}</p>
+          <p class="text-xs text-moon font-serif-kr">${escapeHtml(w.text)}</p>
         </div>
         <div class="shrink-0 flex items-center space-x-1.5">
-          <span class="px-2.5 py-1 rounded-full bg-[#180e08] border border-amber-900 text-amber-300 text-[10px] font-mono">
+          <span class="px-2.5 py-1 rounded-full bg-night-900 border border-line text-glow text-xs font-mono">
             ❤️ 응원 ${w.cheers || 1}
           </span>
-          <button type="button" onclick="App.deleteMyWish(${Number(w.id)})" class="px-2.5 py-1 rounded-full bg-[#450a0a] hover:bg-[#7f1d1d] border border-red-500/70 text-red-200 text-[10px] font-bold transition cursor-pointer">
+          <button type="button" onclick="App.deleteMyWish(${Number(w.id)})" class="px-2.5 py-1 rounded-full bg-clay hover:bg-night-600 border border-line text-peach text-xs font-bold transition cursor-pointer">
             🗑️ 삭제
           </button>
         </div>

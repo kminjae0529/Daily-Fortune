@@ -39,7 +39,7 @@ public class SajuService {
                                       Integer hour, Integer minute,
                                       Boolean isTimeUnknown, Boolean timeCorrectionApplied) {
         validatePerson(name, gender, year, month, day);
-        return userRepository.findByNameAndBirthYearAndBirthMonthAndBirthDay(name, year, month, day)
+        return userRepository.findFirstByNameAndBirthYearAndBirthMonthAndBirthDayOrderByIdAsc(name, year, month, day)
                 .map(existingUser -> {
                     existingUser.setGender(gender);
                     existingUser.setBirthType(birthType != null ? birthType : "SOLAR");
@@ -154,7 +154,7 @@ public class SajuService {
 
         LocalDate date = req.getFortuneDate() != null ? req.getFortuneDate() : LocalDate.now();
 
-        DailyFortuneEntity fortune = dailyFortuneRepository.findByUserIdAndFortuneDate(user.getId(), date)
+        DailyFortuneEntity fortune = dailyFortuneRepository.findFirstByUserIdAndFortuneDateOrderByIdAsc(user.getId(), date)
                 .orElseGet(() -> DailyFortuneEntity.builder()
                         .user(user)
                         .fortuneDate(date)
@@ -305,7 +305,7 @@ public class SajuService {
      * 해당 사용자의 500원 사주 리포트 결제 완료 여부 조회 (재열람 보장)
      */
     public PaymentResponseDto getLatestPaidPayment(String name, Integer year, Integer month, Integer day) {
-        return userRepository.findByNameAndBirthYearAndBirthMonthAndBirthDay(name, year, month, day)
+        return userRepository.findFirstByNameAndBirthYearAndBirthMonthAndBirthDayOrderByIdAsc(name, year, month, day)
                 .flatMap(u -> paymentRepository.findFirstByUserIdAndPaymentStatusOrderByPaidAtDesc(u.getId(), "PAID"))
                 .map(this::toPaymentResponseDto)
                 .orElse(null);
