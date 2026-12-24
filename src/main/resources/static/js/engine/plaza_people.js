@@ -462,7 +462,11 @@ window.PlazaPeople = (() => {
       const body = new THREE.Group();
       body.scale.setScalar(look.size || 1);
       this.body = body;
-      const mat = A.outdoor(A.std({ map: faceTexture(look), roughness: 0.86, vertexColors: true, skinning: true, envMapIntensity: 0.35 }), { key: "person", fragHead: "#define DRY\n" });
+      this.thin = { value: 0 }; // 카메라 앞을 가릴 때 옅어지는 정도(1이면 보이지 않는다)
+      const mat = A.outdoor(A.std({ map: faceTexture(look), roughness: 0.86, vertexColors: true, skinning: true, envMapIntensity: 0.35 }), {
+        key: "person", uniforms: { uThin: this.thin }, fragHead: "#define DRY\nuniform float uThin;\n",
+        color: "if (uThin > .004 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < uThin) discard;"
+      });
       this.mesh = new THREE.SkinnedMesh(bodyGeometry(look, near), mat);
       this.mesh.castShadow = !A.LOW; // 폰에서는 발밑 그늘만 둔다
       this.mesh.receiveShadow = true;
@@ -529,7 +533,7 @@ window.PlazaPeople = (() => {
       if (this.umb) {
         const u = this.umb, want = this.wantR ? 1 : 0;
         u.open += clamp(want - u.open, -dt * 2.6, dt * 2.6);
-        u.group.visible = this.holdR > 0.04;
+        u.group.visible = this.holdR > 0.04 && this.thin.value < 0.5;
         if (u.group.visible) {
           const h = this.bones[ARM_R + 2].position, e = smooth(0, 1, u.open);
           a0.set(lerp(-0.35, 0.02, e) - h.x, 1.42, lerp(0.5, -0.03, e) - h.z).normalize();
@@ -540,7 +544,7 @@ window.PlazaPeople = (() => {
       }
       if (this.phone) {
         const on = this.act === "photo" && this.t > this.fade * 0.8;
-        this.phone.visible = on;
+        this.phone.visible = on && this.thin.value < 0.5;
         if (on) {
           const l = this.bones[ARM_L + 2].position, r = this.bones[ARM_R + 2].position;
           this.phone.position.copy(l).add(r).multiplyScalar(0.5).add(a0.set(0, 0.13, 0.02));

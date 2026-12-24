@@ -4,7 +4,7 @@
  * 이 파일은 움직임과 시점, 날씨, 소원을 맡는다.
  */
 (() => {
-  const { LOW, V3, clamp, lerp, smooth, lin, U } = window.PlazaArt;
+  const { LOW, SOFT, V3, clamp, lerp, smooth, lin, U } = window.PlazaArt;
   const { World, HALL, PAGODA, LAMP, POND, PINES, POSTS, HAETAE, wishColor } = window.PlazaWorld;
   const { Person, LOOKS } = window.PlazaPeople;
 
@@ -140,7 +140,7 @@
 
     async build(onStep) {
       if (!this.renderer) {
-        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !SOFT, powerPreference: "high-performance" });
         const R = this.renderer;
         R.shadowMap.enabled = true;
         R.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -149,7 +149,7 @@
         R.toneMapping = THREE.ACESFilmicToneMapping;
         R.toneMappingExposure = 1;
         R.physicallyCorrectLights = true;
-        this.ratio = Math.min(window.devicePixelRatio || 1, LOW ? 1.6 : 1.75);
+        this.ratio = SOFT ? 0.7 : Math.min(window.devicePixelRatio || 1, LOW ? 1.6 : 1.75);
         // 다른 앱을 오래 쓰다 돌아오면 폰이 그래픽을 거두어 가기도 한다
         this.canvas.addEventListener("webglcontextlost", (e) => {
           if (e.target !== this.canvas) return;
@@ -2183,6 +2183,18 @@
       this.camera.lookAt(look);
     }
 
+    /** 카메라 바로 앞에 서거나 나를 가리는 사람은 옅게 보인다 */
+    clearView(dt) {
+      const c = this.camera.position, p = this.player, lx = p.x - c.x, lz = p.z - c.z, far = Math.hypot(lx, lz) || 1, k = 1 - Math.exp(-dt * 8);
+      const thin = (person, want) => { person.thin.value += (want - person.thin.value) * k; };
+      thin(this.me, smooth(2, 1.1, far) * smooth(p.y + 4.2, p.y + 3.2, c.y));
+      this.otherUsers.forEach((u) => {
+        const dx = u.x - c.x, dz = u.z - c.z, along = (dx * lx + dz * lz) / far, off = Math.abs(dx * lz - dz * lx) / far;
+        const near = smooth(2.8, 1.7, Math.hypot(dx, dz)), hide = !p.isGreeting && along > 0 && along < far - 0.8 ? smooth(0.95, 0.5, off) * 0.88 : 0;
+        thin(u.person, Math.max(near, hide) * smooth(u.y + 4.2, u.y + 3.2, c.y)); // 위에서 내려다볼 때는 그대로 둔다
+      });
+    }
+
     /** 장면이 바뀌었으니 카메라를 바로 옮긴다 */
     snapCamera() {
       this.eye = this.lookTarget = null;
@@ -2200,6 +2212,7 @@
       this.animatePlayer(dt);
       this.updateOtherUsers(dt);
       this.placeCamera(dt);
+      this.clearView(dt);
       this.updateWeather(dt, t);
       this.updateLaunch(dt, t);
       this.updateLanterns(dt, t);

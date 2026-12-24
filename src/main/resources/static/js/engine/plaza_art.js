@@ -3,8 +3,17 @@
  * 그림 파일을 따로 받지 않고 모두 코드로 만든다. 길이는 1 = 약 65cm(어른 키 2.6)로 잡는다.
  */
 window.PlazaArt = (() => {
-  // 폰과 태블릿은 무늬 크기와 도형 수를 줄여 그린다
-  const LOW = window.matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency || 8) <= 2;
+  /** 그래픽 장치 없이 계산으로만 그리는 기기인가(가상 PC, 그래픽 가속을 끈 브라우저) */
+  const SOFT = (() => {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl"), info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), lose = gl.getExtension("WEBGL_lose_context");
+      if (lose) lose.loseContext();
+      return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(name);
+    } catch (e) { return false; }
+  })();
+  /** 폰과 느린 기기에서는 가벼운 구성을 쓴다 */
+  const LOW = SOFT || window.matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency || 8) <= 2;
 
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -385,7 +394,7 @@ window.PlazaArt = (() => {
         .replace("#include <project_vertex>", "#include <project_vertex>\n" + WORLD);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform float uTime, uSnow, uWet, uPoolK;\nuniform sampler2D uNoise, uPool;\n" + VARY + (extra.fragHead || ""))
-        .replace("#include <color_fragment>", "#include <color_fragment>\n" + WEATHER + (extra.color || ""))
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + WEATHER + "\n" + (extra.color || ""))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + ROUGH)
         .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifdef LEAF\nnormal = normalize(vNormal); geometryNormal = normal;\n#endif")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, geometryNormal, max(pool_, snow_ * .75)));")
@@ -890,5 +899,5 @@ window.PlazaArt = (() => {
     }
   }
 
-  return { LOW, V3, clamp, lerp, smooth, lin, rng, fbm, canvas, paint, texture, normalTexture, tex, mat, std, outdoor, paper, sway, U, Batch, many, between, F, sculpt, plaque, glowTexture, glows, pool, setup };
+  return { LOW, SOFT, V3, clamp, lerp, smooth, lin, rng, fbm, canvas, paint, texture, normalTexture, tex, mat, std, outdoor, paper, sway, U, Batch, many, between, F, sculpt, plaque, glowTexture, glows, pool, setup };
 })();
