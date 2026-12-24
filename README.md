@@ -9,7 +9,7 @@
 ![Tests](https://img.shields.io/badge/Tests-Java%2024%20%2B%20JS%2012-204950?style=for-the-badge)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-woldeungjae.onrender.com-F27A4B?style=for-the-badge)](https://woldeungjae.onrender.com)
 
-**🌐 바로 써 보기 → [woldeungjae.onrender.com](https://woldeungjae.onrender.com)**
+**🌐 바로 써 보기 → [woldeungjae.onrender.com](https://woldeungjae.onrender.com)**<br />
 로그인 없이 바로 쓸 수 있습니다. 무료 서버라 한동안 접속이 없으면 잠들며, 다시 깨어나는 데 1~2분 걸릴 수 있습니다.
 
 <p align="center">
@@ -81,15 +81,34 @@ cd Daily-Fortune && ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 
 ## 2. 🎬 주요 화면
 
-폰 화면 기준입니다. 이름과 생년월일은 예시입니다.
+폰 화면 기준이며, 누르면 크게 볼 수 있습니다. 이름과 생년월일은 예시입니다.
 
-| 첫 화면 | 오늘의 운세 | 사주 여덟 글자 | 앞으로의 방향 |
-| :---: | :---: | :---: | :---: |
-| <img src="assets/screens/01-home.jpg" width="190" alt="첫 화면: 달 위에 오늘의 간지와 음력 날짜, 아래에 입력 칸" /> | <img src="assets/screens/02-daily.jpg" width="190" alt="오늘의 운세: 오늘의 지수와 네 가지 운" /> | <img src="assets/screens/03-saju.jpg" width="190" alt="사주 원국: 네 기둥 여덟 글자" /> | <img src="assets/screens/04-daeun.jpg" width="190" alt="앞으로의 방향: 어울리는 진로와 실천 전략" /> |
-| **오행 균형** | **궁합** | **타로 세 장** | **꿈해몽** |
-| <img src="assets/screens/05-element.jpg" width="190" alt="오행 균형: 다섯 기운의 비율과 체질 풀이" /> | <img src="assets/screens/06-match.jpg" width="190" alt="궁합: 두 사람의 점수와 조언" /> | <img src="assets/screens/07-tarot.jpg" width="190" alt="타로: 열두 장 가운데 세 장 고르기" /> | <img src="assets/screens/08-dream.jpg" width="190" alt="꿈해몽: 돼지를 검색한 결과" /> |
-| **마음 날씨** | **AI 도사** | **3D 연등광장** | **소원 띄우기** |
-| <img src="assets/screens/09-mood.jpg" width="190" alt="마음 날씨: 비를 골랐을 때의 처방" /> | <img src="assets/screens/10-ai.jpg" width="190" alt="AI 도사: 재물운 질문에 대한 답" /> | <img src="assets/screens/11-plaza.jpg" width="190" alt="연등광장: 연등이 걸린 사찰 마당과 이동 버튼" /> | <img src="assets/screens/12-wish.jpg" width="190" alt="소원 띄우기: 하늘에서 터지는 불꽃과 축복 글" /> |
+**첫 화면 · 오늘의 운세 · 사주 여덟 글자 · 앞으로의 방향**
+
+<p align="center">
+  <a href="assets/screens/01-home.jpg"><img src="assets/screens/01-home.jpg" width="144" alt="첫 화면: 달 위에 오늘의 간지와 음력 날짜, 아래에 입력 칸" /></a>
+  <a href="assets/screens/02-daily.jpg"><img src="assets/screens/02-daily.jpg" width="144" alt="오늘의 운세: 오늘의 지수와 네 가지 운" /></a>
+  <a href="assets/screens/03-saju.jpg"><img src="assets/screens/03-saju.jpg" width="144" alt="사주 원국: 네 기둥 여덟 글자" /></a>
+  <a href="assets/screens/04-daeun.jpg"><img src="assets/screens/04-daeun.jpg" width="144" alt="앞으로의 방향: 어울리는 진로와 실천 전략" /></a>
+</p>
+
+**오행 균형 · 궁합 · 타로 세 장 · 꿈해몽**
+
+<p align="center">
+  <a href="assets/screens/05-element.jpg"><img src="assets/screens/05-element.jpg" width="144" alt="오행 균형: 다섯 기운의 비율과 체질 풀이" /></a>
+  <a href="assets/screens/06-match.jpg"><img src="assets/screens/06-match.jpg" width="144" alt="궁합: 두 사람의 점수와 조언" /></a>
+  <a href="assets/screens/07-tarot.jpg"><img src="assets/screens/07-tarot.jpg" width="144" alt="타로: 열두 장 가운데 세 장 고르기" /></a>
+  <a href="assets/screens/08-dream.jpg"><img src="assets/screens/08-dream.jpg" width="144" alt="꿈해몽: 돼지를 검색한 결과" /></a>
+</p>
+
+**마음 날씨 · AI 도사 · 3D 연등광장 · 소원 띄우기**
+
+<p align="center">
+  <a href="assets/screens/09-mood.jpg"><img src="assets/screens/09-mood.jpg" width="144" alt="마음 날씨: 비를 골랐을 때의 처방" /></a>
+  <a href="assets/screens/10-ai.jpg"><img src="assets/screens/10-ai.jpg" width="144" alt="AI 도사: 재물운 질문에 대한 답" /></a>
+  <a href="assets/screens/11-plaza.jpg"><img src="assets/screens/11-plaza.jpg" width="144" alt="연등광장: 연등이 걸린 사찰 마당과 이동 버튼" /></a>
+  <a href="assets/screens/12-wish.jpg"><img src="assets/screens/12-wish.jpg" width="144" alt="소원 띄우기: 하늘에서 터지는 불꽃과 축복 글" /></a>
+</p>
 
 ---
 
