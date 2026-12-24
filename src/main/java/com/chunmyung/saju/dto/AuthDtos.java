@@ -40,8 +40,6 @@ public class AuthDtos {
         private int failedAttempts;
         private String accountStatus; // ACTIVE, WARNING_SMS_SENT, DORMANT_LOCKED
         private boolean smsSent;
-        private String smsPreviewMessage;
-        private String demoSmsCode;   // 웹 화면 휴대폰 SMS 수신 알림 시뮬레이션용 인증번호
     }
 
     @Data

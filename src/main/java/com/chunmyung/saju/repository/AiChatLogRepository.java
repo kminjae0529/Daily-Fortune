@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface AiChatLogRepository extends JpaRepository<AiChatLogEntity, Long> {
-    List<AiChatLogEntity> findTop15ByOrderByCreatedAtDesc();
+    List<AiChatLogEntity> findTop15ByOwnerKeyOrderByCreatedAtDesc(String ownerKey);
 }

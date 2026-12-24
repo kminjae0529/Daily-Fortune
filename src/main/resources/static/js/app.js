@@ -559,10 +559,38 @@ const App = {
       bannerIljin.textContent = `· ${iljin.name}(${iljin.hanja})일`;
     }
 
+    this.updateSijinTicker();
+    if (!this.sijinTimer) this.sijinTimer = setInterval(() => this.updateSijinTicker(), 60000);
+
     const todayDateTitle = document.getElementById("dailyDateTitle");
     if (todayDateTitle) {
       todayDateTitle.textContent = `${dateStr} 운세`;
     }
+  },
+
+  updateSijinTicker() {
+    const el = document.getElementById("liveSijinTickerText");
+    if (!el) return;
+    const now = new Date();
+    // 시진 경계는 만세력과 같은 기준(동경 127.5도, 23:30부터 자시)을 쓴다
+    const idx = Math.floor(((now.getHours() * 60 + now.getMinutes() + 30) % 1440) / 120);
+    const branch = window.CalendarEngine.EARTHLY_BRANCHES[idx];
+    const elementHanja = { "목": "木", "화": "火", "토": "土", "금": "金", "수": "水" };
+    const advice = [
+      "하루를 비우고 깊이 쉬어가기 좋은 시각입니다.",
+      "고요히 숙면하며 기운을 모으는 시각입니다.",
+      "새벽 기운이 움트며 새 하루가 준비되는 시각입니다.",
+      "가볍게 몸을 깨우며 하루를 열기 좋은 시각입니다.",
+      "오늘 할 일의 순서를 정하기 좋은 시각입니다.",
+      "집중력이 필요한 일을 처리하기 좋은 시각입니다.",
+      "활기가 가장 높아 사람을 만나기 좋은 시각입니다.",
+      "잠시 숨을 고르고 오후를 정돈하기 좋은 시각입니다.",
+      "벌여 둔 일을 매듭짓기 좋은 시각입니다.",
+      "하루의 결실을 거두고 마무리하기 좋은 시각입니다.",
+      "가까운 사람과 편안히 머물기 좋은 시각입니다.",
+      "하루를 돌아보고 내일을 설계하기 좋은 시각입니다."
+    ];
+    el.textContent = `현재 ${branch.char}시(${branch.hanja}時) ${branch.element}(${elementHanja[branch.element]})의 기운이 흐르고 있습니다. ${advice[idx]}`;
   },
 
   populateDateSelects() {
@@ -590,6 +618,47 @@ const App = {
     fillOptions("partnerYear", 1930, curYear, 1997, false, "년");
     fillOptions("partnerMonth", 1, 12, 8, false, "월");
     fillOptions("partnerDay", 1, 31, 20, false, "일");
+
+    const onChange = (ids, handler) => ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("change", handler);
+    });
+    const syncBirthDays = () => {
+      const checked = document.querySelector('input[name="calendarType"]:checked');
+      this.syncDayOptions("birth", checked ? checked.value : "solar");
+    };
+    const syncPartnerDays = () => this.syncDayOptions("partner", "solar");
+    onChange(["birthYear", "birthMonth"], syncBirthDays);
+    onChange(["partnerYear", "partnerMonth"], syncPartnerDays);
+    document.querySelectorAll('input[name="calendarType"]').forEach(el => el.addEventListener("change", syncBirthDays));
+    syncBirthDays();
+    syncPartnerDays();
+  },
+
+  // 선택한 연·월에 실제로 있는 날짜까지만 고를 수 있게 한다 (양력 28~31일, 음력 29~30일)
+  syncDayOptions(prefix, calendarType) {
+    const daySelect = document.getElementById(`${prefix}Day`);
+    if (!daySelect) return;
+    const year = Number(document.getElementById(`${prefix}Year`).value);
+    const month = Number(document.getElementById(`${prefix}Month`).value);
+
+    let lastDay;
+    if (calendarType === "solar") {
+      lastDay = new Date(year, month, 0).getDate();
+    } else {
+      lastDay = 30;
+      try {
+        window.Manseryeok.lunarToSolar(year, month, 30, calendarType === "lunar_leap");
+      } catch (e) {
+        lastDay = 29;
+      }
+    }
+    Array.from(daySelect.options).forEach(opt => {
+      const exists = Number(opt.value) <= lastDay;
+      opt.disabled = !exists;
+      opt.hidden = !exists;
+    });
+    if (Number(daySelect.value) > lastDay || !daySelect.value) daySelect.value = String(lastDay);
   },
 
   // 5대 서비스 모드 변경 (오늘의 운세 / 사주 / 타로 / 꿈해몽 / 마음날씨)
@@ -738,9 +807,21 @@ const App = {
       dayBoundary
     };
 
-    // 사주 원국 계산
+    // 사주 원국 계산 (없는 윤달 등 존재하지 않는 날짜는 안내하고 입력 화면에 머문다)
     const sajuCalcFn = window.SajuEngine.calculatePillars || window.SajuEngine.calculateSaju;
-    this.userSaju = sajuCalcFn.call(window.SajuEngine, userInput);
+    let calculated;
+    try {
+      calculated = sajuCalcFn.call(window.SajuEngine, userInput);
+    } catch (err) {
+      alert(`생년월일을 다시 확인해주세요.\n${err.message}`);
+      return;
+    }
+    const u = calculated.userInfo;
+    if (new Date(u.birthYear, u.birthMonth - 1, u.birthDay) > new Date()) {
+      alert("생년월일을 다시 확인해주세요.\n아직 오지 않은 날짜입니다.");
+      return;
+    }
+    this.userSaju = calculated;
 
     // 오늘의 운세 계산
     this.dailyFortune = window.FortuneEngine.calculateDailyFortune(this.userSaju, new Date());
@@ -800,7 +881,7 @@ const App = {
       const sajuPayload = {
         name: s.userInfo.name || "사용자",
         gender: (s.userInfo.gender === "female" || s.userInfo.gender === "F") ? "F" : "M",
-        birthType: s.userInfo.calendarType ? s.userInfo.calendarType.toUpperCase() : "SOLAR",
+        birthType: "SOLAR", // userInfo의 생년월일은 음력 입력도 양력으로 환산된 값이다
         birthYear: s.userInfo.birthYear,
         birthMonth: s.userInfo.birthMonth,
         birthDay: s.userInfo.birthDay,
@@ -814,8 +895,8 @@ const App = {
         monthJiji: s.pillars.month.ji.char,
         dayCheongan: s.pillars.day.gan.char,
         dayJiji: s.pillars.day.ji.char,
-        timeCheongan: s.pillars.time ? s.pillars.time.gan.char : null,
-        timeJiji: s.pillars.time ? s.pillars.time.ji.char : null,
+        timeCheongan: s.pillars.hour ? s.pillars.hour.gan.char : null,
+        timeJiji: s.pillars.hour ? s.pillars.hour.ji.char : null,
         dayMaster: s.pillars.day.gan.char,
         iljuName: s.iljuDetail ? s.iljuDetail.name : `${s.pillars.day.gan.char}${s.pillars.day.ji.char}`,
         zodiacAnimal: s.iljuDetail ? s.iljuDetail.symbol : "수호동물",
@@ -825,16 +906,16 @@ const App = {
         earthRatio: s.elements ? (s.elements["토"] || 0) : 0,
         metalRatio: s.elements ? (s.elements["금"] || 0) : 0,
         waterRatio: s.elements ? (s.elements["수"] || 0) : 0,
-        dominantElement: s.dominantElement || "-",
-        deficientElement: s.deficientElement || "-",
+        dominantElement: (s.excessElements || []).map(m => m.element).join(",") || "-",
+        deficientElement: (s.missingElements || []).map(m => m.element).join(",") || "-",
         strengthStatus: s.strengthStatus || "중화",
         yongsin: s.yongsin || "-",
-        analysisText: s.elementAnalysis || "",
-        sinsals: (s.sinsals || []).map(sin => ({
-          pillarType: sin.pillar || "GENERAL",
+        analysisText: s.yongsinDesc || "",
+        sinsals: (s.sinsal || []).map(sin => ({
+          pillarType: "GENERAL",
           sinsalName: sin.name,
-          sinsalType: sin.type || "NEUTRAL",
-          description: sin.description || ""
+          sinsalType: String(sin.type).startsWith("길신") ? "AUSPICIOUS" : "NEUTRAL",
+          description: sin.modern || sin.desc || ""
         }))
       };
 
@@ -856,16 +937,16 @@ const App = {
           birthYear: s.userInfo.birthYear,
           birthMonth: s.userInfo.birthMonth,
           birthDay: s.userInfo.birthDay,
-          fortuneDate: new Date().toISOString().split("T")[0],
-          todayGapja: f.todayGapja || "-",
-          totalScore: f.totalScore || 75,
-          wealthScore: f.wealthScore || 75,
-          loveScore: f.loveScore || 75,
-          careerScore: f.careerScore || 75,
-          healthScore: f.healthScore || 75,
+          fortuneDate: this.localDateString(),
+          todayGapja: f.todayIljin.name,
+          totalScore: f.totalScore,
+          wealthScore: f.scores.money,
+          loveScore: f.scores.love,
+          careerScore: f.scores.career,
+          healthScore: f.scores.health,
           luckyColor: (f.lucky && f.lucky.color) || "골드",
           luckyNumber: (f.lucky && f.lucky.numbers) || "7",
-          luckyDirection: (f.lucky && f.lucky.direction) || "동쪽",
+          luckyDirection: ((f.lucky && f.lucky.direction) || "동쪽").split(" - ")[0],
           overallAdvice: f.summary || "오늘 하루도 긍정적인 마음으로 나아가세요."
         };
         await fetch("/api/fortune/save", {
@@ -889,11 +970,11 @@ const App = {
           user2BirthYear: p.userInfo.birthYear,
           user2BirthMonth: p.userInfo.birthMonth,
           user2BirthDay: p.userInfo.birthDay,
-          score: c.totalScore || 85,
-          grade: c.grade || "천생연분",
-          cheonganHarmony: c.cheonganDesc || "",
-          jijiHarmony: c.jijiDesc || "",
-          relationshipAdvice: c.advice || ""
+          score: c.score,
+          grade: c.theme,
+          cheonganHarmony: c.merits.join("\n"),
+          jijiHarmony: "",
+          relationshipAdvice: c.advices.join("\n")
         };
         await fetch("/api/compatibility/save", {
           method: "POST",
@@ -904,6 +985,12 @@ const App = {
     } catch (err) {
       console.warn("MySQL DB 비동기 저장 알림: 백엔드 서버 상태 확인 필요", err);
     }
+  },
+
+  // 사용자의 현지 날짜 (toISOString은 UTC라 한국 오전 9시 전에는 어제 날짜가 된다)
+  localDateString() {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   },
 
   resetToHome() {
@@ -1683,10 +1770,9 @@ const App = {
     const sajuBox = document.getElementById("sajuHistoryListBox");
 
     try {
-      const [payRes, sajuRes] = await Promise.all([
-        fetch("/api/payment/history?limit=10").then(r => r.json()),
-        fetch("/api/history/recent?limit=10").then(r => r.json())
-      ]);
+      // 결제 연동 전이라 결제 내역은 조회하지 않는다. 사주 기록은 서버가 본인 것만 돌려준다.
+      const payRes = { data: [] };
+      const sajuRes = await fetch("/api/history/recent?limit=10").then(r => r.json());
 
       if (payBox) {
         const list = (payRes && payRes.data) || [];
@@ -1704,7 +1790,7 @@ const App = {
                 <div>
                   <div class="flex items-center space-x-1.5 mb-0.5">
                     ${badge}
-                    <span class="font-extrabold text-stone-900">${p.user_name} 님 (${p.ilju_name || "사주리포트"})</span>
+                    <span class="font-extrabold text-stone-900">${escapeHtml(p.user_name)} 님 (${escapeHtml(p.ilju_name || "사주리포트")})</span>
                   </div>
                   <div class="text-[11px] text-stone-500">주문번호: ${p.merchant_uid} · ${String(p.paid_at || "").replace("T", " ").slice(0, 19)}</div>
                 </div>
@@ -1726,10 +1812,10 @@ const App = {
           sajuBox.innerHTML = sList.map(s => `
             <div class="p-3 rounded-xl bg-white border border-stone-200 flex items-center justify-between">
               <div>
-                <span class="font-extrabold text-stone-900">${s.name} (${s.birth_year}.${s.birth_month}.${s.birth_day})</span>
-                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">${s.ilju_name} · ${s.zodiac_animal}</span>
+                <span class="font-extrabold text-stone-900">${escapeHtml(s.name)} (${s.birth_year}.${s.birth_month}.${s.birth_day})</span>
+                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">${escapeHtml(s.ilju_name)} · ${escapeHtml(s.zodiac_animal)}</span>
                 <div class="text-[11px] text-stone-600 mt-0.5">
-                  4주: ${s.year_cheongan}${s.year_jiji}년 ${s.month_cheongan}${s.month_jiji}월 ${s.day_cheongan}${s.day_jiji}일 ${s.time_cheongan || "-"}${s.time_jiji || "-"}시 · 체질: ${s.strength_status || "-"} (용신: ${s.yongsin || "-"})
+                  4주: ${escapeHtml(`${s.year_cheongan}${s.year_jiji}년 ${s.month_cheongan}${s.month_jiji}월 ${s.day_cheongan}${s.day_jiji}일 ${s.time_cheongan ? `${s.time_cheongan}${s.time_jiji}시` : "시간 모름"} · 체질: ${s.strength_status || "-"} (용신: ${s.yongsin || "-"})`)}
                 </div>
               </div>
               <span class="text-[10px] text-stone-400 font-mono">#${s.saju_id}</span>
@@ -1738,7 +1824,7 @@ const App = {
         }
       }
     } catch (e) {
-      if (payBox) payBox.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 text-rose-800">DB 내역 조회 실패</div>`;
+      if (sajuBox) sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 text-rose-800">기록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</div>`;
     }
   },
 
@@ -1829,7 +1915,7 @@ const App = {
         return `
           <tr class="hover:bg-[#fbf7ee] transition">
             <td class="py-2.5 px-3 font-mono font-bold text-[#1b140e]">${acc.loginId}</td>
-            <td class="py-2.5 px-3 font-semibold text-stone-800">${acc.name}</td>
+            <td class="py-2.5 px-3 font-semibold text-stone-800">${escapeHtml(acc.name)}</td>
             <td class="py-2.5 px-3 text-stone-600 font-mono text-[11px]">${acc.phoneNumber || "-"}</td>
             <td class="py-2.5 px-3 text-center">${roleBadge}</td>
             <td class="py-2.5 px-3 text-center font-bold ${acc.failedAttempts >= 5 ? 'text-rose-600' : 'text-stone-700'}">${acc.failedAttempts}회</td>
@@ -1922,11 +2008,6 @@ const App = {
     const listEl = document.getElementById("aiChatMessageList");
     if (!listEl) return;
 
-    if (this.hasClientSqlInjection(userText)) {
-      this.appendAiMessageBubble("🛡️ 보안 알림", "허용되지 않는 SQL 인젝션 의심 구문이 포함되어 요청이 차단되었습니다.", null, false);
-      return;
-    }
-
     // 1. 사용자 질문 말풍선 추가 및 히스토리 기록
     this.aiChatHistory = this.aiChatHistory || [];
     this.aiChatHistory.push({
@@ -1978,7 +2059,7 @@ const App = {
       luckyColor: f && f.lucky ? f.lucky.color : null,
       luckyFood: f && f.lucky ? f.lucky.food : null,
       luckyDirection: f && f.lucky ? f.lucky.direction : null,
-      sinsalNames: s && s.sinsals && s.sinsals.length > 0 ? s.sinsals.map(x => x.name).join("·") : null
+      sinsalNames: s && s.sinsal && s.sinsal.length > 0 ? s.sinsal.map(x => x.name).join("·") : null
     };
 
     try {
@@ -2016,16 +2097,16 @@ const App = {
     const row = document.createElement("div");
     row.className = "flex items-start space-x-2 animate-slide-up";
 
-    const formattedHtml = String(replyText || "")
+    const formattedHtml = escapeHtml(replyText || "")
       .replace(/\*\*(.*?)\*\*/g, "<strong class='text-[#8c1d1d] font-black'>$1</strong>")
       .replace(/\n/g, "<br/>");
 
     row.innerHTML = `
       <div class="w-7 h-7 rounded-lg bg-[#8c1d1d] text-[#fff6df] border border-[#d4a359] flex items-center justify-center text-sm shrink-0 shadow-xs">🧙‍♂️</div>
       <div class="p-3 rounded-2xl rounded-tl-xs bg-[#fffdf9] border border-[#c8b08a] text-[#2c2219] shadow-xs space-y-1.5 max-w-[86%]">
-        <div class="inline-block px-2 py-0.5 rounded bg-[#f5e4c3] text-[#5c2d0c] border border-[#b48a4e] text-[10px] font-black">${badgeTitle}</div>
+        <div class="inline-block px-2 py-0.5 rounded bg-[#f5e4c3] text-[#5c2d0c] border border-[#b48a4e] text-[10px] font-black">${escapeHtml(badgeTitle)}</div>
         <div class="ai-reply-body leading-relaxed font-medium text-xs"></div>
-        ${followUpTip ? `<div class="pt-1.5 border-t border-[#e8dcc8] text-[11px] text-[#6b563e] font-bold">${followUpTip}</div>` : ""}
+        ${followUpTip ? `<div class="pt-1.5 border-t border-[#e8dcc8] text-[11px] text-[#6b563e] font-bold">${escapeHtml(followUpTip)}</div>` : ""}
       </div>
     `;
     listEl.appendChild(row);
@@ -2047,8 +2128,8 @@ const App = {
         bodyEl.innerHTML = formattedHtml;
         clearInterval(timer);
       } else {
-        // HTML 태그 중간이 잘리지 않도록 태그 보정
-        let slice = formattedHtml.slice(0, idx);
+        // HTML 태그·특수문자(&lt; 등) 중간이 잘리지 않도록 보정
+        let slice = formattedHtml.slice(0, idx).replace(/&[a-z#0-9]*$/i, "");
         const lastOpen = slice.lastIndexOf("<");
         const lastClose = slice.lastIndexOf(">");
         if (lastOpen > lastClose) {
@@ -2585,7 +2666,7 @@ const App = {
                 <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-200 text-amber-950">수호동물 ${mascot.name} ${mascot.emoji}</span>
                 <span class="text-[10px] text-stone-500 font-medium">나만의 평생 수호 파트너</span>
               </div>
-              <p class="font-bold text-stone-900">"${s ? s.userInfo.name : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
+              <p class="font-bold text-stone-900">"${s ? escapeHtml(s.userInfo.name) : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
               <p class="text-[11px] text-amber-900 font-sans font-medium">💬 <em>${mascot.quotes ? mascot.quotes[0] : '너의 직관과 결단을 믿어봐! 오늘은 감이 최고야 ✨'}</em></p>
             </div>
           </div>
@@ -2963,7 +3044,7 @@ const App = {
           <!-- ⚠️ 투자 주의 리스크 관리 & 자산 방어 전략 -->
           <div class="p-2.5 rounded-lg bg-amber-50/90 border border-amber-300 text-xs font-sans space-y-1">
             <strong class="text-amber-950 font-serif-kr block font-bold">⚠️ 평생 재물 & 투자 리스크 관리 지침:</strong>
-            <p class="text-[11px] text-stone-700 leading-relaxed">${safe(wealthAdvice)} ${riskText}</p>
+            <p class="text-[11px] text-stone-700 leading-relaxed">${escapeHtml(safe(wealthAdvice))} ${riskText}</p>
           </div>
         </div>
       `;
@@ -3051,7 +3132,7 @@ const App = {
                   <span class="${chat.role === 'user' ? 'text-amber-900' : 'text-stone-600'}">${chat.role === 'user' ? '🙋‍♂️ 내 질문' : '🧙‍♂️ AI 도사의 처방'}</span>
                   <span class="text-stone-400 font-mono">${chat.time || ''}</span>
                 </div>
-                <p class="text-[11px] leading-relaxed whitespace-pre-wrap">${safe(chat.text)}</p>
+                <p class="text-[11px] leading-relaxed whitespace-pre-wrap">${escapeHtml(safe(chat.text))}</p>
               </div>
             `).join("")}
           </div>
@@ -3072,9 +3153,9 @@ const App = {
             <div class="space-y-0.5">
               <div class="flex items-center space-x-1.5">
                 <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-200 text-amber-950">수호동물 ${mascot.name} ${mascot.emoji}</span>
-                <span class="text-[10px] text-stone-500 font-medium">${s ? `${s.userInfo.name}님의 평생 수호 파트너` : '나만의 수호신'}</span>
+                <span class="text-[10px] text-stone-500 font-medium">${s ? `${escapeHtml(s.userInfo.name)}님의 평생 수호 파트너` : '나만의 수호신'}</span>
               </div>
-              <p class="text-xs font-bold text-stone-900">"${s ? s.userInfo.name : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
+              <p class="text-xs font-bold text-stone-900">"${s ? escapeHtml(s.userInfo.name) : '도반'}님, ${mascot.greeting} 오늘 하루도 내가 든든하게 지켜줄게! 💖"</p>
               <div class="p-2 rounded-lg bg-white/90 border border-amber-200 text-[11px] text-amber-950 font-sans font-medium mt-1">
                 💬 <strong>수호동물의 특별 명언:</strong> <em>${mascot.quotes ? mascot.quotes[0] : '너의 직관과 결단을 믿어봐! 오늘은 감이 최고야 ✨'}</em>
               </div>
@@ -3164,7 +3245,7 @@ const App = {
     if (s && (document.getElementById("exportCatSaju")?.checked ?? true)) {
       const p = s.pillars;
       lines.push(`[📜 2. 사주 원국 (四柱八字) 만세력]`);
-      lines.push(`• 시주(時柱): ${p.time ? `${p.time.gan.char}${p.time.ji.char} (${getTenGodName(p.time.tenGodGan)}, 12운성: ${getPillarStage(p.day.gan.char, p.time.ji.char)})` : "모름"}`);
+      lines.push(`• 시주(時柱): ${p.hour ? `${p.hour.gan.char}${p.hour.ji.char} (${getTenGodName(p.hour.tenGodGan)}, 12운성: ${getPillarStage(p.day.gan.char, p.hour.ji.char)})` : "모름"}`);
       lines.push(`• 일주(日柱): ${p.day.gan.char}${p.day.ji.char} (★나의본원, 12운성: ${getPillarStage(p.day.gan.char, p.day.ji.char)})`);
       lines.push(`• 월주(月柱): ${p.month.gan.char}${p.month.ji.char} (${getTenGodName(p.month.tenGodGan)}, 12운성: ${getPillarStage(p.day.gan.char, p.month.ji.char)})`);
       lines.push(`• 년주(年柱): ${p.year.gan.char}${p.year.ji.char} (${getTenGodName(p.year.tenGodGan)}, 12운성: ${getPillarStage(p.day.gan.char, p.year.ji.char)})`);
@@ -3763,35 +3844,35 @@ const App = {
         <tbody>
           <tr style="background: #fafaf9;">
             <td style="font-weight: bold; color: #78716c; font-size: 11px;">천간 십신</td>
-            <td style="font-weight: bold; color: #b45309;">${s.pillars.time ? getTenGodName(s.pillars.time.tenGodGan) : '모름'}</td>
+            <td style="font-weight: bold; color: #b45309;">${s.pillars.hour ? getTenGodName(s.pillars.hour.tenGodGan) : '모름'}</td>
             <td style="font-weight: 900; color: #78350f; background: #fffbeb;">본원 (나)</td>
             <td style="font-weight: bold; color: #b45309;">${getTenGodName(s.pillars.month.tenGodGan)}</td>
             <td style="font-weight: bold; color: #b45309;">${getTenGodName(s.pillars.year.tenGodGan)}</td>
           </tr>
           <tr style="font-size: 18px; font-weight: 900;">
             <td style="font-size: 12px; color: #78716c;">천간 (天干)</td>
-            <td>${s.pillars.time ? `${s.pillars.time.gan.char} (${s.pillars.time.gan.hanja})` : '-'}</td>
+            <td>${s.pillars.hour ? `${s.pillars.hour.gan.char} (${s.pillars.hour.gan.hanja})` : '-'}</td>
             <td style="background: #fffbeb; color: #78350f;">${s.pillars.day.gan.char} (${s.pillars.day.gan.hanja})</td>
             <td>${s.pillars.month.gan.char} (${s.pillars.month.gan.hanja})</td>
             <td>${s.pillars.year.gan.char} (${s.pillars.year.gan.hanja})</td>
           </tr>
           <tr style="font-size: 18px; font-weight: 900;">
             <td style="font-size: 12px; color: #78716c;">지지 (地支)</td>
-            <td>${s.pillars.time ? `${s.pillars.time.ji.char} (${s.pillars.time.ji.hanja})` : '-'}</td>
+            <td>${s.pillars.hour ? `${s.pillars.hour.ji.char} (${s.pillars.hour.ji.hanja})` : '-'}</td>
             <td style="background: #fffbeb; color: #78350f;">${s.pillars.day.ji.char} (${s.pillars.day.ji.hanja})</td>
             <td>${s.pillars.month.ji.char} (${s.pillars.month.ji.hanja})</td>
             <td>${s.pillars.year.ji.char} (${s.pillars.year.ji.hanja})</td>
           </tr>
           <tr style="background: #fafaf9;">
             <td style="font-weight: bold; color: #78716c; font-size: 11px;">지지 십신</td>
-            <td style="font-weight: bold; color: #57534e;">${s.pillars.time ? getTenGodName(s.pillars.time.tenGodJi) : '모름'}</td>
+            <td style="font-weight: bold; color: #57534e;">${s.pillars.hour ? getTenGodName(s.pillars.hour.tenGodJi) : '모름'}</td>
             <td style="font-weight: bold; color: #78350f; background: #fffbeb;">${getTenGodName(s.pillars.day.tenGodJi)}</td>
             <td style="font-weight: bold; color: #57534e;">${getTenGodName(s.pillars.month.tenGodJi)}</td>
             <td style="font-weight: bold; color: #57534e;">${getTenGodName(s.pillars.year.tenGodJi)}</td>
           </tr>
           <tr style="background: #fff;">
             <td style="font-weight: bold; color: #8c1d1d; font-size: 11px;">12운성</td>
-            <td style="font-weight: bold; color: #8c1d1d;">${s.pillars.time ? getPillarStage(s.pillars.day.gan.char, s.pillars.time.ji.char) : '모름'}</td>
+            <td style="font-weight: bold; color: #8c1d1d;">${s.pillars.hour ? getPillarStage(s.pillars.day.gan.char, s.pillars.hour.ji.char) : '모름'}</td>
             <td style="font-weight: 900; color: #8c1d1d; background: #fffbeb;">${getPillarStage(s.pillars.day.gan.char, s.pillars.day.ji.char)}</td>
             <td style="font-weight: bold; color: #8c1d1d;">${getPillarStage(s.pillars.day.gan.char, s.pillars.month.ji.char)}</td>
             <td style="font-weight: bold; color: #8c1d1d;">${getPillarStage(s.pillars.day.gan.char, s.pillars.year.ji.char)}</td>
@@ -4180,7 +4261,7 @@ const App = {
     const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const dateStr = this.localDateString().replace(/-/g, "");
     a.href = url;
     a.download = `월등재_사주운세_인터랙티브_서책_${name}_${dateStr}.html`;
     document.body.appendChild(a);
@@ -4210,7 +4291,7 @@ const App = {
 • 한 줄 조언: ${f.summary}
 • 행운의 아이템: 컬러(${f.lucky.color}), 번호(${f.lucky.numbers}), 방위(${f.lucky.direction})
 -----------------------------------------
-https://minjae0529-blip.github.io/Daily-Fortune/`;
+${window.location.origin}/`;
 
     navigator.clipboard.writeText(text).then(() => {
       alert("분석 결과 요약이 클립보드에 복사되었습니다!");
@@ -4288,7 +4369,7 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
       container.innerHTML = `
         <div class="p-8 text-center text-stone-500 font-serif-kr bg-white rounded-xl border border-dashed border-stone-300 space-y-2">
           <span class="text-3xl block">🌙</span>
-          <strong class="text-stone-800 text-xs block">'${this.currentDreamSearchQuery}'에 일치하는 전통 꿈해몽 데이터가 없습니다.</strong>
+          <strong class="text-stone-800 text-xs block">'${escapeHtml(this.currentDreamSearchQuery)}'에 일치하는 전통 꿈해몽 데이터가 없습니다.</strong>
           <p class="text-[11px] text-stone-500 font-sans">
             하단의 <strong>[🧙‍♂️ AI 도사에게 질문하기]</strong> 버튼을 누르시면<br>
             AI 명리 도사가 도반님의 꿈을 즉시 심층 분석해드립니다.
@@ -4329,9 +4410,7 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
   },
 
   openAiChatWithPrompt(promptText) {
-    if (!this.isAiDrawerOpen) {
-      this.toggleAiChatbot();
-    }
+    this.toggleAiChatbot(true);
     const input = document.getElementById("aiChatInput");
     if (input) {
       input.value = promptText;
@@ -4461,7 +4540,7 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
     }
 
     const newWish = {
-      id: Date.now(),
+      id: createWishId(),
       category: category,
       author: author,
       text: text,
@@ -4571,25 +4650,25 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
                 <div class="flex items-center justify-between text-[11px]">
                   <div class="flex items-center space-x-1.5">
                     <span class="px-1.5 py-0.5 rounded bg-[#18100b] text-amber-400 font-mono text-[10px] border border-amber-900">#${itemNo}</span>
-                    <span class="px-2 py-0.5 rounded bg-[#362419] text-amber-200 font-bold text-[10px]">${w.category || "소원"}</span>
-                    <span class="text-stone-200 font-bold">${w.author || "익명의 도반"}</span>
+                    <span class="px-2 py-0.5 rounded bg-[#362419] text-amber-200 font-bold text-[10px]">${escapeHtml(w.category || "소원")}</span>
+                    <span class="text-stone-200 font-bold">${escapeHtml(w.author || "익명의 도반")}</span>
                   </div>
-                  <span class="text-stone-400 text-[10px] font-mono">${w.date || ""}</span>
+                  <span class="text-stone-400 text-[10px] font-mono">${escapeHtml(w.date)}</span>
                 </div>
                 <p class="text-xs text-[#fff6df] font-serif-kr leading-relaxed">
-                  "${w.text || ""}"
+                  "${escapeHtml(w.text)}"
                 </p>
                 ${
                   w.fulfilled
                     ? `<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-400/60 text-[11px] text-amber-200">
-                         🎊 <strong>[소원 성취]</strong> "${w.fulfillmentStory || "소원이 이루어졌습니다!"}"
+                         🎊 <strong>[소원 성취]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}"
                        </div>`
                     : ""
                 }
               </div>
               <div class="flex items-center justify-between pt-1.5 border-t border-stone-800/80">
                 <span class="text-[10px] text-stone-400">${w.fulfilled ? "🌟 성취된 소원" : "🏮 간절한 소원"}</span>
-                <button type="button" onclick="App.cheerWish(${w.id})" class="px-3 py-1 rounded-full ${isCheered ? "bg-[#991b1b] border-amber-400 text-[#fef08a]" : "bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 text-stone-200"} border text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer">
+                <button type="button" onclick="App.cheerWish(${Number(w.id)})" class="px-3 py-1 rounded-full ${isCheered ? "bg-[#991b1b] border-amber-400 text-[#fef08a]" : "bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 text-stone-200"} border text-[11px] font-bold flex items-center space-x-1 transition cursor-pointer">
                   <span>${isCheered ? "❤️" : "🙏"}</span>
                   <span>${isCheered ? "응원 완료" : "응원하기"}</span>
                   <span class="ml-1 px-1.5 py-0.2 rounded-full bg-[#140c07] text-amber-300 font-mono text-[10px]">${w.cheers || 1}</span>
@@ -4872,12 +4951,12 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
           <div class="flex items-center justify-between text-[11px] mb-1">
             <span class="font-bold text-[#fde68a] flex items-center space-x-1">
               <span class="text-xs">🏮</span>
-              <span>[${topWish.category}] ${topWish.author} 님의 소원</span>
+              <span>[${escapeHtml(topWish.category)}] ${escapeHtml(topWish.author)} 님의 소원</span>
             </span>
-            <span class="text-stone-400 text-[10px] font-mono">${topWish.date}</span>
+            <span class="text-stone-400 text-[10px] font-mono">${escapeHtml(topWish.date)}</span>
           </div>
           <p class="text-xs sm:text-sm font-serif-kr text-[#fff6df] leading-relaxed font-bold">
-            "${topWish.text}"
+            "${escapeHtml(topWish.text)}"
           </p>
         </div>
 
@@ -4885,7 +4964,7 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
           <span class="text-base shrink-0 mt-0.5">🌟</span>
           <div class="leading-relaxed font-sans">
             <p class="font-bold text-[#fef08a] mb-0.5">
-              소원연등 1위 소원은 [${topWish.author}] 님의 소원입니다!
+              소원연등 1위 소원은 [${escapeHtml(topWish.author)}] 님의 소원입니다!
             </p>
             <p class="text-amber-100/90 text-[10.5px]">
               월등재 도반들의 따뜻한 마음과 간절한 기도가 모여 은하수 하늘을 가장 환하게 밝혔습니다. 소원이 기적처럼 이루어지시길 월등재이 온 마음을 다해 간절히 응원합니다! 🏮✨
@@ -4913,15 +4992,15 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
             <div class="space-y-1 flex-1">
               <div class="flex items-center space-x-2 text-[11px]">
                 ${isTop ? '<span class="text-xs font-bold text-amber-400">👑 1위</span>' : `<span class="text-[10px] text-stone-500 font-mono">${idx + 1}위</span>`}
-                <span class="px-2 py-0.5 rounded-md bg-[#362419] text-amber-300 font-bold border border-amber-900 text-[10px]">${w.category}</span>
-                <span class="text-stone-300 font-semibold">${w.author}</span>
-                <span class="text-stone-500 text-[10px] font-mono">${w.date}</span>
+                <span class="px-2 py-0.5 rounded-md bg-[#362419] text-amber-300 font-bold border border-amber-900 text-[10px]">${escapeHtml(w.category)}</span>
+                <span class="text-stone-300 font-semibold">${escapeHtml(w.author)}</span>
+                <span class="text-stone-500 text-[10px] font-mono">${escapeHtml(w.date)}</span>
               </div>
               <p class="text-xs text-amber-100/90 font-serif-kr leading-relaxed">
-                "${w.text}"
+                "${escapeHtml(w.text)}"
               </p>
             </div>
-            <button type="button" onclick="App.cheerWish(${w.id})" class="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 rounded-full ${isCheered ? 'bg-[#991b1b] border-amber-400 text-[#fef08a]' : 'bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 hover:border-amber-600 text-stone-200'} border text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer">
+            <button type="button" onclick="App.cheerWish(${Number(w.id)})" class="shrink-0 flex items-center space-x-1.5 px-3 py-1.5 rounded-full ${isCheered ? 'bg-[#991b1b] border-amber-400 text-[#fef08a]' : 'bg-[#362419] hover:bg-[#8c1d1d] border-stone-700 hover:border-amber-600 text-stone-200'} border text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer">
               <span>${isCheered ? '❤️' : '🙏'}</span>
               <span>${isCheered ? '응원 완료' : '응원하기'}</span>
               <span class="px-1.5 py-0.2 rounded-full bg-[#180e08] text-amber-300 text-[10px] font-mono ml-0.5">${w.cheers}</span>
@@ -4942,15 +5021,13 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
       cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
     } catch (e) {}
 
-    const alreadyCheered = cheeredIds.includes(wishId);
-    wish.cheers += 1;
-
-    if (!alreadyCheered) {
-      cheeredIds.push(wishId);
-      try {
-        localStorage.setItem("chunmyung_cheered_wish_ids", JSON.stringify(cheeredIds));
-      } catch (e) {}
-    }
+    // 응원은 소원마다 한 번만
+    if (cheeredIds.includes(wishId)) return;
+    wish.cheers = (wish.cheers || 0) + 1;
+    cheeredIds.push(wishId);
+    try {
+      localStorage.setItem("chunmyung_cheered_wish_ids", JSON.stringify(cheeredIds));
+    } catch (e) {}
 
     try {
       localStorage.setItem("chunmyung_community_wishes", JSON.stringify(this.communityWishes));
@@ -5014,7 +5091,7 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
     }
 
     const newWish = {
-      id: Date.now(),
+      id: createWishId(),
       category: catMap[this.currentWishCategory || "health"] || "🌿 건강·장수",
       author: authorName,
       text: wishText,
@@ -5080,17 +5157,17 @@ https://minjae0529-blip.github.io/Daily-Fortune/`;
       <div class="p-3 rounded-xl bg-[#24160f] border border-amber-900/80 flex items-start justify-between gap-2.5">
         <div class="space-y-1 flex-1">
           <div class="flex items-center space-x-2 text-[11px]">
-            <span class="text-amber-400 font-bold text-[10px] mr-1.5">[${w.category}]</span>
-            <span class="text-stone-300 font-medium">${w.author || '나의 소원'}</span>
-            <span class="text-stone-500 text-[10px] font-mono">${w.date}</span>
+            <span class="text-amber-400 font-bold text-[10px] mr-1.5">[${escapeHtml(w.category)}]</span>
+            <span class="text-stone-300 font-medium">${escapeHtml(w.author || '나의 소원')}</span>
+            <span class="text-stone-500 text-[10px] font-mono">${escapeHtml(w.date)}</span>
           </div>
-          <p class="text-xs text-stone-200 font-serif-kr">${w.text}</p>
+          <p class="text-xs text-stone-200 font-serif-kr">${escapeHtml(w.text)}</p>
         </div>
         <div class="shrink-0 flex items-center space-x-1.5">
           <span class="px-2.5 py-1 rounded-full bg-[#180e08] border border-amber-900 text-amber-300 text-[10px] font-mono">
             ❤️ 응원 ${w.cheers || 1}
           </span>
-          <button type="button" onclick="App.deleteMyWish(${JSON.stringify(w.id)})" class="px-2.5 py-1 rounded-full bg-[#450a0a] hover:bg-[#7f1d1d] border border-red-500/70 text-red-200 text-[10px] font-bold transition cursor-pointer">
+          <button type="button" onclick="App.deleteMyWish(${Number(w.id)})" class="px-2.5 py-1 rounded-full bg-[#450a0a] hover:bg-[#7f1d1d] border border-red-500/70 text-red-200 text-[10px] font-bold transition cursor-pointer">
             🗑️ 삭제
           </button>
         </div>

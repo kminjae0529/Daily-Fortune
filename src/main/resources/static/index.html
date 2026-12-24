@@ -420,7 +420,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="userName" class="block text-xs font-bold text-stone-800 mb-1">이름 또는 닉네임</label>
-              <input type="text" id="userName" required placeholder="홍길동" class="w-full bg-[#faf8f5] border border-[#dcd2c4] rounded-xl px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-600/20 transition font-medium">
+              <input type="text" id="userName" required maxlength="20" placeholder="홍길동" class="w-full bg-[#faf8f5] border border-[#dcd2c4] rounded-xl px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-600/20 transition font-medium">
             </div>
             <div>
               <label class="block text-xs font-bold text-stone-800 mb-1">성별 (음양 음수/양수 판정)</label>
@@ -553,7 +553,7 @@
               </div>
               <div id="partnerInputFields" class="space-y-2.5 opacity-30 pointer-events-none transition-all">
                 <div class="grid grid-cols-2 gap-2">
-                  <input type="text" id="partnerName" placeholder="상대방 이름" class="bg-white border border-[#dcd2c4] rounded-xl px-3 py-2 text-xs text-stone-900 font-semibold">
+                  <input type="text" id="partnerName" maxlength="20" placeholder="상대방 이름" class="bg-white border border-[#dcd2c4] rounded-xl px-3 py-2 text-xs text-stone-900 font-semibold">
                   <select id="partnerGender" class="bg-white border border-[#dcd2c4] rounded-xl px-3 py-2 text-xs text-stone-900 font-semibold">
                     <option value="female">여성 (坤命)</option>
                     <option value="male">남성 (乾命)</option>
@@ -2123,7 +2123,7 @@
 
     <!-- 하단 질문 입력 폼 -->
     <form onsubmit="App.handleAiChatSubmit(event)" class="p-2.5 bg-[#efe5d4] border-t border-[#c8b08a] flex items-center space-x-2 shrink-0">
-      <input type="text" id="aiChatInput" placeholder="예: 돼지꿈/뱀꿈 해몽해줘, 올해 재물운 알려줘..." class="flex-grow bg-[#fffdf9] border border-[#b49466] rounded-xl px-3 py-2 text-xs text-[#1b140e] focus:outline-none focus:border-[#8c1d1d] font-medium">
+      <input type="text" id="aiChatInput" maxlength="500" placeholder="예: 돼지꿈/뱀꿈 해몽해줘, 올해 재물운 알려줘..." class="flex-grow bg-[#fffdf9] border border-[#b49466] rounded-xl px-3 py-2 text-xs text-[#1b140e] focus:outline-none focus:border-[#8c1d1d] font-medium">
       <button type="submit" id="aiChatSendBtn" class="px-3.5 py-2 rounded-xl bg-[#8c1d1d] hover:bg-[#991b1b] text-[#fff6df] border border-[#d4a359] text-xs font-black shrink-0 transition shadow-xs">
         문답 전송
       </button>
@@ -2455,19 +2455,20 @@
   </footer>
 
   <!-- Scripts with Cache Buster -->
-  <script src="js/engine/manseryeok.bundle.js?v=20261121_admin"></script>
-  <script src="js/data/gapja60.js?v=20261121_admin"></script>
-  <script src="js/data/sinsal.js?v=20261121_admin"></script>
-  <script src="js/data/tarot.js?v=20261123"></script>
-  <script src="js/data/dreams.js?v=20261123"></script>
-  <script src="js/data/moods.js?v=20261123"></script>
-  <script src="js/data/wishes.js?v=20261123"></script>
-  <script src="js/engine/calendar.js?v=20261121_admin"></script>
-  <script src="js/engine/saju.js?v=20261121_admin"></script>
-  <script src="js/engine/fortune.js?v=20261121_admin"></script>
+  <script src="js/util.js?v=20261224_fixes"></script>
+  <script src="js/engine/manseryeok.bundle.js?v=20261224_fixes"></script>
+  <script src="js/data/gapja60.js?v=20261224_fixes"></script>
+  <script src="js/data/sinsal.js?v=20261224_fixes"></script>
+  <script src="js/data/tarot.js?v=20261224_fixes"></script>
+  <script src="js/data/dreams.js?v=20261224_fixes"></script>
+  <script src="js/data/moods.js?v=20261224_fixes"></script>
+  <script src="js/data/wishes.js?v=20261224_fixes"></script>
+  <script src="js/engine/calendar.js?v=20261224_fixes"></script>
+  <script src="js/engine/saju.js?v=20261224_fixes"></script>
+  <script src="js/engine/fortune.js?v=20261224_fixes"></script>
   <script src="js/lib/three.min.js"></script>
-  <script src="js/engine/wish_plaza.js?v=20261207_weather"></script>
-  <script src="js/app.js?v=20261207_weather"></script>
+  <script src="js/engine/wish_plaza.js?v=20261224_fixes"></script>
+  <script src="js/app.js?v=20261224_fixes"></script>
 
 </body>
 </html>

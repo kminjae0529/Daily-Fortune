@@ -3,13 +3,16 @@ package com.chunmyung.saju.service;
 import com.chunmyung.saju.dto.AiChatDtos.*;
 import com.chunmyung.saju.entity.AiChatLogEntity;
 import com.chunmyung.saju.repository.AiChatLogRepository;
-import com.chunmyung.saju.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 월등재(月燈齋) 내장형 AI 명리 도사 상담 엔진
@@ -22,13 +25,20 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class AiCounselorService {
 
+    private static final int MAX_MESSAGE_LENGTH = 500;
+
     private final AiChatLogRepository aiChatLogRepository;
 
     @Transactional
-    public ChatResponse generateCounselReply(ChatRequest req) {
+    public ChatResponse generateCounselReply(ChatRequest req, String ownerKey) {
         String rawMsg = req.getMessage() != null ? req.getMessage().trim() : "";
-        SecurityUtils.validateNoSqlInjection(rawMsg);
-        String msg = SecurityUtils.sanitizeXss(rawMsg);
+        if (rawMsg.isEmpty()) {
+            throw new IllegalArgumentException("질문을 입력해 주세요.");
+        }
+        if (rawMsg.length() > MAX_MESSAGE_LENGTH) {
+            throw new IllegalArgumentException("질문은 " + MAX_MESSAGE_LENGTH + "자 이내로 적어 주세요.");
+        }
+        String msg = rawMsg; // HTML 이스케이프는 화면에 그리는 쪽에서 한 번만 한다
 
         String name = (req.getUserName() != null && !req.getUserName().isBlank()) ? req.getUserName() : "도반(道伴)";
         boolean hasSaju = req.getIljuName() != null && !req.getIljuName().isBlank();
@@ -51,13 +61,13 @@ public class AiCounselorService {
         String reply;
         String followUpTip;
 
-        if (containsAny(lower, "꿈", "해몽", "악몽", "길몽", "태몽", "돼지꿈", "용꿈", "뱀꿈", "똥꿈", "불꿈", "이빨", "치아", "조상", "죽는꿈", "쫓기는")) {
+        if (isDreamQuestion(lower)) {
             intentCategory = "DREAM_INTERPRETATION";
             intentBadge = "🌙 동양 정통 꿈해몽(夢兆) 처방";
             String dreamDetail = buildDreamInterpretation(lower, name, ilju, yongsin, tenGod, twelveStage, luckyDir);
             reply = dreamDetail;
             followUpTip = "💡 다른 꿈도 해몽해 드립니다! 예: '돼지꿈 꿨어', '불이 활활 타는 꿈 해몽해줘', '뱀이 나오는 꿈', '이빨 빠지는 꿈' 등 구체적으로 적어보세요.";
-        } else if (containsAny(lower, "재물", "돈", "부자", "투자", "주식", "코인", "사업", "금전", "로또", "월급", "자산")) {
+        } else if (containsAny(lower, "재물", "돈", "큰돈", "목돈", "돈복", "돈운", "돈벌", "부자", "투자", "주식", "코인", "사업", "금전", "로또", "월급", "자산")) {
             intentCategory = "WEALTH";
             intentBadge = "💰 재물·투자 명리 처방";
             reply = String.format(
@@ -148,7 +158,8 @@ public class AiCounselorService {
         }
 
         AiChatLogEntity saved = aiChatLogRepository.save(AiChatLogEntity.builder()
-                .userName(name)
+                .ownerKey(ownerKey)
+                .userName(name.length() > 50 ? name.substring(0, 50) : name)
                 .iljuName(hasSaju ? ilju : null)
                 .yongsin(req.getYongsin())
                 .intentCategory(intentCategory)
@@ -165,13 +176,34 @@ public class AiCounselorService {
                 .build();
     }
 
-    public List<AiChatLogEntity> getRecentChatLogs() {
-        return aiChatLogRepository.findTop15ByOrderByCreatedAtDesc();
+    public List<AiChatLogEntity> getRecentChatLogs(String ownerKey) {
+        return aiChatLogRepository.findTop15ByOwnerKeyOrderByCreatedAtDesc(ownerKey);
     }
 
-    private boolean containsAny(String text, String... keywords) {
+    /**
+     * 한 글자 키워드(강, 비, 해, 불, 용 ...)는 "강아지", "비행기", "해몽", "불안", "내용"처럼
+     * 다른 낱말의 일부로 자주 나타나므로, 낱말로 쓰였을 때(앞이 한글이 아니고 뒤가 조사이거나 끝)만 인정한다.
+     */
+    private static final Set<String> WHOLE_WORD_KEYWORDS = Set.of("돈", "썸", "용", "왕", "해", "불", "피", "물", "강", "비");
+    private static final String PARTICLES = "(?:이|가|을|를|은|는|에|에서|에게|과|와|랑|이랑|속|속에|꿈)";
+    private static final Map<String, Pattern> WHOLE_WORD_PATTERNS = WHOLE_WORD_KEYWORDS.stream()
+            .collect(Collectors.toUnmodifiableMap(kw -> kw,
+                    kw -> Pattern.compile("(?<![가-힣])" + kw + PARTICLES + "?(?![가-힣])")));
+    /** "해 주세요", "해 줘"의 '해'는 태양이 아니다 */
+    private static final Pattern REQUEST_ENDING = Pattern.compile("(?<![가-힣])해\\s*(?:주|줘|줄|봐)");
+    /** 잠잘 때 꾸는 꿈이 아니라 장래 희망을 뜻하는 표현 */
+    private static final Pattern ASPIRATION = Pattern.compile("꿈을?\\s*(?:이루|이뤄|이룰|향해|좇|쫓|포기)|(?:장래|미래의?|나의|제)\\s*꿈(?:은|이)");
+
+    private static boolean isDreamQuestion(String text) {
+        if (containsAny(text, "해몽", "악몽", "길몽", "태몽", "돼지꿈", "용꿈", "뱀꿈", "똥꿈", "불꿈")) return true;
+        return ASPIRATION.matcher(text).replaceAll(" ").contains("꿈");
+    }
+
+    private static boolean containsAny(String text, String... keywords) {
+        String target = REQUEST_ENDING.matcher(text).replaceAll(" ");
         for (String kw : keywords) {
-            if (text.contains(kw)) return true;
+            Pattern wholeWord = WHOLE_WORD_PATTERNS.get(kw);
+            if (wholeWord != null ? wholeWord.matcher(target).find() : target.contains(kw)) return true;
         }
         return false;
     }
@@ -193,7 +225,7 @@ public class AiCounselorService {
             dreamGrade = "👑 제왕길몽(帝王吉夢) — 명예·승진·합격 지수 97점";
             symbolAnalysis = "**용(龍)·호랑이·태양·하늘을 비상하는 꿈**은 사주 명리에서 **정관(正官)과 인성(印星)의 기운이 극에 달한 대길몽**입니다. 시험 합격, 승진, 취업, 당선, 혹은 귀한 인재(태몽)나 평생의 은인(천을귀인)을 만나 이름을 널리 떨칠 징조입니다.";
             actionAdvice = "귀하의 본원(**" + ilju + "**)에 강력한 명예운이 감돌고 있습니다. 중요한 면접·발표·제안이 있다면 오늘 당당하게 주도권을 잡으세요.";
-        } else if (containsAny(lower, "불", "화재", "불타", "활활")) {
+        } else if (containsAny(lower, "불", "불길", "화재", "불타", "활활")) {
             dreamGrade = "🔥 번창길몽(繁昌吉夢) — 사업·확장 지수 94점";
             symbolAnalysis = "꿈에서 **불이 활활 타오르는 것**은 오행 **화(火)의 발산 에너지**로, 집안이나 사업체·진행 중인 프로젝트가 들불처럼 번창하고 세력이 크게 확장될 것을 예고하는 길몽입니다. (단, 연기만 자욱하고 불꽃이 없었다면 구설을 조심해야 합니다.)";
             actionAdvice = "귀하의 용신(**" + yongsin + "**) 기운과 조화를 이루면 폭발적인 성장으로 이어지니, 추진 중인 일을 멈추지 말고 밀고 나가세요.";
@@ -201,11 +233,11 @@ public class AiCounselorService {
             dreamGrade = "🐍 지혜·재물 길몽(吉夢) — 통찰·인연 지수 90점";
             symbolAnalysis = "동양 해몽에서 **큰 구렁이나 뱀**은 지혜의 영물이자 지신(地神)으로, **재물 축적·깊은 인연(또는 태몽)·문서 획득**을 상징합니다. 뱀에게 물리거나 뱀이 품으로 들어왔다면 큰 이권이나 귀한 인연이 나에게 귀속되는 길조입니다.";
             actionAdvice = "오늘 12운성 **" + twelveStage + "**의 기운을 타고 직관력이 매우 예리해지니 본인의 첫 느낌과 판단을 믿으셔도 좋습니다.";
-        } else if (containsAny(lower, "죽는", "죽었", "시체", "피", "살인", "장례")) {
+        } else if (containsAny(lower, "죽는", "죽은", "죽었", "시체", "피", "살인", "장례")) {
             dreamGrade = "✨ 역몽(逆夢) 대길조 — 액운 소멸·새출발 지수 93점";
             symbolAnalysis = "꿈에서 **내가 죽거나 시체·붉은 피를 보는 꿈**은 현실과 반대로 풀이하는 대표적인 **역몽(逆夢)이자 재생(再生)의 대길몽**입니다! 그동안 당신을 짓누르던 골칫거리와 액운이 완전히 소멸하고, 새로운 신분·재물·건강으로 거듭남을 뜻합니다.";
             actionAdvice = "과거의 막혔던 매듭이 풀리는 전환점이니 두려워하지 말고 새로운 계약이나 도전을 과감히 시작하세요.";
-        } else if (containsAny(lower, "물", "바다", "강", "비", "홍수", "물고기", "잉어")) {
+        } else if (containsAny(lower, "물", "바다", "바닷", "강", "비", "빗물", "홍수", "물고기", "잉어")) {
             dreamGrade = "💧 재원길몽(財源吉夢) — 감성·재물 순환 지수 89점";
             symbolAnalysis = "명리학에서 **맑은 물과 바다, 그 속을 헤엄치는 물고기·잉어**는 마르지 않는 **수(水)의 재원(財源)과 지혜, 창작의 원천**을 뜻합니다. 맑은 물이 차오르거나 물고기를 잡았다면 재물과 명예가 함께 들어오는 길조입니다.";
             actionAdvice = "귀하의 용신(**" + yongsin + "**)과 오늘의 **" + tenGod + "** 기운에 맞추어 유연하고 부드러운 소통으로 큰 실리를 챙기세요.";

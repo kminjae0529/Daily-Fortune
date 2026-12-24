@@ -38,6 +38,11 @@ const JIJANGGAN_DATA = {
   "해": { yeo: "무", jung: "갑", jeong: "임", element: "수" }
 };
 
+const STEM_YIN_YANG = {
+  "갑": "양", "을": "음", "병": "양", "정": "음", "무": "양",
+  "기": "음", "경": "양", "신": "음", "임": "양", "계": "음"
+};
+
 // 지장간 포맷팅 헬퍼 함수
 function formatJijanggan(jiChar) {
   const data = JIJANGGAN_DATA[jiChar];
@@ -58,10 +63,17 @@ function formatJijanggan(jiChar) {
  */
 function getTenGod(dayGanObj, targetObj) {
   if (!dayGanObj || !targetObj) return "-";
-  if (dayGanObj.char === targetObj.char) return "본원(나)";
+
+  // 지지의 음양은 글자 자체가 아니라 지장간 정기(正氣)를 따른다.
+  // (자·오는 양지이지만 정기가 계·정이라 음으로, 사·해는 정기가 병·임이라 양으로 쓰인다)
+  // 천간 신(辛)과 지지 신(申)처럼 한글이 같은 글자가 있으므로 글자가 아니라 animal 유무로 지지를 구분한다.
+  let targetYinYang = targetObj.yinYang;
+  if ("animal" in targetObj && JIJANGGAN_DATA[targetObj.char]) {
+    targetYinYang = STEM_YIN_YANG[JIJANGGAN_DATA[targetObj.char].jeong];
+  }
 
   const sameElement = dayGanObj.element === targetObj.element;
-  const sameYinYang = dayGanObj.yinYang === targetObj.yinYang;
+  const sameYinYang = dayGanObj.yinYang === targetYinYang;
 
   if (sameElement) {
     return sameYinYang ? TEN_GODS_MAP.same.sameYinYang : TEN_GODS_MAP.same.diffYinYang;
@@ -554,6 +566,10 @@ function calculateSaju(params) {
       missingTenGods,
       blessingPoints,
       strengthStatus,
+      strengthScore: myPower,
+      strengthDesc: isSinGang
+        ? "일간을 돕는 비겁과 인성의 힘이 왕성하여 주체성과 추진력이 강한 체질"
+        : "식상·재성·관성의 비중이 커서 섬세하고 환경 적응력이 뛰어난 체질",
       isSinGang,
       myPower,
       yongsin,

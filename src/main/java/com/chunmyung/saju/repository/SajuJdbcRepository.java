@@ -53,7 +53,7 @@ public class SajuJdbcRepository {
     /**
      * JDBC를 이용한 사용자별 최근 사주 4주 8자 조회 (JOIN 쿼리)
      */
-    public List<Map<String, Object>> findRecentSajuHistory(int limit) {
+    public List<Map<String, Object>> findRecentSajuHistory(String ownerKey, int limit) {
         String sql = """
             SELECT 
                 u.id AS user_id,
@@ -84,10 +84,11 @@ public class SajuJdbcRepository {
             FROM saju_records s
             INNER JOIN users u ON s.user_id = u.id
             LEFT JOIN five_elements_balances f ON f.saju_record_id = s.id
+            WHERE s.owner_key = ?
             ORDER BY s.created_at DESC
             LIMIT ?
         """;
-        return jdbcTemplate.queryForList(sql, limit);
+        return jdbcTemplate.queryForList(sql, ownerKey, limit);
     }
 
     /**

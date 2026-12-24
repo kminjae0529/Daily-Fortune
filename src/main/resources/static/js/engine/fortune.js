@@ -236,6 +236,11 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
 
   // 1. 오늘의 십신(일진 천간 기준)
   const todayTenGod = window.SajuEngine.getTenGod(userDayGan, todayIljin.gan);
+  // "겁재"의 재, "상관"의 관처럼 이름에 같은 글자가 들어가는 십신이 있어 부분 문자열로 판별하면 안 된다
+  const todayTenGodName = todayTenGod.split("(")[0];
+  const isJaeseong = ["편재", "정재"].includes(todayTenGodName);
+  const isGwanseong = ["편관", "정관"].includes(todayTenGodName);
+  const isInseong = ["편인", "정인"].includes(todayTenGodName);
   const guide = DAILY_TENGOD_GUIDE[todayTenGod] || DAILY_TENGOD_GUIDE["식신(食神)"];
 
   // 2. 합/충 체크
@@ -283,10 +288,10 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
   const healthOffset = ((userGanIdx + userJiIdx) % 5) - 2;
   const careerOffset = (todayIljin.index % 5) - 2;
 
-  const moneyScore = Math.max(60, Math.min(98, totalScore + (todayTenGod.includes("재") ? 8 : -3) + moneyOffset));
-  const loveScore = Math.max(60, Math.min(98, totalScore + (hasGanHap || hasJiHap || todayTenGod.includes("관") || todayTenGod.includes("재") ? 9 : -2) + loveOffset));
+  const moneyScore = Math.max(60, Math.min(98, totalScore + (isJaeseong ? 8 : -3) + moneyOffset));
+  const loveScore = Math.max(60, Math.min(98, totalScore + (hasGanHap || hasJiHap || isGwanseong || isJaeseong ? 9 : -2) + loveOffset));
   const healthScore = Math.max(63, Math.min(96, totalScore + (hasJiChung ? -9 : 4) + healthOffset));
-  const careerScore = Math.max(60, Math.min(99, totalScore + (todayTenGod.includes("관") || todayTenGod.includes("인") ? 8 : 2) + careerOffset));
+  const careerScore = Math.max(60, Math.min(99, totalScore + (isGwanseong || isInseong ? 8 : 2) + careerOffset));
 
   // 4. [개선] 오늘 나에게 가장 절실한 "개운 오행(Lucky Target Element)" 동적 도출
   // 사주 원국의 5행 결핍도 + 당일 일진의 기운을 다스리는 상생 오행

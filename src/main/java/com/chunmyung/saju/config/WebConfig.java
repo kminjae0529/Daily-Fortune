@@ -3,6 +3,7 @@ package com.chunmyung.saju.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -13,6 +14,18 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Value("${chunmyung.cors.allowed-origins:http://localhost:8085}")
     private String allowedOrigins;
+
+    @Value("${chunmyung.features.account-enabled:false}")
+    private boolean accountEnabled;
+
+    @Value("${chunmyung.features.payment-enabled:false}")
+    private boolean paymentEnabled;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new FeatureGateInterceptor(accountEnabled)).addPathPatterns("/api/auth/**", "/api/admin/**");
+        registry.addInterceptor(new FeatureGateInterceptor(paymentEnabled)).addPathPatterns("/api/payment/**");
+    }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
