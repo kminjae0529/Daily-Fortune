@@ -714,7 +714,7 @@ MySQL 8이나 MySQL과 호환되는 DB([TiDB Cloud](https://tidbcloud.com) 무�
 - 폰의 뒤로 가기, 내 정보 기억하기, 기록 지우기, 개인정보 안내, 공유 그림과 사이트 아이콘을 넣었습니다. ([#4](https://github.com/kminjae0529/Daily-Fortune/pull/4))
 - 연등광장의 소원을 DB에 저장하고, 도배와 광고·욕설을 막았습니다. ([#4](https://github.com/kminjae0529/Daily-Fortune/pull/4))
 - 첫 화면에서 받는 양을 1,480KB에서 약 220KB로 줄이고, 글꼴을 뺀 화면 파일을 모두 우리 서버에서 보냅니다. ([#4](https://github.com/kminjae0529/Daily-Fortune/pull/4))
-- 쓰지 않기로 한 500원 결제 기능과 안내를 모두 지웠습니다. 풀이는 전부 무료입니다.
+- 쓰지 않기로 한 500원 결제 기능과 안내를 모두 지웠습니다. 풀이는 전부 무료입니다. ([#5](https://github.com/kminjae0529/Daily-Fortune/pull/5))
 
 ### 알려진 한계
 
