@@ -138,7 +138,7 @@ window.PlazaWorld = (() => {
       const lamp = (hex, i, d, x, y, z) => { const p = new THREE.PointLight(lin(hex), i, d, 2); p.position.set(x, y, z); this.root.add(p); return p; };
       L.south = lamp("#ffc48c", 80, 40, 0, 7.6, 10.5);
       L.north = lamp("#ffc48c", 80, 40, 0, 7.6, -8);
-      L.front = lamp("#ffcd96", 230, 46, 0, 6.2, -26.5);   // 법당 정면을 비추는 바닥 조명
+      L.front = lamp("#ffcd96", 165, 46, 0, 6.2, -26.5);   // 법당 정면을 비추는 바닥 조명
       if (!LOW) { L.west = lamp("#ffcd96", 170, 34, -21, 5.6, -27); L.east = lamp("#ffcd96", 170, 34, 21, 5.6, -27); }
       L.nave = lamp("#ffb670", 150, 40, 0, 11, -46);
       L.altar = lamp("#ffbe74", 170, 34, 0, 9.4, -59.5);
@@ -269,9 +269,9 @@ window.PlazaWorld = (() => {
     setWeather(type) {
       const mood = {
         clear: { cloud: 0.06, moon: 1.05, sky: 0.62, fog: 0.0042, haze: "#1a2436", rain: 0, snow: 0, ridge: 1 },
-        cloudy: { cloud: 0.88, moon: 0.34, sky: 0.7, fog: 0.0062, haze: "#1e2732", rain: 0, snow: 0, ridge: 1.05 },
-        rain: { cloud: 1, moon: 0.18, sky: 0.66, fog: 0.0098, haze: "#1b242e", rain: 1, snow: 0, ridge: 0.95 },
-        snow: { cloud: 0.94, moon: 0.42, sky: 0.95, fog: 0.0105, haze: "#2b3442", rain: 0, snow: 1, ridge: 1.5 }
+        cloudy: { cloud: 0.88, moon: 0.22, sky: 0.7, fog: 0.0062, haze: "#1e2732", rain: 0, snow: 0, ridge: 1.05 },
+        rain: { cloud: 1, moon: 0.05, sky: 0.74, fog: 0.0098, haze: "#1b242e", rain: 1, snow: 0, ridge: 0.95 },
+        snow: { cloud: 0.94, moon: 0.32, sky: 0.95, fog: 0.0105, haze: "#2b3442", rain: 0, snow: 1, ridge: 1.5 }
       }[type];
       const wx = this.wx;
       wx.type = type;
@@ -331,6 +331,7 @@ window.PlazaWorld = (() => {
 
     /** 담장 밖 비탈 */
     hillAt(x, z) {
+      if (Math.abs(x) < 40.5 && z > 14 && z < 50) return -2.2; // 연못 자리는 물 아래로 비워 둔다
       const dx = Math.max(Math.abs(x) - 49, 0), dn = Math.max(-82 - z, 0), ds = Math.max(z - 60, 0), d = Math.hypot(dx, dn, ds * 0.4);
       if (d <= 0) return -0.12;
       const n = Math.sin(x * 0.041 + 1.7) * Math.cos(z * 0.037) + Math.sin(x * 0.017 - z * 0.023 + 0.6);
@@ -338,7 +339,7 @@ window.PlazaWorld = (() => {
     }
 
     hills() {
-      const b = new Batch(A.outdoor(A.std({ ...A.tex("soil"), roughness: 1, vertexColors: true }), { key: "hill" })), n = LOW ? 60 : 92, half = 230;
+      const b = new Batch(A.outdoor(A.std({ ...A.tex("soil"), roughness: 1, vertexColors: true, envMapIntensity: 0.5 }), { key: "far-hill", fragHead: "#define HILL\n" })), n = LOW ? 60 : 92, half = 230;
       b.grid(n, n, (u, v) => { const x = (u - 0.5) * 2 * half, z = (v - 0.5) * 2 * half - 14; return [x, this.hillAt(x, z), z]; }, { s: 7, flip: true, color: (q, u, v) => q.tint((Math.floor(u * 37) + Math.floor(v * 29)) % 3 ? "#5b4a34" : "#4d4a33") });
       b.mesh(this.root, false, true);
     }
@@ -434,7 +435,7 @@ window.PlazaWorld = (() => {
           const id = [[-8, 0, 0, 0], [8, 0, 1, 0], [8, 16, 1, 1], [-8, 16, 0, 1]].map(([x, y, u, v]) => g.v(x, y, 0, 0, 0.75, 0.66, u, v));
           g.i.push(id[0], id[1], id[2], id[0], id[2], id[3]);
         }
-        const m = A.outdoor(A.std({ map, color: new THREE.Color(0.5, 0.56, 0.62), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.6 }), { key: "leaf", fragHead: "#define LEAF\n" });
+        const m = A.outdoor(A.std({ map, color: new THREE.Color(0.5, 0.56, 0.62), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.6 }), { key: "far", fragHead: "#define LEAF\n#define FAR\n" });
         many(g.geometry(), m, spots[k], { parent: this.root, receive: false });
       });
     }
@@ -612,7 +613,7 @@ window.PlazaWorld = (() => {
       };
       // 앞으로 내민 살미: 끝이 소 혀처럼 위로 들린다
       const tongue = (y, z1, h, t) => {
-        const P = [[-0.5, y], [z1 - 0.5, y], [z1 - 0.12, y + h * 0.34], [z1 + 0.2, y + h * 1.1], [z1 - 0.16, y + h * 0.86], [z1 - 0.34, y + h], [-0.5, y + h]];
+        const P = [[-0.1, y], [z1 - 0.5, y], [z1 - 0.12, y + h * 0.34], [z1 + 0.2, y + h * 1.1], [z1 - 0.16, y + h * 0.86], [z1 - 0.34, y + h], [-0.1, y + h]];
         b.tint(GREEN, 0.95);
         for (const d of [1, -1]) { b.poly([P[0], P[1], P[5], P[6]].map(([z, q]) => [(t / 2) * d, q, z]), [d, 0, 0], [[0, 0], [1, 0], [1, 0.2], [0, 0.2]]); b.poly([P[1], P[2], P[4], P[5]].map(([z, q]) => [(t / 2) * d, q, z]), [d, 0, 0], [[0, 0], [1, 0], [1, 0.2], [0, 0.2]]); b.poly([P[2], P[3], P[4]].map(([z, q]) => [(t / 2) * d, q, z]), [d, 0, 0], [[0, 0], [1, 0], [1, 0.2]]); }
         b.tint(up, 1.1);

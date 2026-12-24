@@ -43,8 +43,9 @@
       c.fillStyle = g; c.fillRect(x, y, CW, CH);
       c.strokeStyle = "rgba(110,80,45,.16)"; c.lineWidth = 1;
       for (let i = 0; i < 26; i++) { const a = x + r() * CW, b = y + r() * CH; c.beginPath(); c.moveTo(a, b); c.lineTo(a + (r() - 0.5) * 26, b + (r() - 0.5) * 16); c.stroke(); }
-      const words = [...String(text || "").replace(/\s+/g, " ").trim()], size = words.length > 26 ? 21 : words.length > 14 ? 25 : 30, step = size * 1.1, wide = size * 1.24, per = Math.floor((CH - 34) / step), cols = Math.min(Math.floor((CW - 34) / wide), Math.ceil(words.length / per));
-      if (words.length > per * cols) words.splice(per * cols - 1, words.length, "…");
+      const words = [...String(text || "").replace(/\s+/g, " ").trim()], lay = (size) => ({ size, step: size * 1.1, wide: size * 1.24, per: Math.floor((CH - 34) / (size * 1.1)), room: Math.floor((CH - 34) / (size * 1.1)) * Math.floor((CW - 34) / (size * 1.24)) });
+      const { size, step, wide, per, room } = [30, 27, 24, 21].map(lay).find((q) => q.room >= words.length) || lay(18); // 다 들어가는 가장 큰 글씨
+      if (words.length > room) words.splice(room - 1, words.length, "…");
       c.fillStyle = "#2a201a"; c.textAlign = "center"; c.textBaseline = "middle";
       c.font = `700 ${size}px ${FONT}`;
       words.forEach((ch, i) => {
@@ -216,7 +217,7 @@
           }
         });
       }
-      const m = many(pleatGeometry(cord, LOW ? 9 : 14, LOW ? 6 : 10), K.pleat, list, { parent: this.root, receive: false });
+      const m = many(pleatGeometry(cord, LOW ? 12 : 14, LOW ? 8 : 10), K.pleat, list, { parent: this.root, receive: false });
       colors.forEach((c, k) => m.setColorAt(k, lin(c)));
       this.pleats = m;
       // 등마다 달린 이름표
@@ -328,7 +329,7 @@
     boards() {
       const wood = new Batch("lacquer"), cord = new Batch(A.std({ color: lin("#7a5a34"), roughness: 0.9 })), Y = HALL.floor, r = rng(301), zc = -40.5;
       this.boardNotes = new Notes("#f4ecd8");
-      const mat = paperMat({ map: this.boardNotes.map, emissiveMap: this.boardNotes.map, emissiveIntensity: 0.1, vertexColors: false, roughness: 0.95 }, { ...CELL, rim: 1, core: 0.001, pow: 0.1 }), list = [], cells = [];
+      const mat = paperMat({ map: this.boardNotes.map, emissiveMap: this.boardNotes.map, emissiveIntensity: 0.1, vertexColors: false, roughness: 0.95 }, { ...CELL, rim: 1, core: 0.001, pow: 0.1 }), list = [];
       for (const [e, text] of [[-1, "나의 소원"], [1, "모두의 소원"]]) {
         const x = e * 27.9;
         wood.tint("#7a4a30", 0.62).box(x + e * 0.16, Y + 3.35, zc, 0.08, 5.0, 9.3, { s: 3 });
@@ -344,35 +345,41 @@
         s.rotation.y = (-e * Math.PI) / 2;
         this.root.add(s);
         wood.tint("#4a2016").box(x - e * 0.28, Y + 6.42, zc, 0.09, 0.95, 3.5);
+        const rows = [];
         for (let j = 0; j < 3; j++) {
           const y = Y + 5.55 - j * 1.5, sag = (z) => y - 0.16 * (1 - Math.pow((z - zc) / 4.6, 2));
           cord.tube(Array.from({ length: 11 }, (_, k) => { const z = zc - 4.6 + k * 0.92; return [x - e * 0.1, sag(z), z]; }), 0.022, 4);
-          for (let k = 0; k < 14; k++) {
-            const z = zc - 4.2 + k * 0.646 + (r() - 0.5) * 0.1, front = (k + j) % 2 === 0;
-            list.push([x - e * (front ? 0.2 : 0.13), sag(z) - 0.62, z, (-e * Math.PI) / 2, [1, 1 + r() * 0.08, 1], (r() - 0.5) * 0.05, (r() - 0.5) * 0.09]);
-            cells.push([e, front ? (Math.floor(k / 2) + j * 7) % 16 : 15 - ((k + j * 5) % 5)]);
-          }
+          rows[j] = sag;
+        }
+        // 소원지 자리 열여섯: 눈높이 줄 가운데부터 바깥으로 채운다
+        for (const [j, n] of [[1, 6], [0, 5], [2, 5]]) {
+          const line = Array.from({ length: n }, (_, k) => (k - (n - 1) / 2) * 1.42).sort((p, q) => Math.abs(p) - Math.abs(q));
+          for (const d of line) { const z = zc + d + (r() - 0.5) * 0.3; list.push([x - e * 0.17, rows[j](z) - 0.7, z, (-e * Math.PI) / 2, [1, 1 + r() * 0.05, 1], (r() - 0.5) * 0.05, (r() - 0.5) * 0.09]); }
         }
       }
-      const g = new THREE.PlaneGeometry(0.58, 1.16);
-      const at = new Float32Array(list.length * 2);
-      cells.forEach(([e, k], i) => { const q = this.boardNotes.cell((e < 0 ? 0 : 16) + k); at[i * 2] = q[0]; at[i * 2 + 1] = q[1]; });
-      g.setAttribute("cell", new THREE.InstancedBufferAttribute(at, 2));
+      const g = new THREE.PlaneGeometry(0.66, 1.32);
+      this.boardCells = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2).fill(-1), 2);
+      g.setAttribute("cell", this.boardCells);
       many(g, mat, list, { parent: this.root, cast: false });
       [wood, cord].forEach((b) => b.mesh(this.root));
       this.spot(-26.6, Y + 6.2, zc, 5, "#ffbf74", 0.1); this.spot(26.6, Y + 6.2, zc, 5, "#ffbf74", 0.1);
     },
 
-    /** 소원판에 실제 소원을 옮겨 적는다. side: 0 내 것, 1 모두의 것 */
+    /** 소원판에 실제 소원을 옮겨 적는다. side: 0 내 것, 1 모두의 것. 걸린 소원만큼만 종이가 달린다 */
     fillBoard(side, wishes) {
-      const tones = ["#f4ecd8", "#f7e3c0", "#f2d9d3", "#dfe6d2", "#dbe2ea"];
-      for (let k = 0; k < 16; k++) { const w = wishes[k]; this.boardNotes.write(side * 16 + k, w ? w.text : "", w ? w.author : "", w && w.fulfilled ? "#f8dc92" : tones[k % 5], w && w.fulfilled); }
+      const tones = ["#f4ecd8", "#f7e3c0", "#f2d9d3", "#dfe6d2", "#dbe2ea"], shown = wishes.length || side ? wishes : [{ text: "첫 소원을 적어 걸어 보세요", author: "" }];
+      for (let k = 0; k < 16; k++) {
+        const w = shown[k], id = side * 16 + k;
+        if (w) this.boardNotes.write(id, w.text, w.author, w.fulfilled ? "#f8dc92" : tones[k % 5], w.fulfilled);
+        this.boardCells.setXY(id, ...(w ? this.boardNotes.cell(id) : [-1, -1]));
+      }
+      this.boardCells.needsUpdate = true;
     },
 
     /* ---------- 불꽃 ---------- */
     /** 하늘에서 터지는 불꽃 하나. 별마다 꼬리를 끌며 처지고, 끝에 자잘하게 반짝인다 */
     firework(x, y, z, hex, o = {}) {
-      const stars = Math.round((o.count || 150) * (LOW ? 0.6 : 1)), tail = LOW ? 7 : 12, speed = o.speed || 13, n = stars * tail, dir = new Float32Array(n * 3), info = new Float32Array(n * 3), r = Math.random, c = lin(hex);
+      const stars = Math.round((o.count || 150) * (LOW ? 0.6 : 1)), tail = LOW ? 9 : 22, speed = o.speed || 13, n = stars * tail, dir = new Float32Array(n * 3), info = new Float32Array(n * 3), r = Math.random, c = lin(hex);
       for (let s = 0, k = 0; s < stars; s++) {
         const u = 1 - (2 * (s + 0.5)) / stars, a = s * 2.399963 + r() * 0.25, q = Math.sqrt(1 - u * u), v = speed * (0.86 + r() * 0.2), seed = r();
         for (let j = 0; j < tail; j++, k++) { dir[k * 3] = Math.cos(a) * q * v; dir[k * 3 + 1] = u * v; dir[k * 3 + 2] = Math.sin(a) * q * v; info[k * 3] = j / tail; info[k * 3 + 1] = seed; info[k * 3 + 2] = j; }
@@ -381,7 +388,7 @@
       g.setAttribute("position", new THREE.BufferAttribute(dir, 3));
       g.setAttribute("info", new THREE.BufferAttribute(info, 3));
       const life = o.life || 3.4, mat = new THREE.ShaderMaterial({
-        uniforms: { t: { value: 0 }, at: { value: V3(x, y, z) }, tone: { value: c }, hot: { value: lin("#fff2d8") }, life: { value: life }, px: { value: this.renderer.getPixelRatio() * (this.renderer.domElement.height / this.renderer.getPixelRatio()) / 620 }, fall: { value: o.willow ? 3.4 : 2.1 }, trail: { value: o.willow ? 0.75 : 0.34 } },
+        uniforms: { t: { value: 0 }, at: { value: V3(x, y, z) }, tone: { value: c }, hot: { value: lin("#fff2d8") }, life: { value: life }, px: { value: this.renderer.getPixelRatio() * (this.renderer.domElement.height / this.renderer.getPixelRatio()) / 620 }, fall: { value: o.willow ? 3.4 : 2.1 }, trail: { value: o.willow ? 0.95 : 0.46 } },
         vertexShader: `attribute vec3 info; uniform float t, life, px, fall, trail; uniform vec3 at, tone, hot; varying vec4 vC;
           void main() {
             float back = info.x * trail * min(1., t * 1.4), s = max(0., t - back), k = 1.25, e = (1. - exp(-k * s)) / k;
@@ -391,7 +398,7 @@
             vC = vec4(mix(tone, hot, pow(head, 6.) * smoothstep(.25, .8, left)) * (pow(head, 1.7) * pow(left, .8) * twinkle * 2.4 + .0), 1.);
             vec4 m = modelViewMatrix * vec4(p, 1.);
             gl_Position = projectionMatrix * m;
-            gl_PointSize = clamp((.9 + 1.5 * head * head) * px * 190. / -m.z, 1., 9.);
+            gl_PointSize = clamp((.55 + .75 * head * head) * px * 190. / -m.z, 1., 7.);
           }`,
         fragmentShader: "varying vec4 vC; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC.rgb * pow(max(0., 1. - d), 1.5), 1.); }",
         blending: THREE.AdditiveBlending, transparent: true, depthWrite: false

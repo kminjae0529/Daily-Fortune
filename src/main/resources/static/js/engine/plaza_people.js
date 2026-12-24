@@ -415,8 +415,8 @@ window.PlazaPeople = (() => {
   function umbrella(hex) {
     const g = new THREE.Group(), cloth = new Batch(A.std({ color: lin(hex), roughness: 0.7, side: THREE.DoubleSide })), rod = new Batch(A.mat("iron")), top = new THREE.Group(), n = 8, R = 1.02;
     const dome = (a, t) => { const seg = Math.floor(a), f = a - seg, s = 1 - 0.09 * Math.sin(Math.PI * f) * t, th = (a / n) * 6.2832, r = R * Math.sin(t * 1.12) / Math.sin(1.12) * s; return [Math.cos(th) * r, 0.42 * (Math.cos(t * 1.12) - 1) / (1 - Math.cos(1.12)) + 0.03 * Math.sin(Math.PI * f) * t, Math.sin(th) * r]; };
-    cloth.grid(n * 4, 6, (u, v) => dome(u * n - 1e-6, v), { flip: true });
-    rod.cyl(0, 0, 0, 0.012, 0.004, 0.12, 6);
+    cloth.grid(n * 4, 6, (u, v) => dome(u * n - 1e-6, 0.03 + 0.97 * v), { flip: true });
+    rod.lathe(0, 0, [[0.06, -0.012], [0.05, 0.012], [0.014, 0.03], [0.01, 0.13], [0, 0.135]], 8);
     for (let k = 0; k < n; k++) rod.tube([[0, -0.01, 0], dome(k, 0.5), dome(k, 1)].map(([x, y, z]) => [x, y - 0.012, z]), 0.006, 3);
     cloth.mesh(top); rod.mesh(top, false, false);
     const pole = new Batch(A.mat("iron"));
@@ -589,7 +589,7 @@ window.PlazaPeople = (() => {
       frame(b2.quaternion, a4, a3).multiply(back);
     }
     /** 손 끝마디의 자리(세상 좌표) */
-    handAt(s, out) { return out.copy(this.bones[s > 0 ? ARM_L + 2 : ARM_R + 2].position).applyMatrix4(this.body.matrixWorld); }
+    handAt(s, out) { this.body.updateWorldMatrix(true, false); return out.copy(this.bones[s > 0 ? ARM_L + 2 : ARM_R + 2].position).applyMatrix4(this.body.matrixWorld); }
   }
 
   /** 옷차림 */

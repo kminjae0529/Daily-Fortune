@@ -118,14 +118,24 @@
       if (!this.container || !this.canvas) return;
       if (!this.building) {
         this.building = this.build(onStep).catch((e) => {
-          // 짓다가 멈추면 다음에 처음부터 다시 짓는다
-          this.building = this.scene = this.world = null;
+          this.forget();
           throw e;
         });
       }
       await this.building;
       this.initLanterns();
       this.refreshMyWishBoard();
+    }
+
+    /** 지어 둔 광장을 버린다. 다음에 들어올 때 새 화면에 처음부터 다시 짓는다 */
+    forget() {
+      const old = this.renderer, fresh = this.canvas.cloneNode();
+      this.building = this.scene = this.world = this.renderer = this.slots = this.glowList = this.boardIds = this.focusLaunch = this.cameraGoal = null;
+      [this.lanterns, this.launching, this.timeline, this.fxList, this.fireworks] = [[], [], [], [], []];
+      this.lanternIds = "";
+      this.canvas.replaceWith(fresh);
+      this.canvas = fresh;
+      if (old) old.dispose();
     }
 
     async build(onStep) {
@@ -140,10 +150,13 @@
         R.toneMappingExposure = 1;
         R.physicallyCorrectLights = true;
         this.ratio = Math.min(window.devicePixelRatio || 1, LOW ? 1.6 : 1.75);
+        // 다른 앱을 오래 쓰다 돌아오면 폰이 그래픽을 거두어 가기도 한다
         this.canvas.addEventListener("webglcontextlost", (e) => {
-          e.preventDefault();
-          if (!this.isRunning) return;
-          window.App.closeWishPlaza();
+          if (e.target !== this.canvas) return;
+          const open = this.isRunning;
+          if (open) window.App.closeWishPlaza();
+          this.forget();
+          if (!open) return;
           ask({ title: "광장을 이어서 보여드리지 못했습니다", text: "기기의 그래픽 기능이 멈췄습니다. 다른 탭이나 앱을 닫고 광장을 다시 열어 주세요." });
         });
       }
@@ -179,7 +192,6 @@
       this.refreshMyWishBoard();
       this.refreshOtherWishBoard();
       this.bindEvents();
-      window.addEventListener("resize", () => { if (this.isRunning) this.resize(); });
 
       // 첫 장면을 미리 한 번 그려, 들어섰을 때 멈칫하지 않게 한다
       this.update(0.001, 0);
@@ -695,7 +707,7 @@
       this.sessionMyWishes.unshift(newWish);
       this.refreshMyWishBoard();
       this.refreshOtherWishBoard();
-      const o = { wish: newWish, fromMyBoard, wait: true, t: 0, targetY: 31 + Math.random() * 4, phase: Math.random() * 6.28 };
+      const o = { wish: newWish, fromMyBoard, wait: true, t: 0, targetY: 25 + Math.random() * 3, phase: Math.random() * 6.28 };
       this.launching.push(o);
       this.focusLaunch = o;
       this.showToast("소원이 이루어졌다면, 다시 와서 알려주세요!");
@@ -718,9 +730,9 @@
         o.glow = this.takeGlow();
         o.wait = false;
         Object.assign(p, { targetX: null, targetZ: null, speed: 0, busy: 4.5, doing: "release" });
-        const c = this.cameraOrbit;
-        c.azimuth = Math.atan2(Math.sin(c.azimuth), Math.cos(c.azimuth));
-        this.cameraGoal = { azimuth: 0, elevation: 0.0, distance: Math.max(9.5, Math.min(c.distance, 12)) };
+        // 마당에서는 법당 지붕 위로, 법당 가까이에서는 연못 쪽 트인 하늘로 흘러간다
+        o.way = p.z > 1 ? -1 : 1;
+        this.cameraGoal = { azimuth: o.way < 0 ? 0 : Math.PI, elevation: 0.0, distance: Math.max(9.5, Math.min(this.cameraOrbit.distance, 12)) };
         this.playTempleBellSound();
       };
       // 법당 안에서 건 소원은 마당으로 나가 올리고 제자리로 돌아온다
@@ -755,11 +767,11 @@
         o.t += dt;
         if (o.t < 2.15) {
           // 두 손으로 받쳐 들었다가 머리 위로 올린다
-          p.rotationY = turnTo(p.rotationY, Math.PI, 1 - Math.exp(-dt * 6));
+          p.rotationY = turnTo(p.rotationY, o.way < 0 ? Math.PI : 0, 1 - Math.exp(-dt * 6));
           const a = this.me.handAt(1, V3()), b = this.me.handAt(-1, V3());
           g.position.copy(a).add(b).multiplyScalar(0.5);
           g.position.y += 0.4;
-          g.rotation.y = 0;
+          g.rotation.y = o.way < 0 ? 0 : Math.PI;
           g.scale.setScalar(0.62 * smooth(0.15, 0.8, o.t) + 0.01);
           o.vy = 0.5;
         } else {
@@ -768,8 +780,8 @@
           // 줄에 건 등에 닿지 않게 가운데 길 위로 흘러가며 오른다
           const lane = y < 10.5 && Math.abs(g.position.x) < 14 && g.position.z > -22 && g.position.z < 19 ? clamp(g.position.x, -3.4, 3.4) : g.position.x;
           g.position.x += (lane - g.position.x) * (1 - Math.exp(-dt * 1.4)) + Math.sin(o.t * 0.6 + o.phase) * 0.28 * dt;
-          g.position.z += Math.cos(o.t * 0.5 + o.phase) * 0.28 * dt;
-          g.rotation.set(0.05 * Math.sin(o.t * 0.9), 0.12 * Math.sin(o.t * 0.4), 0.05 * Math.cos(o.t * 0.8));
+          g.position.z = Math.max(-21, g.position.z + o.way * o.vy * 0.85 * dt);
+          g.rotation.set(0.05 * Math.sin(o.t * 0.9), (o.way < 0 ? 0 : Math.PI) + 0.12 * Math.sin(o.t * 0.4), 0.05 * Math.cos(o.t * 0.8));
           g.scale.setScalar(Math.min(1.1, g.scale.x + dt * 0.16));
         }
         this.world.glow.userData.set(o.glow, g.position.x, g.position.y - 0.3, g.position.z, 2.2 + 3.4 * g.scale.x, lin("#ffa050"), 0.34 * g.scale.x);
@@ -1965,6 +1977,9 @@
     }
 
     bindEvents() {
+      this.bindCanvas();
+      if (this.bound) return;
+      this.bound = true;
       const move = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
       const act = { Space: () => this.jump(), KeyG: () => this.greetOtherUser(), KeyC: () => this.throwCoin(), KeyE: () => this.interactWithNearby(), Escape: () => this.promptExit() };
       window.addEventListener("keydown", (e) => {
@@ -1983,13 +1998,29 @@
       }, true);
       window.addEventListener("keyup", (e) => { if (move[e.code]) this.keys[move[e.code]] = false; });
       window.addEventListener("blur", () => Object.keys(this.keys).forEach((k) => { this.keys[k] = false; }));
+      window.addEventListener("resize", () => { if (this.isRunning) this.resize(); });
 
+      const orbit = this.cameraOrbit;
+      window.addEventListener("mousemove", (e) => {
+        if (!this.isRunning || !orbit.isDragging) return;
+        const dx = e.clientX - orbit.prevMouseX, dy = e.clientY - orbit.prevMouseY;
+        orbit.prevMouseX = e.clientX; orbit.prevMouseY = e.clientY;
+        this.dragged += Math.hypot(dx, dy);
+        this.look(dx, dy, 0.0055);
+      });
+      window.addEventListener("mouseup", () => { orbit.isDragging = false; this.canvas.style.cursor = "grab"; });
+    }
+
+    look(dx, dy, k) {
+      const orbit = this.cameraOrbit;
+      this.cameraGoal = null; // 직접 돌리면 자동 시점을 놓는다
+      orbit.azimuth -= dx * k;
+      orbit.elevation = clamp(orbit.elevation + dy * k * 0.85, -0.5, 1.35);
+    }
+
+    /** 화면을 끌고 누르는 일 */
+    bindCanvas() {
       const el = this.canvas, orbit = this.cameraOrbit;
-      const look = (dx, dy, k) => {
-        this.cameraGoal = null; // 직접 돌리면 자동 시점을 놓는다
-        orbit.azimuth -= dx * k;
-        orbit.elevation = clamp(orbit.elevation + dy * k * 0.85, -0.5, 1.35);
-      };
       const zoom = (d) => { this.cameraGoal = null; orbit.distance = clamp(orbit.distance + d, 4.5, 26); };
       el.style.cursor = "grab";
       el.addEventListener("mousedown", (e) => {
@@ -1998,14 +2029,6 @@
         this.dragged = 0;
         el.style.cursor = "grabbing";
       });
-      window.addEventListener("mousemove", (e) => {
-        if (!this.isRunning || !orbit.isDragging) return;
-        const dx = e.clientX - orbit.prevMouseX, dy = e.clientY - orbit.prevMouseY;
-        orbit.prevMouseX = e.clientX; orbit.prevMouseY = e.clientY;
-        this.dragged += Math.hypot(dx, dy);
-        look(dx, dy, 0.0055);
-      });
-      window.addEventListener("mouseup", () => { orbit.isDragging = false; el.style.cursor = "grab"; });
       el.addEventListener("click", (e) => { if (this.isRunning && !(this.dragged > 6)) this.tap(e.clientX, e.clientY); });
       el.addEventListener("wheel", (e) => { if (this.isRunning) { e.preventDefault(); zoom(clamp(e.deltaY, -120, 120) * 0.012); } }, { passive: false });
 
@@ -2019,7 +2042,7 @@
         const now = read(e), dx = now.x - last.x, dy = now.y - last.y;
         this.dragged += Math.hypot(dx, dy) + (now.wide ? 9 : 0);
         if (now.wide && last.wide) zoom((last.wide - now.wide) * 0.03);
-        else if (!now.wide && !last.wide) look(dx, dy, 0.0075);
+        else if (!now.wide && !last.wide) this.look(dx, dy, 0.0075);
         last = now;
       }, { passive: false });
       el.addEventListener("touchend", (e) => { last = e.touches.length ? read(e) : null; });
@@ -2075,6 +2098,7 @@
        ========================================================================== */
     applyWeatherType(type, announce = false) {
       this.weather.type = type;
+      if (!this.world) return;
       this.world.setWeather(type);
       this.updateWeatherHUD();
       if (!announce) return;
@@ -2146,7 +2170,7 @@
       const aim = from.clone().add(V3(0, 0.55 + Math.min(sunk, ground > p.y + 0.5 ? 0 : 99) * 1.6 + (1 - low) * 0.3, 0));
       if (this.focusLaunch && this.focusLaunch.group) {
         // 올라가는 풍등을 눈으로 따라간다
-        const o = this.focusLaunch, w = smooth(1.6, 4.2, o.t) * 0.94;
+        const o = this.focusLaunch, w = smooth(1.6, 4.2, o.t) * 0.82;
         aim.lerp(o.group.position, w);
       }
       const look = this.lookTarget || (this.lookTarget = aim.clone());

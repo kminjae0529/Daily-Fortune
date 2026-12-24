@@ -350,15 +350,23 @@ window.PlazaArt = (() => {
     float snow_ = smoothstep(0., .34, uSnow * 1.42 - 1. + wN * .45 + wD * .5) * smoothstep(.22, .62, up_) * (1. - eave_ * .96);
     float wet_ = uWet * (1. - eave_ * .85);
     diffuseColor.rgb *= 1. - wet_ * .42;
+    #ifdef FAR
+      snow_ *= .1 + .62 * smoothstep(.035, .16, dot(diffuseColor.rgb, vec3(.3, .6, .1))); // 먼 숲은 볕 드는 가지 위에만 눈이 얹힌다
+    #endif
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.77, .82, .9) * (.86 + .2 * wD), snow_);
     #endif`;
   const ROUGH = `
-    float pool_ = wet_ * smoothstep(.93, .99, up_) * smoothstep(.5, .72, wN * .75 + wD * .3);
-    roughnessFactor = mix(roughnessFactor, .34 + .3 * wD, wet_ * smoothstep(-.2, .8, up_));
+    #if defined(LEAF) || defined(HILL)
+      float pool_ = 0.;
+    #else
+    float pool_ = wet_ * smoothstep(.93, .99, up_) * smoothstep(.5, .72, wN * .75 + wD * .3) * step(vWP.y, .3);
+    roughnessFactor = mix(roughnessFactor, .42 + .3 * wD, wet_ * smoothstep(-.2, .8, up_));
+    #endif
     roughnessFactor = mix(roughnessFactor, .05, pool_);
     roughnessFactor = mix(roughnessFactor, .95, snow_);`;
   // 줄지어 걸린 연등 수백 개의 불빛. 미리 구한 바닥 밝기 지도를 면의 방향에 맞게 읽는다
   const POOL = `
+    reflectedLight.indirectSpecular *= 1. - wet_ * (.55 - .3 * pool_);
     #ifdef LEAF
       vec3 pn_ = normalize(vWN);
     #else

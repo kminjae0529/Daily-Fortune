@@ -4334,6 +4334,7 @@ ${window.location.origin}/`;
     if (!window.WishPlaza && !this.canUse3D()) return this.explainNo3D();
 
     this.isPlazaOpening = true;
+    const turn = ++this.plazaTurn, current = () => this.isPlazaOpening && turn === this.plazaTurn; // 뒤로 갔다가 곧바로 다시 누르면 앞서 열던 것은 그만둔다
     BackStack.open("plaza", () => this.isPlazaOpening || Boolean(window.WishPlaza && window.WishPlaza.isRunning), () => this.closeWishPlaza());
     const loading = document.getElementById("plazaLoading");
     const progress = (done) => { document.getElementById("plazaLoadingBar").value = done; };
@@ -4344,49 +4345,53 @@ ${window.location.origin}/`;
         await this.loadPlazaFiles();
       }
       await window.WishPlaza.init("wishPlazaSection", progress);
-      if (!this.isPlazaOpening) return; // 기다리는 동안 뒤로 가기를 눌렀다
+      if (!current()) return; // 기다리는 동안 뒤로 가기를 눌렀다
       window.WishPlaza.start();
       const touch = window.matchMedia("(pointer: coarse)").matches;
       window.WishPlaza.showToast((touch ? "아래 방향 버튼으로" : "W A S D나 방향키로") + " 광장을 거닐고, 연등을 눌러 소원을 읽어보세요");
     } catch (e) {
       console.error("연등광장을 열지 못했습니다:", e);
-      if (window.WishPlaza && !window.WishPlaza.renderer) this.explainNo3D();
+      if (!current()) return;
+      if (window.WishPlaza && !this.canUse3D()) this.explainNo3D();
       else ask({ title: "광장을 불러오지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." });
     } finally {
-      this.isPlazaOpening = false;
-      loading.classList.add("hidden");
-      BackStack.sync();
+      if (turn === this.plazaTurn) {
+        this.isPlazaOpening = false;
+        loading.classList.add("hidden");
+        BackStack.sync();
+      }
     }
   },
 
   closeWishPlaza() {
     this.isPlazaOpening = false;
+    document.getElementById("plazaLoading").classList.add("hidden");
     if (window.WishPlaza) {
       window.WishPlaza.close();
     }
     BackStack.sync();
   },
 
-  plazaFiles: {},
+  plazaTurn: 0,
+  plazaFilesRun: 0, // 차례대로 실행을 마친 3D 파일 수
+  plazaFilesLoading: null,
 
-  /** 3D 파일(압축해서 약 280KB)은 광장에 처음 들어갈 때만 받는다. 받지 못한 파일은 다음에 누를 때 다시 받는다 */
+  /** 3D 파일(압축해서 약 280KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
   loadPlazaFiles() {
-    const load = (file) => new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = file + FILE_VERSION;
-      script.async = false; // 함께 받되 적은 순서대로 실행한다
-      script.onload = resolve;
-      script.onerror = () => {
-        delete this.plazaFiles[file];
-        reject(new Error(file));
-      };
-      document.head.appendChild(script);
-    });
-    const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/wish_plaza"].map((name) => `js/${name}.js`);
-    return Promise.all(files.map((file) => {
-      if (!this.plazaFiles[file]) this.plazaFiles[file] = load(file);
-      return this.plazaFiles[file];
-    }));
+    const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/wish_plaza"].map((name) => `js/${name}.js${FILE_VERSION}`);
+    const add = (tag, props) => document.head.appendChild(Object.assign(document.createElement(tag), props));
+    const run = async () => {
+      const left = files.slice(this.plazaFilesRun);
+      left.forEach((href) => add("link", { rel: "preload", as: "script", href }));
+      for (const src of left) {
+        await new Promise((resolve, reject) => {
+          const script = add("script", { src, onload: resolve, onerror: () => { script.remove(); reject(new Error(src)); } });
+        });
+        this.plazaFilesRun++;
+      }
+    };
+    if (!this.plazaFilesLoading) this.plazaFilesLoading = run().finally(() => { this.plazaFilesLoading = null; });
+    return this.plazaFilesLoading;
   },
 
   canUse3D() {
