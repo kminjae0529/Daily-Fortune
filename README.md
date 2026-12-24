@@ -550,6 +550,7 @@ Daily-Fortune/
 ├── Dockerfile                    # 배포용 이미지
 ├── render.yaml                   # Render 배포 설정
 ├── .env.example                  # 환경변수 견본
+├── index.html                    # 옛 GitHub Pages 주소에서 새 사이트로 넘겨 주는 페이지
 ├── assets/
 │   ├── demo.gif · demo.mp4       # 데모 영상
 │   └── screens/                  # 이 문서의 화면 사진
