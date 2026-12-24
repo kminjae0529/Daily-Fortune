@@ -195,7 +195,7 @@ class WishPlaza3DEngine {
       0.1,
       950
     );
-    this.camera.position.set(0, 3.3, 30.6); // 들어오자마자 캐릭터 뒤에서 절을 바라본다
+    this.camera.position.set(0, 3.3, 30.6); // 따라다니는 자리에서 바로 시작(가까이서 시작하면 캐릭터 얼굴이 화면을 덮는다)
 
     // 3. Procedural textures
     this.initProceduralTextures();
