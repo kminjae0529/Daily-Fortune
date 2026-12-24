@@ -1,13 +1,26 @@
 # 운영(Production) 환경 전용 프로필
 # 실행 시 SPRING_PROFILES_ACTIVE=prod 환경변수를 설정하면 자동 적용됩니다.
+# DB는 DB_URL, DB_USERNAME, DB_PASSWORD로 연결합니다. (.env.example 참고)
 
 server:
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 4
   error:
     include-stacktrace: never
     include-message: never
     include-binding-errors: never
 
 spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+      # 클라우드 DB는 오래 쉬거나 30분 넘게 열어 둔 연결을 끊으므로, 그 전에 새로 맺는다
+      keepalive-time: 120000
+      max-lifetime: 1200000
+
   jpa:
     show-sql: false
     properties:

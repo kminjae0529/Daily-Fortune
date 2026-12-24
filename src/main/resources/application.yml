@@ -1,5 +1,7 @@
 server:
   port: ${PORT:8085}
+  compression:
+    enabled: true
 
 chunmyung:
   security:
@@ -40,6 +42,13 @@ spring:
   sql:
     init:
       mode: never
+
+  jackson:
+    factory:
+      constraints:
+        read:
+          # 가장 큰 정상 요청이 2KB쯤이다. 터무니없이 큰 내용은 읽다가 멈춘다
+          max-document-length: 200000
 
 springdoc:
   swagger-ui:

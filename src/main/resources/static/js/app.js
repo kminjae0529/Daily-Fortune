@@ -99,6 +99,13 @@ const LUCKY_COLOR_HEX = [
   ["네이비", "#1d3461"], ["스카이", "#7cc4ee"], ["블랙", "#22262b"], ["미드나잇", "#17264d"], ["코발트", "#1f55c0"], ["바다", "#2b88a8"]
 ];
 
+// 이 파일의 주소에 붙은 판 번호(?v=). 나중에 받는 파일에도 같은 번호를 붙여야 새로 배포한 뒤 옛 파일을 쓰지 않는다
+const FILE_VERSION = new URL(document.currentScript.src).search;
+
+// 이 브라우저에 남기는 것들. '내 기록 모두 지우기'가 함께 지운다
+const PROFILE_KEY = "woldeungjae_profile";
+const DEVICE_KEYS = [PROFILE_KEY, "chunmyung_wishes", "chunmyung_community_wishes", "chunmyung_cheered_wish_ids", "chunmyung_congrats_counts", "chunmyung_coin_wins"];
+
 const App = {
   currentMode: "daily", // 'daily', 'saju', 'tarot', 'dream', 'mood'
   currentDreamCategory: "all",
@@ -147,10 +154,6 @@ const App = {
 
     // 초기 수호동물 설정
     this.currentMascot = ZODIAC_MASCOTS["진"] || Object.values(ZODIAC_MASCOTS)[0];
-
-    if (window.lucide) {
-      window.lucide.createIcons();
-    }
   },
 
   // ==========================================================================
@@ -628,8 +631,43 @@ const App = {
     onChange(["birthYear", "birthMonth"], syncBirthDays);
     onChange(["partnerYear", "partnerMonth"], syncPartnerDays);
     document.querySelectorAll('input[name="calendarType"]').forEach(el => el.addEventListener("change", syncBirthDays));
+    this.restoreProfile();
     syncBirthDays();
     syncPartnerDays();
+  },
+
+  /** 기억할 입력 칸들(상대방 정보는 빼고). 이름표는 칸의 id, 고르는 단추는 "gender:male"처럼 적는다 */
+  profileFields() {
+    const fields = document.querySelectorAll("#sajuForm input:not(#rememberProfile), #sajuForm select");
+    return [...fields].filter((el) => !el.closest("#partnerSection")).map((el) => ({
+      key: el.id || `${el.name}:${el.value}`,
+      el,
+      prop: el.type === "radio" || el.type === "checkbox" ? "checked" : "value"
+    }));
+  },
+
+  /** '이 기기에 내 정보 기억하기'를 켠 사람만, 서버가 아닌 이 브라우저에 남긴다. 끄면 바로 지운다 */
+  rememberProfile(on) {
+    try {
+      if (on) {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(Object.fromEntries(this.profileFields().map((f) => [f.key, f.el[f.prop]]))));
+      } else {
+        localStorage.removeItem(PROFILE_KEY);
+      }
+    } catch (e) {} // 저장을 막아 둔 브라우저에서는 기억하지 못할 뿐, 운세는 그대로 볼 수 있다
+  },
+
+  restoreProfile() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(PROFILE_KEY));
+    } catch (e) {}
+    if (!saved) return;
+    this.profileFields().forEach((f) => {
+      if (f.key in saved) f.el[f.prop] = saved[f.key];
+    });
+    document.getElementById("rememberProfile").checked = true;
+    this.toggleUnknownHour(document.getElementById("unknownHour").checked);
   },
 
   // 선택한 연·월에 실제로 있는 날짜까지만 고를 수 있게 한다 (양력 28~31일, 음력 29~30일)
@@ -658,10 +696,53 @@ const App = {
     if (Number(daySelect.value) > lastDay || !daySelect.value) daySelect.value = String(lastDay);
   },
 
-  // 메뉴에서 이동: 결과 화면을 보고 있었다면 첫 화면으로 돌아온 뒤 전환한다
-  goMode(mode) {
+  // 지나온 화면들. 맨 앞은 늘 첫 화면이고 맨 뒤가 지금 화면이다
+  trail: [{ key: "daily", mode: "daily", isResult: false }],
+
+  /** 화면 옮기기. 지나온 화면이면 그곳까지 되돌아가고, 새 화면이면 뒤로 가기로 돌아올 수 있게 쌓는다 */
+  goScreen(mode, isResult = false) {
+    const key = isResult ? `${mode}:result` : mode;
+    this.trail[this.trail.length - 1].scroll = window.scrollY;
+    let screen = this.trail.find((s) => s.key === key);
+    if (screen) {
+      this.trail.length = this.trail.indexOf(screen) + 1;
+    } else {
+      screen = { key, mode, isResult };
+      this.trail.push(screen);
+      BackStack.open(key, () => this.trail.includes(screen), () => this.leaveScreen(screen));
+    }
+    BackStack.sync();
     this.setMode(mode);
-    this.resetToHome();
+    this.showScreen(screen);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  },
+
+  /** 뒤로 가기: 이전 화면을 떠날 때 보던 자리 그대로 다시 보여준다 */
+  leaveScreen(screen) {
+    this.trail.length = this.trail.indexOf(screen);
+    const before = this.trail[this.trail.length - 1];
+    this.setMode(before.mode, true);
+    this.showScreen(before);
+    window.scrollTo(0, before.scroll || 0);
+  },
+
+  showScreen(screen) {
+    document.getElementById("inputSection").classList.toggle("hidden", screen.isResult);
+    document.getElementById("resultSection").classList.toggle("hidden", !screen.isResult);
+    if (!screen.isResult) return;
+    // 오늘의 운세와 사주 풀이가 같은 자리를 나눠 쓰므로 화면을 바꿀 때마다 다시 그린다
+    this.renderResults();
+    this.applyPaywallState(true, null); // 데모 버전: 결제 없이 모두 무료로 연다
+    this.switchResultTab(screen.mode === "saju" ? "saju" : "daily");
+  },
+
+  // 메뉴에서 이동
+  goMode(mode) {
+    if (!this.currentAccount) {
+      this.showAuthGateScreen();
+      return;
+    }
+    this.goScreen(mode);
   },
 
   // 달 안의 글씨: 오늘 화면은 날짜와 일진, 나머지 화면은 메뉴 이름
@@ -680,7 +761,8 @@ const App = {
   },
 
   // 5대 서비스 모드 변경 (오늘의 운세 / 사주 / 타로 / 꿈해몽 / 마음날씨)
-  setMode(mode) {
+  // keep: 뒤로 가기로 돌아올 때는 뽑아 둔 타로 카드를 지우지 않는다
+  setMode(mode, keep = false) {
     this.currentMode = mode;
     const heroTitle = document.getElementById("heroTitle");
     const heroSubtitle = document.getElementById("heroSubtitle");
@@ -722,11 +804,10 @@ const App = {
     if (heroTitle) heroTitle.textContent = intro[0];
     if (heroSubtitle) heroSubtitle.textContent = intro[1];
 
+    if (keep) return;
     if (mode === "dream") this.renderDreamList();
     else if (mode === "mood") this.selectMoodWeather(this.currentMoodKey || "sunny");
     else if (mode === "tarot") this.resetTarotSpread();
-
-    if (window.lucide) window.lucide.createIcons();
   },
 
   setGanjiTime(hourVal) {
@@ -849,17 +930,9 @@ const App = {
       this.compatResult = null;
     }
 
-    // 결과 데이터 미리 계산 및 렌더링 준비
-    this.renderResults();
-
-    // 데모 버전: 결제 게이트 스킵 → 정통 사주팔자 / 오늘의 운세 모두 즉시 무료 열람
-    this.applyPaywallState(true, null);
+    this.rememberProfile(document.getElementById("rememberProfile").checked);
+    this.goScreen(this.currentMode, true);
     this.saveToDatabase();
-    document.getElementById("inputSection").classList.add("hidden");
-    document.getElementById("resultSection").classList.remove("hidden");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    this.switchResultTab(this.currentMode === "saju" ? "saju" : "daily");
-
   },
 
   async saveToDatabase() {
@@ -984,13 +1057,7 @@ const App = {
   },
 
   resetToHome() {
-    if (!this.currentAccount) {
-      this.showAuthGateScreen();
-      return;
-    }
-    document.getElementById("resultSection").classList.add("hidden");
-    document.getElementById("inputSection").classList.remove("hidden");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    this.goMode(this.currentMode);
   },
 
   toggleBlessingCard() {
@@ -1331,8 +1398,6 @@ const App = {
       : "정밀한 분석과 안정적인 전문 라이선스를 기반으로 실속 있는 알짜배기 자산을 축적합니다.";
     document.getElementById("careerFieldsDesc").textContent = `전문직, 기획, IT 플랫폼, 미디어 및 ${s.yongsin} 오행 관련 특화 산업 분야에서 큰 두각을 나타냅니다.`;
     document.getElementById("wealthTimingDesc").textContent = `대운에서 [${s.yongsin}] 기운이 도래하는 인생 전성기 대운에 막강한 재물과 명예를 거머쥡니다.`;
-
-    if (window.lucide) window.lucide.createIcons();
   },
 
   // 🧭 사주 전용: 앞으로 나아갈 방향 & 미래 전략 렌더링
@@ -1551,20 +1616,13 @@ const App = {
     if (activePane) {
       activePane.classList.remove("hidden");
     }
-
-    if (window.lucide) window.lucide.createIcons();
   },
 
   // ==========================================================================
   // 💳 500원 유료 사주 간편결제 (토스페이 · 카카오페이 · 네이버페이) & MySQL 보관함
   // ==========================================================================
   goToPaidSajuFromDaily() {
-    // 데모 버전: 결제 모달 스킵 후 정통 사주 모드로 완전 전환 + 전체 결과 렌더링 + 사주 원국표 탭 표시
-    this.setMode("saju");
-    this.renderResults();
-    this.applyPaywallState(true, null);
-    this.switchResultTab("saju");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    this.goScreen("saju", true);
   },
 
   applyPaywallState(unlocked, receipt) {
@@ -1806,7 +1864,7 @@ const App = {
           sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-night-800 text-center text-mist">저장된 사주 기록이 없습니다.</div>`;
         } else {
           sajuBox.innerHTML = sList.map(s => `
-            <div class="p-3 rounded-xl bg-night-800 border border-line flex items-center justify-between">
+            <div class="p-3 rounded-xl bg-night-800 border border-line flex items-center justify-between gap-3">
               <div>
                 <span class="font-extrabold text-moon">${escapeHtml(s.name)} (${s.birth_year}.${s.birth_month}.${s.birth_day})</span>
                 <span class="ml-1.5 px-2 py-0.5 rounded-full bg-night-600 text-moon font-bold text-xs">${escapeHtml(s.ilju_name)} · ${escapeHtml(s.zodiac_animal)}</span>
@@ -1814,7 +1872,10 @@ const App = {
                   4주: ${escapeHtml(`${s.year_cheongan}${s.year_jiji}년 ${s.month_cheongan}${s.month_jiji}월 ${s.day_cheongan}${s.day_jiji}일 ${s.time_cheongan ? `${s.time_cheongan}${s.time_jiji}시` : "시간 모름"} · 체질: ${s.strength_status || "-"} (용신: ${s.yongsin || "-"})`)}
                 </div>
               </div>
-              <span class="text-xs text-mist font-mono whitespace-nowrap">#${s.saju_id}</span>
+              <div class="flex flex-col items-end shrink-0">
+                <span class="text-xs text-mist font-mono whitespace-nowrap">#${s.saju_id}</span>
+                <button type="button" class="pz-btn" onclick="App.eraseSaju(${Number(s.saju_id)})">지우기</button>
+              </div>
             </div>
           `).join("");
         }
@@ -1822,6 +1883,42 @@ const App = {
     } catch (e) {
       if (sajuBox) sajuBox.innerHTML = `<div class="p-3 rounded-xl bg-clay/60 text-peach">기록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.</div>`;
     }
+  },
+
+  /** 기록 지우기 요청. 지우지 못했으면 알리고 false를 준다 */
+  async requestErase(path) {
+    try {
+      const res = await fetch("/api/history" + path, { method: "DELETE" });
+      if (res.ok) return true;
+    } catch (e) {}
+    await ask({ title: "지우지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." });
+    return false;
+  },
+
+  async eraseSaju(id) {
+    const sure = await ask({
+      title: "이 기록을 지울까요?",
+      text: "함께 저장된 오늘의 운세와 궁합도 지워지고, 되돌릴 수 없습니다.",
+      ok: "지우기",
+      cancel: "그대로 두기"
+    });
+    if (sure && await this.requestErase(`/saju/${id}`)) this.openHistoryModal();
+  },
+
+  async eraseAllHistory() {
+    const sure = await ask({
+      title: "내 기록을 모두 지울까요?",
+      text: "저장된 사주와 운세, 궁합, 타로, AI 도사와 나눈 이야기, 광장에 건 소원, 이 기기에 기억한 정보가 모두 지워지고 되돌릴 수 없습니다.",
+      ok: "모두 지우기",
+      cancel: "그대로 두기"
+    });
+    if (!sure || !await this.requestErase("")) return;
+    try {
+      DEVICE_KEYS.forEach((key) => localStorage.removeItem(key));
+    } catch (e) {}
+    document.getElementById("sajuForm").reset();
+    await ask({ title: "모두 지웠습니다", text: "월등재에 남아 있던 내 기록을 모두 지웠습니다." });
+    BackStack.reload(); // 화면에 떠 있던 풀이와 대화까지 처음 상태로
   },
 
   closeHistoryModal() {
@@ -1958,9 +2055,11 @@ const App = {
       this.updateAiContextStatus();
       const input = document.getElementById("aiChatInput");
       if (input) setTimeout(() => input.focus(), 150);
+      BackStack.open("aiChat", () => this.isAiChatOpen, () => this.toggleAiChatbot(false));
     } else {
       drawer.classList.add("hidden-drawer");
       if (hint) hint.classList.remove("hidden");
+      BackStack.sync();
     }
   },
 
@@ -2346,8 +2445,6 @@ const App = {
         window.confetti({ particleCount: 50, spread: 70, origin: { y: 0.6 } });
       } catch (e) {}
     }
-
-    if (window.lucide) window.lucide.createIcons();
   },
 
   async saveTarotReadingToDb() {
@@ -4478,20 +4575,79 @@ ${window.location.origin}/`;
   // ==========================================================================
   // 🏮 [가상 광장 전용] 은하수 소원 연등 광장 탐험 (WASD / 방향키 이동)
   // ==========================================================================
-  openWishPlaza() {
+  async openWishPlaza() {
     this.closeWishModal(); // Close modal if open
-    if (window.WishPlaza) {
+    if (this.isPlazaOpening) return;
+    if (!window.WishPlaza && !this.canUse3D()) return this.explainNo3D();
+
+    this.isPlazaOpening = true;
+    BackStack.open("plaza", () => this.isPlazaOpening || Boolean(window.WishPlaza && window.WishPlaza.isRunning), () => this.closeWishPlaza());
+    const loading = document.getElementById("plazaLoading");
+    try {
+      if (!window.WishPlaza || !window.WishPlaza.scene) {
+        loading.classList.remove("hidden");
+        await this.loadPlazaFiles();
+        await new Promise((next) => setTimeout(next, 50)); // 광장을 짓는 동안 화면이 멈추므로 안내를 먼저 그린다
+      }
+      if (!this.isPlazaOpening) return; // 기다리는 동안 뒤로 가기를 눌렀다
       window.WishPlaza.init("wishPlazaSection");
       window.WishPlaza.start();
       const touch = window.matchMedia("(pointer: coarse)").matches;
       window.WishPlaza.showToast((touch ? "아래 방향 버튼으로" : "W A S D나 방향키로") + " 광장을 거닐고, 연등을 눌러 소원을 읽어보세요");
+    } catch (e) {
+      console.error("연등광장을 열지 못했습니다:", e);
+      if (window.WishPlaza && !window.WishPlaza.renderer) this.explainNo3D();
+      else ask({ title: "광장을 불러오지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." });
+    } finally {
+      this.isPlazaOpening = false;
+      loading.classList.add("hidden");
+      BackStack.sync();
     }
   },
 
   closeWishPlaza() {
+    this.isPlazaOpening = false;
     if (window.WishPlaza) {
       window.WishPlaza.close();
     }
+    BackStack.sync();
+  },
+
+  plazaFiles: {},
+
+  /** 3D 파일(약 800KB)은 광장에 처음 들어갈 때만 받는다. 받지 못한 파일은 다음에 누를 때 다시 받는다 */
+  loadPlazaFiles() {
+    const load = (file) => new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = file + FILE_VERSION;
+      script.async = false; // 함께 받되 적은 순서대로 실행한다
+      script.onload = resolve;
+      script.onerror = () => {
+        delete this.plazaFiles[file];
+        reject(new Error(file));
+      };
+      document.head.appendChild(script);
+    });
+    return Promise.all(["js/lib/three.min.js", "js/engine/wish_plaza.js"].map((file) => {
+      if (!this.plazaFiles[file]) this.plazaFiles[file] = load(file);
+      return this.plazaFiles[file];
+    }));
+  },
+
+  canUse3D() {
+    try {
+      const canvas = document.createElement("canvas");
+      return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    } catch (e) {
+      return false;
+    }
+  },
+
+  explainNo3D() {
+    ask({
+      title: "이 기기에서는 광장을 열 수 없습니다",
+      text: "연등광장은 3D 화면이라 그래픽 기능이 필요합니다. 브라우저를 최신 버전으로 바꾸거나, 브라우저 설정에서 그래픽(하드웨어) 가속을 켜고 다시 열어 주세요. 운세와 사주, 타로는 지금 그대로 이용하실 수 있습니다."
+    });
   },
 
   openPlazaLaunchModal() {
@@ -4504,57 +4660,23 @@ ${window.location.origin}/`;
     openDialog(dialog);
   },
 
-  submitPlazaWish() {
-    const catEl = document.getElementById("plazaWishCategory");
-    const authorEl = document.getElementById("plazaWishAuthor");
+  async submitPlazaWish() {
     const textEl = document.getElementById("plazaWishText");
-
-    const category = catEl ? catEl.value : "🌿 건강·장수";
-    const author = (authorEl && authorEl.value.trim()) ? authorEl.value.trim() : (this.currentAccount ? this.currentAccount.name : "익명의 도반");
-    const text = textEl ? textEl.value.trim() : "";
-
+    const text = textEl.value.trim();
     if (!text) {
       alert("소원 한마디를 입력해주세요.");
-      if (textEl) textEl.focus();
+      textEl.focus();
       return;
     }
-
-    const newWish = {
+    const saved = await window.WishPlaza.hangWish({
       id: createWishId(),
-      category: category,
-      author: author,
-      text: text,
-      cheers: 1,
-      date: new Date().toLocaleDateString("ko-KR")
-    };
-
-    // 2. Add to localStorage community & my wishes (내 소원함 + 타 이용자 소원함 동시 반영)
-    this.initCommunityWishes();
-    if (!this.communityWishes.some((w) => w.id === newWish.id)) {
-      this.communityWishes.unshift(newWish);
-    }
-    try {
-      localStorage.setItem("chunmyung_community_wishes", JSON.stringify(this.communityWishes.slice(0, 60)));
-      const mySaved = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
-      if (!mySaved.some((w) => w.id === newWish.id)) {
-        mySaved.unshift(newWish);
-      }
-      localStorage.setItem("chunmyung_wishes", JSON.stringify(mySaved.slice(0, 40)));
-    } catch (e) {}
-
-    // 1. Add to WishPlaza engine world directly (also syncs both 3D boards & server)
-    if (window.WishPlaza) {
-      window.WishPlaza.addPlayerNewLantern(newWish);
-    }
-    this.renderHomeCommunityWishes(0);
-
-    // Close modal & reset inputs
-    const dialog = document.getElementById("plazaLaunchModal");
-    if (dialog) {
-      if (typeof dialog.close === "function") dialog.close();
-      else dialog.removeAttribute("open");
-    }
-    if (textEl) textEl.value = "";
+      category: document.getElementById("plazaWishCategory").value,
+      author: document.getElementById("plazaWishAuthor").value.trim() || (this.currentAccount ? this.currentAccount.name : "익명의 도반"),
+      text
+    });
+    if (!saved) return;
+    document.getElementById("plazaLaunchModal").close();
+    textEl.value = "";
   },
 
   homeWishOffset: 0,

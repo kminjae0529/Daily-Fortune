@@ -6,7 +6,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "ai_chat_logs")
+@Table(name = "ai_chat_logs", indexes = @Index(name = "idx_ai_chat_logs_owner", columnList = "owner_key"))
 @Getter
 @Setter
 @NoArgsConstructor

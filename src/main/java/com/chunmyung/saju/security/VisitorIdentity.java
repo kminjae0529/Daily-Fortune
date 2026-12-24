@@ -38,23 +38,41 @@ public class VisitorIdentity {
         return null;
     }
 
-    /** 쿠키가 없으면 새로 발급 */
+    /**
+     * 쿠키가 없으면 새로 발급하고, 있으면 기한을 다시 1년으로 늘린다.
+     * 기록도 1년 동안 두므로, 남아 있는 기록은 언제든 본인이 찾아서 지울 수 있다.
+     */
     public String findOrIssue(HttpServletRequest request, HttpServletResponse response) {
         String existing = find(request);
-        if (existing != null) {
-            return existing;
-        }
-        String issued = UUID.randomUUID().toString();
+        String visitor = existing != null ? existing : UUID.randomUUID().toString();
+        setCookie(request, response, visitor, Duration.ofDays(365));
+        request.setAttribute(REQUEST_ATTRIBUTE, visitor);
+        return visitor;
+    }
+
+    /** 기록을 모두 지운 뒤에는 이 브라우저를 알아볼 값도 남기지 않는다 */
+    public void forget(HttpServletRequest request, HttpServletResponse response) {
+        setCookie(request, response, "", Duration.ZERO);
+    }
+
+    /**
+     * 접속한 곳의 인터넷 주소. 도배를 막는 데만 쓰고 저장하지 않는다.
+     * 배포 서버 앞의 Cloudflare가 적어 주는 값을 믿고, X-Forwarded-For는 보내는 사람이 지어낼 수 있어 쓰지 않는다.
+     */
+    public static String addressOf(HttpServletRequest request) {
+        String visitorAddress = request.getHeader("CF-Connecting-IP");
+        return visitorAddress != null ? visitorAddress : request.getRemoteAddr();
+    }
+
+    private static void setCookie(HttpServletRequest request, HttpServletResponse response, String value, Duration maxAge) {
         boolean https = request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, issued)
+        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, value)
                 .httpOnly(true)
                 .secure(https)
                 .sameSite("Lax")
                 .path("/")
-                .maxAge(Duration.ofDays(365))
+                .maxAge(maxAge)
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
-        request.setAttribute(REQUEST_ATTRIBUTE, issued);
-        return issued;
     }
 }

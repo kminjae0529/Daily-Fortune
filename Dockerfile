@@ -14,7 +14,8 @@ COPY --from=build /app/target/*.jar app.jar
 
 ENV PORT=8085
 ENV SPRING_PROFILES_ACTIVE=demo
-ENV JAVA_OPTS="-Xmx192m -Xms64m -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
+# 클래스 정보(Metaspace)만 95MB쯤 쓴다. 한도를 빠듯하게 잡으면 켜진 뒤에 OutOfMemoryError로 멈춘다
+ENV JAVA_OPTS="-Xmx192m -Xms64m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss256k -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
 
 EXPOSE 8085
 

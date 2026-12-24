@@ -6,7 +6,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-r128-black?style=for-the-badge&logo=threedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-Java%2024%20%2B%20JS%2012-204950?style=for-the-badge)
+[![Tests](https://img.shields.io/github/actions/workflow/status/kminjae0529/Daily-Fortune/tests.yml?branch=main&style=for-the-badge&label=Tests)](https://github.com/kminjae0529/Daily-Fortune/actions/workflows/tests.yml)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-woldeungjae.onrender.com-F27A4B?style=for-the-badge)](https://woldeungjae.onrender.com)
 
 **🌐 바로 써 보기 → [woldeungjae.onrender.com](https://woldeungjae.onrender.com)**<br />
@@ -53,15 +53,17 @@
 | 🧘 **힐링** | 지금 기분을 다섯 가지 날씨로 고르면 어울리는 차·색·할 일을 권합니다 |
 | 🏮 **연등광장** | 3D 사찰을 걸어 다니며 소원 연등을 띄우고, 다른 사람의 소원을 응원합니다 |
 | 💬 **AI 도사** | 내 사주를 바탕으로 재물·연애·진로·꿈을 묻고 답을 듣습니다 |
-| 🗂 **보관함** | 내가 본 사주 기록을 다시 엽니다 |
+| 🗂 **보관함** | 내가 본 사주 기록을 다시 보고, 하나씩 또는 한 번에 지웁니다 |
 
 ### 특징
 
 - **꼼꼼한 날짜 계산**: 양력·음력·윤달을 모두 받고, 태어난 시간을 몰라도 볼 수 있습니다. 서울 시각(30분)·서머타임 보정과 밤 11시~1시의 날짜 기준도 고를 수 있습니다.
-- **로그인 없이도 내 기록은 나만**: 방문자마다 추측할 수 없는 익명 쿠키를 주고, 보관함과 상담 기록은 그 쿠키의 주인에게만 보여 줍니다.
+- **로그인 없이도 내 기록은 나만**: 방문자마다 추측할 수 없는 익명 쿠키를 주고, 보관함과 상담 기록은 그 쿠키의 주인에게만 보여 줍니다. 언제든 스스로 모두 지울 수 있고, 1년이 지난 기록은 자동으로 지웁니다. ([개인정보 안내](https://woldeungjae.onrender.com/privacy.html))
+- **다시 적지 않아도 되는 입력**: 켠 사람에 한해 이름과 생년월일을 서버가 아닌 그 기기에만 기억합니다.
 - **설치 없는 3D**: 외부 3D 모델 파일 없이 코드로 만든 사찰이 브라우저에서 바로 열립니다. 폰에서는 화면 버튼으로 걷습니다.
-- **폰과 PC 모두**: 폰은 아래 고정 메뉴, PC는 위 메뉴로 바뀝니다.
-- **자동 테스트**: 만세력 계산과 개인정보 보호 규칙을 테스트 36개로 지킵니다.
+- **폰과 PC 모두**: 폰은 아래 고정 메뉴, PC는 위 메뉴로 바뀝니다. 폰의 뒤로 가기는 열린 창을 닫거나 이전 화면으로 돌아갑니다.
+- **가벼운 첫 화면**: 처음에는 약 220KB만 받고, 3D 파일은 연등광장에 들어갈 때 받습니다.
+- **자동 테스트**: 만세력 계산과 개인정보 보호 규칙을 테스트 134개로 지키고, GitHub에 올릴 때마다 자동으로 돌립니다.
 
 ### ⚡ 빠른 실행
 
@@ -129,7 +131,7 @@ Three.js로 만든 밤의 사찰입니다. 마당과 연못, 석탑, 대웅전 �
 
 ### 광장에서 할 수 있는 일
 
-- **소원 띄우기**: 소원을 적으면 연등이 캐릭터 앞에서 떠올라 밤하늘로 올라가고, 불꽃 다섯 발과 축복 글이 이어집니다. 그 뒤로는 다른 방문자에게도 보입니다.
+- **소원 띄우기**: 소원을 적으면 연등이 캐릭터 앞에서 떠올라 밤하늘로 올라가고, 불꽃 다섯 발과 축복 글이 이어집니다. 그 뒤로는 다른 방문자에게도 보입니다. 한 사람이 10분에 5개, 하루 20개까지 걸 수 있고, 홈페이지 주소·연락처·광고·욕설이 든 글은 받지 않습니다.
 - **내 소원함 · 다른 사람들의 소원함**: 법당 서쪽과 동쪽 벽에 있습니다. 다른 사람의 소원은 한 쪽에 8개씩 넘겨 보며, 응원은 소원마다 한 번 보낼 수 있습니다. 소원은 적은 사람만 지울 수 있습니다.
 - **성취 소식**: 이루어진 소원을 알리면 광장에 축하판이 뜹니다. 축하는 소식마다 한 사람이 세 번까지 보냅니다.
 - **대웅전 삼배**: 11단 계단을 올라 폭 60m·깊이 40m 법당에 들어가면, 불단 앞 방석에서 합장·무릎 꿇기·엎드리기·일어서기로 이어지는 절을 세 번 올립니다.
@@ -214,13 +216,13 @@ flowchart LR
 | 언어 | Java | 21 LTS | 서버 |
 | 서버 | Spring Boot (Spring MVC, 내장 Tomcat) | 4.1.2 | REST API, 정적 파일 제공 |
 | 데이터 | Spring Data JPA (Hibernate) · Spring JDBC | 4.1.2 (7.4) · 7.0 | 저장은 JPA, 여러 표를 합치는 조회는 `JdbcTemplate` |
-| DB | MySQL / H2 | 8.x / 2.4 | 기본 실행은 MySQL, 데모 모드는 메모리 H2 |
+| DB | MySQL / H2 | 8.x / 2.4 | 기본 실행은 MySQL, 데모 모드는 메모리 H2. MySQL과 호환되는 TiDB 7.5·8.5에서도 확인했습니다 |
 | API 문서 | springdoc-openapi (Swagger UI) | 3.2.0 | 로컬 기본 실행에서만 열림 |
-| 화면 | HTML · CSS · JavaScript (프레임워크 없음) | ES6+ | 한 페이지 화면, Tailwind CSS(CDN)와 직접 쓴 `style.css` |
+| 화면 | HTML · CSS · JavaScript (프레임워크 없음) | ES6+ | 한 페이지 화면, 미리 만들어 둔 Tailwind CSS 3.4와 직접 쓴 `style.css` |
 | 3D · 소리 | Three.js · Web Audio API | r128 · 브라우저 내장 | 연등광장 |
-| 글꼴 · 아이콘 | 고운바탕, IBM Plex Sans KR · Lucide | 웹 글꼴 · CDN | 화면 디자인 |
-| 테스트 | JUnit 6 + MockMvc · Node.js 테스트 러너 | | 서버 규칙 24개, 만세력 계산과 화면 안전 12개 |
-| 배포 | Docker · Render | | `Dockerfile`, `render.yaml` |
+| 글꼴 · 아이콘 | 고운바탕, IBM Plex Sans KR · [Lucide](https://lucide.dev) | 웹 글꼴 · 화면에 넣은 SVG | 화면 디자인. 글꼴을 받지 못하면 기기의 글꼴로 보입니다 |
+| 테스트 | JUnit 6 + MockMvc · Node.js 테스트 러너 | | 서버 규칙 117개, 만세력 계산과 화면 동작 17개 |
+| 배포 | Docker · Render · GitHub Actions | | `Dockerfile`, `render.yaml`, 올릴 때마다 자동 테스트 |
 
 ---
 
@@ -243,16 +245,16 @@ flowchart LR
         Gate["FeatureGateInterceptor<br/>꺼 둔 기능 막기"]
         Visitor["VisitorIdentity<br/>익명 방문자 쿠키"]
         Api["컨트롤러 5개<br/>사주 · AI · 광장 · 계정 · 관리자"]
-        Service["서비스 3개<br/>사주 · AI 상담 · 계정"]
-        Memory[("서버 메모리<br/>광장 소원 · 응원 · 성취 소식")]
+        Service["서비스 5개<br/>사주 · AI 상담 · 광장 · 기록 지우기 · 계정"]
+        Memory[("서버 메모리<br/>광장 목록 사본")]
         Gate --> Api
         Visitor --> Api
         Api --> Service
-        Api --> Memory
+        Service --> Memory
     end
 
     Browser -- "JSON" --> Gate
-    Service --> DB[("MySQL 또는 H2<br/>표 11개")]
+    Service --> DB[("MySQL 또는 H2<br/>표 13개")]
 ```
 
 | 주제 | 파일 | 구현 |
@@ -261,7 +263,11 @@ flowchart LR
 | 오늘의 운세 | `engine/fortune.js` | 오늘 일진과 내 일간·일지를 맞대어 십신, 12운성, 합과 충을 따져 점수를 냅니다. 같은 사람, 같은 날이면 결과가 늘 같습니다 |
 | 내 기록만 보기 | `security/VisitorIdentity`, `SajuJdbcRepository` | 추측할 수 없는 UUID를 `HttpOnly` 쿠키로 주고, 기록에는 `owner_key`로 남깁니다. 조회는 그 값이 같은 기록만 찾습니다 |
 | 입력 안전 | `util.js`의 `escapeHtml`, JPA와 `JdbcTemplate` | 화면에는 글자를 이스케이프해서 넣고, SQL은 값 바인딩만 씁니다 |
-| 광장 규칙 | `WishPlazaApiController` | 소원 200자·이름 20자, 소원은 최대 500개, 응원은 소원마다 한 번, 축하는 소식마다 세 번, 삭제는 본인만 |
+| 기록 지우기 | `VisitorRecordService` | 한 건 또는 모두 지우며, 저장한 날부터 1년이 지난 기록은 하루 한 번 자동으로 지웁니다 |
+| 광장 규칙 | `PlazaService` | 소원 200자·이름 20자, 광장에는 최근 500개, 응원은 소원마다 한 번, 축하는 소식마다 세 번, 삭제는 본인만. 화면이 4초마다 묻는 목록은 메모리의 사본으로 답하고, 바뀔 때만 DB에 적습니다 |
+| 도배 막기 | `security/RateLimiter`, `security/PublicTextFilter` | 사람과 인터넷 주소마다 횟수를 세고, 광고와 욕설을 거릅니다. "병신년", "시발점"처럼 글자만 겹치는 평범한 말은 막지 않습니다 |
+| 폰의 뒤로 가기 | `back_stack.js` | 열린 창과 지나온 화면만큼 브라우저 기록을 쌓아 두었다가, 위에 있는 것부터 닫습니다 |
+| 가벼운 첫 화면 | `config/WebConfig`, `config/StaticFiles` | 파일을 압축해 보내고, 내용으로 만든 버전을 주소에 붙여 오래 기억시킵니다. 내용이 바뀌면 주소도 바뀌므로 옛 파일이 남지 않습니다 |
 | AI 도사 | `AiCounselorService` | 질문의 낱말로 아홉 갈래를 나누고, 사주·용신·오늘의 점수를 넣어 답을 만듭니다 |
 
 ---
@@ -299,14 +305,16 @@ sequenceDiagram
     end
 
     rect rgba(255, 217, 160, 0.18)
-        Note over U,S: 3D 연등광장
+        Note over U,D: 3D 연등광장
         U->>B: 연등광장 들어가기
         loop 4초마다
             B->>S: GET /api/plaza/state
-            S-->>B: 소원 · 응원 · 성취 소식
+            S-->>B: 소원 · 응원 · 성취 소식 (그대로면 304)
         end
         U->>B: 소원 적고 띄우기
         B->>S: POST /api/plaza/wishes
+        S->>S: 횟수와 광고·욕설 확인
+        S->>D: 소원 저장
         S-->>B: 저장된 소원, 연등이 하늘로 상승
     end
 ```
@@ -325,6 +333,7 @@ erDiagram
     SAJU_RECORDS ||--|| FIVE_ELEMENTS_BALANCES : "오행과 용신"
     SAJU_RECORDS ||--o{ SINSAL_RECORDS : "신살"
     SAJU_RECORDS |o--o{ PAYMENTS : "결제한 사주"
+    PLAZA_WISHES ||..o{ PLAZA_REACTIONS : "응원과 축하"
     ACCOUNTS ||..o{ SMS_VERIFICATIONS : "login_id로 연결"
 
     USERS {
@@ -366,6 +375,7 @@ erDiagram
         VARCHAR today_gapja
         INT total_score
         VARCHAR lucky_color
+        VARCHAR owner_key "익명 방문자"
     }
     COMPATIBILITY_RECORDS {
         BIGINT id PK
@@ -373,6 +383,7 @@ erDiagram
         BIGINT user2_id FK
         INT score
         VARCHAR grade
+        VARCHAR owner_key "익명 방문자"
     }
     TAROT_READINGS {
         BIGINT id PK
@@ -380,6 +391,7 @@ erDiagram
         INT card_number
         VARCHAR card_name_kr
         VARCHAR keyword
+        VARCHAR owner_key "익명 방문자"
     }
     AI_CHAT_LOGS {
         BIGINT id PK
@@ -387,6 +399,21 @@ erDiagram
         VARCHAR intent_category
         TEXT user_message
         TEXT ai_response
+    }
+    PLAZA_WISHES {
+        BIGINT id PK
+        VARCHAR author
+        VARCHAR wish_text
+        INT cheers
+        VARCHAR fulfillment_story "이루어진 소식"
+        VARCHAR owner_key "익명 방문자"
+    }
+    PLAZA_REACTIONS {
+        BIGINT id PK
+        BIGINT wish_id UK
+        VARCHAR visitor_key UK "익명 방문자"
+        INT cheers
+        INT congrats
     }
     ACCOUNTS {
         BIGINT id PK
@@ -423,10 +450,12 @@ erDiagram
 | `CompatibilityEntity` | `compatibility_records` | 두 사람의 점수, 등급, 조언 |
 | `TarotEntity` | `tarot_readings` | 카드, 핵심 낱말, 풀이와 조언 |
 | `AiChatLogEntity` | `ai_chat_logs` | 질문, 답, 질문 갈래, 방문자 식별값 |
+| `PlazaWishEntity` | `plaza_wishes` | 연등광장의 소원, 응원·축하 수, 이루어진 소식 |
+| `PlazaReactionEntity` | `plaza_reactions` | 누가 어느 소원에 응원과 축하를 보냈는지 |
 | `AccountEntity` · `SmsVerificationEntity` | `accounts` · `sms_verifications` | 계정과 인증번호 (기본으로 꺼 둔 기능) |
 | `PaymentEntity` | `payments` | 결제 기록 (기본으로 꺼 둔 기능) |
 
-연등광장의 소원·응원·성취 소식은 아직 표가 없고 **서버 메모리에만** 있습니다. 서버를 다시 켜면 예시 소원 12개로 돌아갑니다.
+광장이 비어 있으면 예시 소원 12개를 먼저 걸어 둡니다. 데모 모드의 DB는 메모리에 있어 서버를 다시 켜면 처음으로 돌아갑니다.
 
 ---
 
@@ -449,6 +478,8 @@ erDiagram
 | `POST` | `/api/compatibility/save` | 궁합 저장 |
 | `POST` | `/api/tarot/save` | 타로 결과 저장 |
 | `GET` | `/api/history/recent?limit=10` | **내** 최근 사주 기록 |
+| `DELETE` | `/api/history/saju/{id}` | **내** 사주 기록 한 건 지우기 |
+| `DELETE` | `/api/history` | **내** 기록 모두 지우기 (사주·운세·궁합·타로·상담·소원) |
 | `POST` | `/api/ai/chat` | AI 도사에게 질문 |
 | `GET` | `/api/ai/history` | **내** 최근 상담 기록 |
 | `GET` | `/api/jdbc/check` | DB 연결 확인 |
@@ -457,9 +488,9 @@ erDiagram
 
 | 방식 | 주소 | 하는 일 |
 | :---: | :--- | :--- |
-| `GET` | `/api/plaza/state` | 소원, 응원 수, 성취 소식 한꺼번에 조회 |
+| `GET` | `/api/plaza/state` | 소원, 응원 수, 성취 소식 한꺼번에 조회 (바뀐 것이 없으면 304) |
 | `GET` | `/api/plaza/wishes?offset=0&limit=8` | 소원 목록 (한 번에 최대 20개) |
-| `POST` | `/api/plaza/wishes` | 소원 띄우기 |
+| `POST` | `/api/plaza/wishes` | 소원 띄우기 (10분에 5개, 하루 20개까지) |
 | `DELETE` | `/api/plaza/wishes/{id}` | 내 소원 지우기 (남의 소원이면 403) |
 | `POST` | `/api/plaza/wishes/{id}/cheer` | 응원 보내기 (소원마다 한 번) |
 | `POST` | `/api/plaza/fulfillments` | 이루어진 소원 알리기 (내 소원만, 한 번) |
@@ -534,8 +565,11 @@ erDiagram
 | 상황 | 상태 | `message` |
 | :--- | :---: | :--- |
 | 없는 날짜로 사주 저장 (13월 21일) | 400 | 존재하지 않는 생년월일입니다. |
-| 빈 소원 띄우기 | 400 | 소원 내용을 입력해 주세요. |
-| 남의 소원 지우기 | 403 | 내가 적은 소원만 삭제할 수 있습니다. |
+| 일간 없이 사주 저장 | 400 | 일간 값이 비어 있습니다. |
+| 빈 소원 띄우기 | 400 | 소원을 적어 주세요. |
+| 홈페이지 주소가 든 소원 | 400 | 홈페이지 주소나 연락처, 광고는 광장에 걸 수 없습니다. 그 부분을 빼고 다시 적어 주세요. |
+| 남의 소원 지우기 | 403 | 내가 건 소원만 지우거나 소식을 전할 수 있습니다. |
+| 소원을 잇달아 띄우기 | 429 | 소원을 한꺼번에 많이 거셨습니다. 잠시 쉬었다가 다시 걸어 주세요. |
 | 꺼 둔 기능 부르기 | 503 | 현재 준비 중인 기능입니다. |
 
 </details>
@@ -550,6 +584,8 @@ Daily-Fortune/
 ├── Dockerfile                    # 배포용 이미지
 ├── render.yaml                   # Render 배포 설정
 ├── .env.example                  # 환경변수 견본
+├── .github/workflows/tests.yml   # 올릴 때마다 자동 테스트
+├── package.json · package-lock.json · tailwind.config.js   # Tailwind CSS 만들기, 화면 테스트
 ├── index.html                    # 옛 GitHub Pages 주소에서 새 사이트로 넘겨 주는 페이지
 ├── assets/
 │   ├── demo.gif · demo.mp4       # 데모 영상
@@ -558,12 +594,12 @@ Daily-Fortune/
     ├── main/
     │   ├── java/com/chunmyung/saju/
     │   │   ├── SajuApplication.java
-    │   │   ├── config/           # 기능 켜기·끄기, CORS, 오류 응답, 관리자 계정 만들기
-    │   │   ├── security/         # 익명 방문자 쿠키, 비밀번호 해시와 입력 검사
+    │   │   ├── config/           # 기능 켜기·끄기, 파일 버전과 캐시, 오류 응답, 관리자 계정 만들기
+    │   │   ├── security/         # 익명 방문자 쿠키, 도배·광고 막기, 비밀번호 해시와 입력 검사
     │   │   ├── controller/       # 사주 · AI 도사 · 연등광장 · 계정 · 관리자
-    │   │   ├── service/          # SajuService · AiCounselorService · AuthService
-    │   │   ├── repository/       # JPA 저장소 9개 + SajuJdbcRepository
-    │   │   ├── entity/           # 표 11개
+    │   │   ├── service/          # 사주 · AI 상담 · 연등광장 · 기록 지우기 · 계정
+    │   │   ├── repository/       # JPA 저장소 11개 + SajuJdbcRepository
+    │   │   ├── entity/           # 표 13개
     │   │   └── dto/              # 요청과 응답 모양
     │   └── resources/
     │       ├── application.yml          # 기본 (MySQL)
@@ -571,17 +607,20 @@ Daily-Fortune/
     │       ├── application-prod.yml     # 운영
     │       ├── schema.sql               # MySQL 표 만들기
     │       └── static/
-    │           ├── index.html
-    │           ├── css/style.css
+    │           ├── index.html · privacy.html
+    │           ├── error/               # 없는 주소와 서버 오류 안내
+    │           ├── share.png · icon.svg · favicon.ico · apple-touch-icon.png
+    │           ├── css/                 # style.css, tailwind.css(만들어진 파일)
     │           └── js/
     │               ├── app.js           # 화면과 메뉴, 저장, 내보내기
-    │               ├── util.js          # 글자 이스케이프, 소원 번호
+    │               ├── back_stack.js    # 폰의 뒤로 가기
+    │               ├── util.js          # 글자 이스케이프, 묻는 창, 소원 번호
     │               ├── data/            # 60갑자 · 신살 · 타로 · 꿈 · 마음 · 예시 소원
     │               ├── engine/          # 만세력 · 사주 · 오늘의 운세 · 연등광장
-    │               └── lib/three.min.js
+    │               └── lib/             # three.min.js, confetti.js
     └── test/
         ├── java/com/chunmyung/saju/     # 서버 테스트
-        └── js/engine.test.js            # 만세력 계산과 화면 안전 테스트
+        └── js/                          # 만세력 계산, 화면 안전, 뒤로 가기 테스트
 ```
 
 ---
@@ -596,7 +635,7 @@ Daily-Fortune/
 | `demo` | 메모리 H2 (끄면 사라짐) | 닫힘 | 체험, 무료 배포 |
 | `prod` | MySQL | 닫힘 | 운영 |
 
-환경변수로 바꿀 수 있고, 프로젝트 폴더의 `.env` 파일에 적어도 읽습니다. (`.env`는 Git에 올라가지 않습니다)
+아래 값은 환경변수로 바꿀 수 있고, 프로젝트 폴더의 `.env` 파일에 적어도 읽습니다. [`.env.example`](.env.example)을 복사해 쓰세요. (`.env`는 Git에 올라가지 않습니다) 단, 실행 모드는 `.env`에 적어도 적용되지 않으므로 실행 명령이나 환경변수로 고릅니다.
 
 | 이름 | 기본값 | 설명 |
 | :--- | :--- | :--- |
@@ -637,6 +676,20 @@ DB_USERNAME=root DB_PASSWORD=비밀번호 ./mvnw spring-boot:run
 node --test src/test/js/*.test.js
 ```
 
+GitHub에 올리면 두 가지가 자동으로 돌아갑니다. 결과는 [Actions](https://github.com/kminjae0529/Daily-Fortune/actions)에서 봅니다.
+
+### 화면을 고칠 때
+
+Tailwind CSS는 화면에서 쓰는 클래스만 모아 `css/tailwind.css`로 미리 만들어 둡니다. HTML이나 JavaScript에 **새 Tailwind 클래스**를 넣었다면 다시 만들어야 모양이 나옵니다. (Node.js 필요, 첫 번째 명령은 처음 한 번만)
+
+```bash
+npm ci
+```
+
+```bash
+npm run css
+```
+
 ### 배포
 
 `Dockerfile`은 데모 모드로 켜지는 이미지를 만들고, `render.yaml`은 [Render](https://render.com) 무료 서버 설정입니다. Render에서 저장소를 Blueprint로 연결하면 같은 설정으로 뜹니다.
@@ -644,6 +697,18 @@ node --test src/test/js/*.test.js
 ```bash
 docker build -t woldeungjae . && docker run -p 8085:8085 woldeungjae
 ```
+
+### 기록이 사라지지 않게 DB 연결하기
+
+MySQL 8이나 MySQL과 호환되는 DB([TiDB Cloud](https://tidbcloud.com) 무료 요금제 등)를 준비하고, Render 서비스의 **Environment** 화면에 네 가지를 넣으면 됩니다. 표는 처음 켤 때 자동으로 만들어집니다.
+
+| 이름 | 값 |
+| :--- | :--- |
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `DB_URL` | `jdbc:mysql://호스트:4000/chunmyung_saju?createDatabaseIfNotExist=true&sslMode=VERIFY_IDENTITY&enabledTLSProtocols=TLSv1.2,TLSv1.3` (TiDB Cloud 기준) |
+| `DB_USERNAME` · `DB_PASSWORD` | DB 화면에 나온 사용자 이름과 비밀번호 |
+
+비밀번호는 코드나 Git에 적지 않습니다. `render.yaml`의 `SPRING_PROFILES_ACTIVE`와 [개인정보 안내](src/main/resources/static/privacy.html)의 보관 장소도 함께 고칩니다.
 
 ---
 
@@ -654,12 +719,15 @@ docker build -t woldeungjae . && docker run -p 8085:8085 woldeungjae
 - 화면을 밤하늘과 달을 주제로 한 **"달빛 서재"** 디자인으로 새로 만들고, 폰에는 아래 고정 메뉴를 넣었습니다. ([#1](https://github.com/kminjae0529/Daily-Fortune/pull/1))
 - 보관함과 상담 기록을 본인만 볼 수 있게 나누고, 십신 계산을 바로잡고, 자동 테스트를 넣었습니다. ([#1](https://github.com/kminjae0529/Daily-Fortune/pull/1))
 - 연등광장의 창과 버튼을 새 디자인에 맞추고, 소원과 응원이 어긋나던 문제를 고쳤습니다. ([#2](https://github.com/kminjae0529/Daily-Fortune/pull/2))
+- 폰의 뒤로 가기, 내 정보 기억하기, 기록 지우기, 개인정보 안내, 공유 그림과 사이트 아이콘을 넣었습니다.
+- 연등광장의 소원을 DB에 저장하고, 도배와 광고·욕설을 막았습니다.
+- 첫 화면에서 받는 양을 1,480KB에서 약 220KB로 줄이고, 글꼴을 뺀 화면 파일을 모두 우리 서버에서 보냅니다.
 
 ### 알려진 한계
 
 - 공개 데모는 메모리 DB를 쓰므로 서버가 다시 켜지면 저장된 기록과 소원이 사라집니다.
-- 연등광장의 소원과 응원은 MySQL로 실행해도 서버 메모리에만 남습니다.
 - 문자 발송과 결제사는 아직 연결하지 않았습니다.
-- Tailwind CSS, 아이콘, 글꼴을 외부 CDN에서 받으므로 인터넷 연결이 필요합니다.
+- 도배를 막는 횟수는 서버 메모리에서 세므로, 서버가 다시 켜지면 처음부터 다시 셉니다.
+- 글꼴은 Google Fonts에서, 광장의 날씨는 Open-Meteo에서 받습니다. 받지 못해도 기기의 글꼴과 맑은 날씨로 그대로 쓸 수 있습니다.
 
 운세와 사주 풀이는 전통 명리학 자료를 바탕으로 만든 **재미와 참고용** 콘텐츠입니다.

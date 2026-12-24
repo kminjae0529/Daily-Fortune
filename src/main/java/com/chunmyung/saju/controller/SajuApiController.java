@@ -3,6 +3,7 @@ package com.chunmyung.saju.controller;
 import com.chunmyung.saju.dto.*;
 import com.chunmyung.saju.security.VisitorIdentity;
 import com.chunmyung.saju.service.SajuService;
+import com.chunmyung.saju.service.VisitorRecordService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +24,7 @@ import java.util.Map;
 public class SajuApiController {
 
     private final SajuService sajuService;
+    private final VisitorRecordService visitorRecordService;
     private final VisitorIdentity visitorIdentity;
 
     @Operation(summary = "JDBC 연결 진단", description = "MySQL과의 JDBC 연결 상태를 테스트합니다.")
@@ -46,22 +48,25 @@ public class SajuApiController {
 
     @Operation(summary = "오늘의 운세 DB 저장", description = "오늘의 일일 운세 점수와 행운 요소를 DB에 저장합니다.")
     @PostMapping("/fortune/save")
-    public ResponseEntity<ApiResponseDto<Long>> saveFortune(@RequestBody DailyFortuneSaveRequestDto req) {
-        Long fortuneId = sajuService.saveDailyFortune(req);
+    public ResponseEntity<ApiResponseDto<Long>> saveFortune(
+            @RequestBody DailyFortuneSaveRequestDto req, HttpServletRequest request, HttpServletResponse response) {
+        Long fortuneId = sajuService.saveDailyFortune(req, visitorIdentity.findOrIssue(request, response));
         return ResponseEntity.ok(ApiResponseDto.ok(fortuneId, "오늘의 운세가 MySQL 데이터베이스에 성공적으로 저장되었습니다."));
     }
 
     @Operation(summary = "궁합 분석 DB 저장", description = "두 사람의 사주 궁합 분석 점수 및 조언을 DB에 저장합니다.")
     @PostMapping("/compatibility/save")
-    public ResponseEntity<ApiResponseDto<Long>> saveCompatibility(@RequestBody CompatibilitySaveRequestDto req) {
-        Long compatId = sajuService.saveCompatibility(req);
+    public ResponseEntity<ApiResponseDto<Long>> saveCompatibility(
+            @RequestBody CompatibilitySaveRequestDto req, HttpServletRequest request, HttpServletResponse response) {
+        Long compatId = sajuService.saveCompatibility(req, visitorIdentity.findOrIssue(request, response));
         return ResponseEntity.ok(ApiResponseDto.ok(compatId, "궁합 분석 결과가 MySQL 데이터베이스에 성공적으로 저장되었습니다."));
     }
 
     @Operation(summary = "타로 카드 점괘 DB 저장", description = "뽑은 타로 카드와 해석 조언을 DB에 저장합니다.")
     @PostMapping("/tarot/save")
-    public ResponseEntity<ApiResponseDto<Long>> saveTarot(@RequestBody TarotSaveRequestDto req) {
-        Long tarotId = sajuService.saveTarotReading(req);
+    public ResponseEntity<ApiResponseDto<Long>> saveTarot(
+            @RequestBody TarotSaveRequestDto req, HttpServletRequest request, HttpServletResponse response) {
+        Long tarotId = sajuService.saveTarotReading(req, visitorIdentity.findOrIssue(request, response));
         return ResponseEntity.ok(ApiResponseDto.ok(tarotId, "타로 카드 점괘가 MySQL 데이터베이스에 성공적으로 저장되었습니다."));
     }
 
@@ -72,6 +77,25 @@ public class SajuApiController {
         String visitor = visitorIdentity.find(request);
         List<Map<String, Object>> list = visitor == null ? List.of() : sajuService.getRecentSajuListViaJdbc(visitor, limit);
         return ResponseEntity.ok(ApiResponseDto.ok(list, "최근 " + list.size() + "건의 기록을 조회했습니다."));
+    }
+
+    @Operation(summary = "사주 기록 하나 지우기", description = "본인이 저장한 사주 기록 하나와, 같은 사람의 다른 기록이 없으면 함께 저장된 운세·궁합까지 지웁니다.")
+    @DeleteMapping("/history/saju/{id}")
+    public ResponseEntity<ApiResponseDto<Boolean>> eraseSaju(@PathVariable long id, HttpServletRequest request) {
+        String visitor = visitorIdentity.find(request);
+        boolean erased = visitor != null && visitorRecordService.eraseSaju(id, visitor);
+        return ResponseEntity.ok(ApiResponseDto.ok(erased, erased ? "기록을 지웠습니다." : "이미 지워졌거나 내 기록이 아닙니다."));
+    }
+
+    @Operation(summary = "내 기록 모두 지우기", description = "본인이 남긴 사주·운세·궁합·타로·AI 상담·광장 소원을 모두 지우고 방문자 쿠키도 없앱니다.")
+    @DeleteMapping("/history")
+    public ResponseEntity<ApiResponseDto<Void>> eraseAll(HttpServletRequest request, HttpServletResponse response) {
+        String visitor = visitorIdentity.find(request);
+        if (visitor != null) {
+            visitorRecordService.eraseAll(visitor);
+            visitorIdentity.forget(request, response);
+        }
+        return ResponseEntity.ok(ApiResponseDto.ok(null, "내 기록을 모두 지웠습니다."));
     }
 
     @Operation(summary = "유료 사주 500원 간편결제 승인 (토스페이/카카오페이/네이버페이)", description = "사주 심층 리포트 500원 결제를 승인하고 MySQL payments 테이블에 저장합니다.")

@@ -2664,19 +2664,55 @@ class WishPlaza3DEngine {
     } catch (e) {}
   }
 
+  /** 광장 서버에 보내고 결과를 돌려준다. 받아 주지 않으면 까닭을 알리고 null을 준다(적은 글은 그대로 둔다) */
+  async send(failTitle, method, path, body) {
+    // 답을 기다리는 동안 다시 눌러 두 번 보내지 않게 한다
+    const buttons = document.querySelectorAll("dialog[open] .cta:enabled, dialog[open] .pz-btn:enabled");
+    buttons.forEach((b) => { b.disabled = true; });
+    let reason = "인터넷 연결을 확인하고 다시 눌러 주세요.";
+    try {
+      const res = await fetch("/api/plaza/" + path, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body && JSON.stringify(body)
+      });
+      const result = await res.json();
+      if (result.success) return result.data;
+      reason = result.message || reason;
+    } catch (e) {
+      console.warn("광장 서버에 보내지 못했습니다:", e);
+    } finally {
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+    await ask({ title: failTitle, text: reason });
+    return null;
+  }
+
+  /** 소원 걸기. 서버가 받아 준 소원만 이 기기의 두 소원함에 담고 등불로 띄운다 */
+  async hangWish(wish, fromMyBoard = false) {
+    const saved = await this.send("소원을 걸지 못했습니다", "POST", "wishes", wish);
+    if (!saved) return null;
+    for (const [key, max] of [["chunmyung_wishes", 40], ["chunmyung_community_wishes", 60]]) {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || "[]").filter((w) => w.id !== saved.id);
+        localStorage.setItem(key, JSON.stringify([saved, ...list].slice(0, max)));
+      } catch (e) {}
+    }
+    if (window.App) {
+      window.App.initCommunityWishes();
+      if (!window.App.communityWishes.some((w) => w.id === saved.id)) window.App.communityWishes.unshift(saved);
+      window.App.renderHomeCommunityWishes(0);
+    }
+    this.addPlayerNewLantern(saved, fromMyBoard);
+    this.fetchPlazaServerState();
+    return saved;
+  }
+
   /* ==========================================================================
      소원 등불 발사: 열기구처럼 천천히 하늘로 → 폭죽처럼 터짐 → 축복 문구
      ========================================================================== */
   addPlayerNewLantern(newWish, fromMyBoard = false) {
     this.sessionMyWishes.unshift(newWish);
-
-    // 서버(연등광장)에도 동기화하여 타 이용자 소원함에 즉시 반영
-    fetch("/api/plaza/wishes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newWish)
-    }).then(() => this.fetchPlazaServerState()).catch(() => {});
-
     this.refreshMyWishBoard();
     this.refreshOtherWishBoard();
 
@@ -3020,9 +3056,10 @@ class WishPlaza3DEngine {
       .catch(() => {});
   }
 
-  deleteMyWish(wishId) {
+  async deleteMyWish(wishId) {
     const idNum = Number(wishId);
     const idStr = String(wishId);
+    if (!await this.send("소원을 지우지 못했습니다", "DELETE", `wishes/${encodeURIComponent(idStr)}`)) return;
 
     // 1. 세션 목록에서 제거
     if (Array.isArray(this.sessionMyWishes)) {
@@ -3056,14 +3093,9 @@ class WishPlaza3DEngine {
     }
     this.initLanterns();
 
-    // 4. 백엔드 서버에서 삭제 동기화
-    fetch(`/api/plaza/wishes/${encodeURIComponent(idStr)}`, {
-      method: "DELETE"
-    })
-      .then(() => this.fetchPlazaServerState())
-      .catch(() => {});
+    this.fetchPlazaServerState();
 
-    // 5. 3D 에마 소원판 & 축하 패널 & App 목록 동기화
+    // 4. 3D 에마 소원판 & 축하 패널 & App 목록 동기화
     this.refreshMyWishBoard();
     this.refreshOtherWishBoard();
     this.renderFulfillmentPlazaPanel();
@@ -3081,7 +3113,7 @@ class WishPlaza3DEngine {
       if (typeof window.App.renderHomeCommunityWishes === "function") window.App.renderHomeCommunityWishes(0);
     }
 
-    // 6. 열린 모달 즉시 갱신
+    // 5. 열린 모달 즉시 갱신
     const modal = document.getElementById("myWishBoardModal");
     if (modal && modal.open) {
       this.openMyWishModal();
@@ -3094,70 +3126,42 @@ class WishPlaza3DEngine {
     this.showToast("소원을 지웠습니다.");
   }
 
-  reportWishFulfilled(wishId, storyText) {
-    const myWishes = this.loadMyWishes();
-    const target = myWishes.find((w) => w.id === wishId);
-    const author = (target && target.author) || this.player.name || "월등재 도반";
-    const category = (target && target.category) || "🌟 소원 성취";
-    const wishText = (target && target.text) || "간절히 빌었던 소원";
-
-    if (!storyText || !storyText.trim()) {
+  async reportWishFulfilled(wishId, storyText) {
+    const story = (storyText || "").trim();
+    if (!story) {
       alert("소원이 어떻게 이루어졌는지 한 줄 적어주세요.");
       return;
     }
+    const target = this.loadMyWishes().find((w) => w.id === wishId) || {};
+    const news = await this.send("소식을 전하지 못했습니다", "POST", "fulfillments", {
+      wishId,
+      author: target.author || this.player.name || "월등재 도반",
+      category: target.category,
+      wishText: target.text,
+      fulfillmentStory: story
+    });
+    if (!news) return;
 
-    // 로컬 내 소원함 & 타 이용자 소원함 업데이트
-    try {
-      const savedMine = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
-      savedMine.forEach((w) => {
-        if (w.id === wishId) {
-          w.fulfilled = true;
-          w.fulfillmentStory = storyText.trim();
-        }
-      });
-      localStorage.setItem("chunmyung_wishes", JSON.stringify(savedMine));
+    for (const key of ["chunmyung_wishes", "chunmyung_community_wishes"]) {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || "[]");
+        list.filter((w) => w.id === wishId).forEach((w) => Object.assign(w, { fulfilled: true, fulfillmentStory: story }));
+        localStorage.setItem(key, JSON.stringify(list));
+      } catch (e) {}
+    }
+    this.fulfillmentPanelDismissed = false;
+    this.plazaFulfillments.unshift(news);
+    this.renderFulfillmentPlazaPanel();
+    if (document.getElementById("myWishBoardModal").open) this.openMyWishModal();
 
-      const savedComm = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "[]");
-      savedComm.forEach((w) => {
-        if (w.id === wishId || w.text === wishText) {
-          w.fulfilled = true;
-          w.fulfillmentStory = storyText.trim();
-        }
-      });
-      localStorage.setItem("chunmyung_community_wishes", JSON.stringify(savedComm));
-    } catch (e) {}
-
-    fetch("/api/plaza/fulfillments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        wishId: wishId,
-        author: author,
-        category: category,
-        wishText: wishText,
-        fulfillmentStory: storyText.trim()
-      })
-    })
-      .then((r) => r.json())
-      .then((res) => {
-        if (res && res.success && res.data) {
-          this.fulfillmentPanelDismissed = false;
-          this.plazaFulfillments.unshift(res.data);
-          this.renderFulfillmentPlazaPanel();
-        }
-        const modal = document.getElementById("myWishBoardModal");
-        if (modal && modal.open) this.openMyWishModal();
-
-        this.spawnFirework({ x: this.player.x, y: this.player.y + 14, z: this.player.z - 8 }, 0xffd166, 180, 10);
-        this.playFireworkSound();
-        this.showBlessing(
-          "🎊",
-          "이루어진 소식을 광장에 전했습니다",
-          "광장에 있는 도반들이 축하를 보내드릴 거예요",
-          6200
-        );
-      })
-      .catch(() => {});
+    this.spawnFirework({ x: this.player.x, y: this.player.y + 14, z: this.player.z - 8 }, 0xffd166, 180, 10);
+    this.playFireworkSound();
+    this.showBlessing(
+      "🎊",
+      "이루어진 소식을 광장에 전했습니다",
+      "광장에 있는 도반들이 축하를 보내드릴 거예요",
+      6200
+    );
   }
 
   /* ==========================================================================
@@ -3489,7 +3493,7 @@ class WishPlaza3DEngine {
   }
 
   /* 내 소원함에서 소원 걸기: 다른 사람들의 소원함에도 함께 걸린다 */
-  submitWishFromMyBoard() {
+  async submitWishFromMyBoard() {
     const catEl = document.getElementById("myBoardWishCategory");
     const authorEl = document.getElementById("myBoardWishAuthor");
     const textEl = document.getElementById("myBoardWishText");
@@ -3504,44 +3508,9 @@ class WishPlaza3DEngine {
       return;
     }
 
-    const newWish = {
-      id: createWishId(),
-      category: category,
-      author: author,
-      text: text,
-      cheers: 1,
-      date: new Date().toLocaleDateString("ko-KR"),
-      fulfilled: false,
-      fulfillmentStory: null,
-      congratsCount: 0
-    };
-
-    // 1) 내 소원함(chunmyung_wishes) + 타 이용자 소원함(chunmyung_community_wishes) 동시 추가!
-    try {
-      const mySaved = JSON.parse(localStorage.getItem("chunmyung_wishes") || "[]");
-      mySaved.unshift(newWish);
-      localStorage.setItem("chunmyung_wishes", JSON.stringify(mySaved.slice(0, 40)));
-
-      const commSaved = JSON.parse(localStorage.getItem("chunmyung_community_wishes") || "[]");
-      commSaved.unshift(newWish);
-      localStorage.setItem("chunmyung_community_wishes", JSON.stringify(commSaved.slice(0, 60)));
-    } catch (e) {}
-
-    if (window.App) {
-      window.App.initCommunityWishes();
-      if (!window.App.communityWishes.some((w) => w.id === newWish.id)) {
-        window.App.communityWishes.unshift(newWish);
-      }
-      if (typeof window.App.renderHomeCommunityWishes === "function") {
-        window.App.renderHomeCommunityWishes(0);
-      }
-    }
-
-    // 2) 3D 광장 하늘 등불 발사 + 양쪽 소원판 갱신 + 서버 동기화
-    this.addPlayerNewLantern(newWish, true);
-
-    // 3) 모달 갱신 및 "소원이 이루어졌다면, 다시 와서 알려주세요" 안내 멘트 표시
-    this.openMyWishModal("소원이 이루어졌다면, 다시 와서 알려주세요");
+    const saved = await this.hangWish({ id: createWishId(), category, author, text }, true);
+    if (!saved) return;
+    if (document.getElementById("myWishBoardModal").open) this.openMyWishModal();
     this.showBlessing(
       "📜",
       "소원을 걸었습니다",
@@ -3550,7 +3519,7 @@ class WishPlaza3DEngine {
     );
   }
 
-  openMyWishModal(guidanceMessage) {
+  openMyWishModal() {
     const id = "myWishBoardModal";
     const wishes = this.loadMyWishes();
     const author = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.player.name || "월등재 도반";
@@ -3577,7 +3546,7 @@ class WishPlaza3DEngine {
     this.openWindow(id, `
       ${this.windowHead(id, "내 소원함")}
       <p class="pz-note">여기에 건 소원은 광장에 온 다른 분들도 읽고 응원할 수 있어요.</p>
-      <p class="pz-notice">🙏 ${escapeHtml(guidanceMessage || "소원이 이루어졌다면, 다시 와서 알려주세요")}</p>
+      <p class="pz-notice">🙏 소원이 이루어졌다면, 다시 와서 알려주세요</p>
       <div class="pz-card form-stack">
         <div class="time-row">
           <select id="myBoardWishCategory" class="field" aria-label="소원 분야">${categories.map((c) => `<option>${c}</option>`).join("")}</select>
@@ -3933,32 +3902,21 @@ class WishPlaza3DEngine {
     window.addEventListener("keydown", (e) => {
       if (!this.isRunning) return;
 
-      // 서브 모달(내 소원함, 타 이용자 소원함, 소원 상세 등)이 열려 있을 때 ESC를 누르면 서브 모달만 닫고 연등광장에 그대로 머무름!
+      // 창이 열려 있을 때 ESC를 누르면 그 창만 닫고 연등광장에 그대로 머무름
       if (e.code === "Escape") {
-        const subModalIds = [
-          "myWishBoardModal",
-          "otherWishConfirmModal",
-          "otherWishesListModal",
-          "wishCardDetailModal",
-          "wishWeeklyTopModal",
-          "buddhaBlessingModal",
-          "plazaLaunchModal"
-        ];
-        for (const id of subModalIds) {
-          const el = document.getElementById(id);
-          if (el && (el.open || el.hasAttribute("open"))) {
-            e.preventDefault();
-            e.stopPropagation();
-            this.closeSubModal(id);
-            return;
-          }
+        const opened = [...document.querySelectorAll("dialog[open]")].pop();
+        if (opened) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeSubModal(opened.id);
+          return;
         }
       }
 
       // 소원 입력창/모달에서 글을 쓸 때 E, Space, WASD가 가로채이지 않도록 보호
       const tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.code !== "Escape" && document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
 
       const code = e.code;
 
@@ -3995,12 +3953,7 @@ class WishPlaza3DEngine {
         this.interactWithNearby();
         e.preventDefault();
       } else if (code === "Escape") {
-        const exitModal = document.getElementById("wishPlazaExitConfirmModal");
-        if (exitModal && (exitModal.open || exitModal.hasAttribute("open"))) {
-          this.cancelExit();
-        } else {
-          this.promptExit();
-        }
+        this.promptExit();
         e.preventDefault();
       }
     }, true);
@@ -4297,25 +4250,6 @@ class WishPlaza3DEngine {
      광장 퇴장 확인 다이얼로그 (ESC 키 및 헤더 ✕ 버튼 연동)
      ========================================================================== */
   promptExit() {
-    // 1. If any child modal is open, close that first instead of exiting
-    const otherModals = [
-      "wishCardDetailModal",
-      "wishWeeklyTopModal",
-      "buddhaBlessingModal",
-      "plazaLaunchModal",
-      "myWishBoardModal",
-      "otherWishConfirmModal",
-      "otherWishesListModal"
-    ];
-    for (const id of otherModals) {
-      const el = document.getElementById(id);
-      if (el && (el.open || el.hasAttribute("open"))) {
-        el.close();
-        return;
-      }
-    }
-
-    // 2. Open Exit Confirmation Dialog
     const exitModal = document.getElementById("wishPlazaExitConfirmModal");
     if (!exitModal) return;
     openDialog(exitModal);

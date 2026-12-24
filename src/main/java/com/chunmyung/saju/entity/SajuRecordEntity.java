@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "saju_records")
+@Table(name = "saju_records", indexes = @Index(name = "idx_saju_records_owner", columnList = "owner_key"))
 @Getter
 @Setter
 @NoArgsConstructor
