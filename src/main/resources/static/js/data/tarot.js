@@ -159,7 +159,7 @@ const TAROT_CARDS = [
     icon: "shield-check",
     bgGradient: "from-yellow-500/20 via-amber-500/10 to-orange-500/20",
     borderGlow: "border-amber-400/50",
-    summary: "속은 ꪪ아 터지는데 억지로 괜찮은 척 참는 한계 상황. 가스라이팅과 감정 착취의 경고.",
+    summary: "속은 곪아 터지는데 억지로 괜찮은 척 참는 한계 상황. 가스라이팅과 감정 착취의 경고.",
     realityCheck: "무조건 참아주는 것은 미덕이 아닙니다. 상대의 이기적인 행동을 묵인하다가 결국 영혼이 소진됩니다.",
     generalAdvice: "언제까지 혼자 참을 건가요? 감내하는 것에도 한계선이 있어야 합니다. 단호하게 거절하고 경계선을 치세요.",
     loveAdvice: "상대의 문제 행동을 '내가 품어줘야지' 착각하지 마세요. 호구 취급당하고 상처만 깊어질 뿐입니다.",

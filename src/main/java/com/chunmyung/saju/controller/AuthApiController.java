@@ -93,7 +93,7 @@ public class AuthApiController {
         if (idObj instanceof Long accountId) {
             Optional<AccountEntity> opt = authService.findById(accountId);
             if (opt.isPresent()) {
-                AuthStatusResponse status = authService.toStatusResponse(opt.get(), true, false, null, null);
+                AuthStatusResponse status = authService.toStatusResponse(opt.get(), true, false);
                 return ResponseEntity.ok(ApiResponseDto.ok(status, "로그인 세션이 유효합니다."));
             }
         }

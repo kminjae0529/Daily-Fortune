@@ -8,7 +8,7 @@ import java.util.Optional;
 
 @Repository
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
-    Optional<UserEntity> findByNameAndBirthYearAndBirthMonthAndBirthDay(
+    Optional<UserEntity> findFirstByNameAndBirthYearAndBirthMonthAndBirthDayOrderByIdAsc(
             String name, Integer birthYear, Integer birthMonth, Integer birthDay
     );
 }

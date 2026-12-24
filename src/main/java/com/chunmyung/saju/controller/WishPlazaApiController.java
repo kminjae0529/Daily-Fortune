@@ -1,29 +1,37 @@
 package com.chunmyung.saju.controller;
 
 import com.chunmyung.saju.dto.ApiResponseDto;
-import com.chunmyung.saju.security.SecurityUtils;
+import com.chunmyung.saju.security.VisitorIdentity;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.PostConstruct;
-import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/plaza")
 @Tag(name = "월등재 3D 연등광장 소원 & 성취 축하 API", description = "연등광장 내부 소원판 동기화, 타 이용자 소원 8개 단위(offset) 조회 및 소원 성취 실시간 축하 API")
 public class WishPlazaApiController {
@@ -32,8 +40,18 @@ public class WishPlazaApiController {
     private final CopyOnWriteArrayList<PlazaFulfillmentDto> fulfillments = new CopyOnWriteArrayList<>();
     private final ConcurrentHashMap<String, AtomicInteger> userCongratsCounter = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, PlazaPresenceDto> activePlayers = new ConcurrentHashMap<>();
-    private final AtomicLong idGenerator = new AtomicLong(2000L);
+    private final AtomicLong idGenerator = new AtomicLong(System.currentTimeMillis() * 1000);
     private static final int MAX_CONGRATS_PER_USER = 3;
+    private static final int MAX_TEXT_LENGTH = 200;
+    private static final int MAX_NAME_LENGTH = 20;
+    private static final int MAX_WISHES = 500;
+    private static final int MAX_FULFILLMENTS = 100;
+    private static final int MAX_ACTIVE_PLAYERS = 200;
+    /** 화면이 시각 기반으로 만든 번호의 하한. 이보다 작은 번호는 예시 소원과 겹칠 수 있어 받지 않는다 */
+    private static final long MIN_CLIENT_ID = 1_000_000_000_000L;
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
+    private final VisitorIdentity visitorIdentity;
 
     @Data
     @Builder
@@ -64,6 +82,18 @@ public class WishPlazaApiController {
         private boolean fulfilled;
         private String fulfillmentStory;
         private int congratsCount;
+        /** 작성자(익명 방문자) 식별자. 삭제·성취 권한 확인용이며 응답에는 포함하지 않는다 */
+        @JsonIgnore
+        private String ownerKey;
+        @JsonIgnore
+        @Builder.Default
+        private Set<String> cheeredBy = ConcurrentHashMap.newKeySet();
+
+        public PlazaWishDto(long id, String category, String author, String text, int cheers, String date,
+                            boolean fulfilled, String fulfillmentStory, int congratsCount) {
+            this(id, category, author, text, cheers, date, fulfilled, fulfillmentStory, congratsCount,
+                    null, ConcurrentHashMap.newKeySet());
+        }
     }
 
     @Data
@@ -141,11 +171,16 @@ public class WishPlazaApiController {
     @Operation(summary = "연등광장 내부 접속자 위치 및 90도 인사 상태 동기화")
     @PostMapping("/presence")
     public ResponseEntity<ApiResponseDto<PlazaPresenceDto>> updatePresence(@RequestBody PlazaPresenceDto req) {
-        if (req.getClientId() == null || req.getClientId().isBlank()) {
+        if (req.getClientId() == null || req.getClientId().isBlank() || req.getClientId().length() > 64) {
             return ResponseEntity.badRequest().body(ApiResponseDto.fail("clientId가 필요합니다."));
         }
-        req.setName(SecurityUtils.sanitizeXss(req.getName() == null ? "월등재 도반" : req.getName()));
+        req.setName(clip(req.getName(), "월등재 도반", MAX_NAME_LENGTH));
         req.setLastSeenMs(System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        activePlayers.values().removeIf(p -> now - p.getLastSeenMs() > 15000L);
+        if (activePlayers.size() >= MAX_ACTIVE_PLAYERS && !activePlayers.containsKey(req.getClientId())) {
+            return ResponseEntity.status(503).body(ApiResponseDto.fail("광장이 가득 찼습니다. 잠시 후 다시 시도해 주세요."));
+        }
         activePlayers.put(req.getClientId(), req);
         return ResponseEntity.ok(ApiResponseDto.ok(req, "위치 동기화 완료"));
     }
@@ -175,22 +210,18 @@ public class WishPlazaApiController {
 
     @Operation(summary = "새 소원 등록 (내 소원함 + 타 이용자 소원함 동시 반영)")
     @PostMapping("/wishes")
-    public ResponseEntity<ApiResponseDto<PlazaWishDto>> createWish(@RequestBody Map<String, Object> body) {
-        String category = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("category", "🌿 건강·장수")));
-        String author = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("author", "익명의 도반")));
-        String text = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("text", "")));
-        if (text.isBlank()) {
-            return ResponseEntity.badRequest().body(ApiResponseDto.fail("소원 내용을 입력해 주세요."));
-        }
-        long id = body.get("id") instanceof Number
-                ? ((Number) body.get("id")).longValue()
-                : idGenerator.incrementAndGet();
-        String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy. MM. dd."));
+    public ResponseEntity<ApiResponseDto<PlazaWishDto>> createWish(
+            @RequestBody Map<String, Object> body, HttpServletRequest request, HttpServletResponse response) {
+        String category = clip(body.get("category"), "🌿 건강·장수", MAX_NAME_LENGTH);
+        String author = clip(body.get("author"), "익명의 도반", MAX_NAME_LENGTH);
+        String text = required(body.get("text"), "소원 내용을 입력해 주세요.");
+        String visitor = visitorIdentity.findOrIssue(request, response);
+        String today = LocalDate.now(KST).format(DateTimeFormatter.ofPattern("yyyy. MM. dd."));
 
         PlazaWishDto created = PlazaWishDto.builder()
-                .id(id)
+                .ownerKey(visitor)
                 .category(category)
-                .author(author.isBlank() ? "익명의 도반" : author)
+                .author(author)
                 .text(text)
                 .cheers(1)
                 .date(today)
@@ -199,15 +230,31 @@ public class WishPlazaApiController {
                 .congratsCount(0)
                 .build();
 
-        wishes.add(0, created);
+        synchronized (wishes) {
+            boolean usable = body.get("id") instanceof Number n && n.longValue() >= MIN_CLIENT_ID
+                    && wishes.stream().noneMatch(w -> w.getId() == n.longValue());
+            created.setId(usable ? ((Number) body.get("id")).longValue() : idGenerator.incrementAndGet());
+            wishes.add(0, created);
+            while (wishes.size() > MAX_WISHES) {
+                wishes.remove(wishes.size() - 1);
+            }
+        }
         return ResponseEntity.ok(ApiResponseDto.ok(created, "소원이 이루어졌다면, 다시 와서 알려주세요"));
     }
 
     @Operation(summary = "소원 삭제 (내 소원함 + 타 이용자 소원함 및 관련 성취 이벤트 동시 삭제)")
     @DeleteMapping("/wishes/{id}")
-    public ResponseEntity<ApiResponseDto<Map<String, Object>>> deleteWish(@PathVariable long id) {
+    public ResponseEntity<ApiResponseDto<Map<String, Object>>> deleteWish(
+            @PathVariable long id, HttpServletRequest request) {
+        String visitor = visitorIdentity.find(request);
+        Optional<PlazaWishDto> target = findWish(id);
+        if (target.isPresent() && !isOwner(target.get(), visitor)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponseDto.fail("내가 적은 소원만 삭제할 수 있습니다."));
+        }
         boolean removed = wishes.removeIf(w -> w.getId() == id);
-        fulfillments.removeIf(f -> f.getWishId() == id);
+        if (removed) {
+            fulfillments.removeIf(f -> f.getWishId() == id);
+        }
         return ResponseEntity.ok(ApiResponseDto.ok(
                 Map.of(
                         "deletedId", id,
@@ -220,65 +267,86 @@ public class WishPlazaApiController {
 
     @Operation(summary = "소원 응원하기")
     @PostMapping("/wishes/{id}/cheer")
-    public ResponseEntity<ApiResponseDto<PlazaWishDto>> cheerWish(@PathVariable long id) {
-        for (PlazaWishDto w : wishes) {
-            if (w.getId() == id) {
-                w.setCheers(w.getCheers() + 1);
-                return ResponseEntity.ok(ApiResponseDto.ok(w, "도반님의 소원에 따뜻한 응원을 보냈습니다."));
-            }
+    public ResponseEntity<ApiResponseDto<PlazaWishDto>> cheerWish(
+            @PathVariable long id, HttpServletRequest request, HttpServletResponse response) {
+        Optional<PlazaWishDto> target = findWish(id);
+        if (target.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponseDto.fail("해당 소원을 찾을 수 없습니다."));
         }
-        return ResponseEntity.badRequest().body(ApiResponseDto.fail("해당 소원을 찾을 수 없습니다."));
+        PlazaWishDto wish = target.get();
+        String visitor = visitorIdentity.findOrIssue(request, response);
+        synchronized (wish) {
+            if (!wish.getCheeredBy().add(visitor)) {
+                return ResponseEntity.ok(ApiResponseDto.ok(wish, "이미 응원한 소원입니다."));
+            }
+            wish.setCheers(wish.getCheers() + 1);
+        }
+        return ResponseEntity.ok(ApiResponseDto.ok(wish, "도반님의 소원에 따뜻한 응원을 보냈습니다."));
     }
 
     @Operation(summary = "소원 성취 소식 등록 (연등광장 내부 접속자들에게 축하 알림 발송)")
     @PostMapping("/fulfillments")
-    public ResponseEntity<ApiResponseDto<PlazaFulfillmentDto>> reportFulfillment(@RequestBody Map<String, Object> body) {
-        long wishId = body.get("wishId") instanceof Number ? ((Number) body.get("wishId")).longValue() : 0L;
-        String category = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("category", "🌟 소원 성취")));
-        String author = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("author", "월등재 도반")));
-        String wishText = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("wishText", "")));
-        String story = SecurityUtils.sanitizeXss(String.valueOf(body.getOrDefault("fulfillmentStory", "")));
+    public ResponseEntity<ApiResponseDto<PlazaFulfillmentDto>> reportFulfillment(
+            @RequestBody Map<String, Object> body, HttpServletRequest request, HttpServletResponse response) {
+        long wishId = body.get("wishId") instanceof Number n ? n.longValue() : 0L;
+        String category = clip(body.get("category"), "🌟 소원 성취", MAX_NAME_LENGTH);
+        String author = clip(body.get("author"), "월등재 도반", MAX_NAME_LENGTH);
+        String wishText = clip(body.get("wishText"), "간절히 품었던 소원", MAX_TEXT_LENGTH);
+        String story = required(body.get("fulfillmentStory"), "소원이 이루어진 소식을 적어주세요.");
+        String visitor = visitorIdentity.findOrIssue(request, response);
 
-        if (story.isBlank()) {
-            return ResponseEntity.badRequest().body(ApiResponseDto.fail("소원이 이루어진 소식을 적어주세요."));
+        String today = LocalDate.now(KST).format(DateTimeFormatter.ofPattern("yyyy. MM. dd."));
+        // 서버 재시작으로 목록에서 사라진 소원도 성취 소식은 전할 수 있다. 단, 남아 있다면 작성자 본인이어야 한다.
+        Optional<PlazaWishDto> target = findWish(wishId);
+        if (target.isPresent() && !isOwner(target.get(), visitor)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponseDto.fail("내가 적은 소원의 성취만 알릴 수 있습니다."));
         }
 
-        String today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy. MM. dd."));
-        for (PlazaWishDto w : wishes) {
-            if (w.getId() == wishId || (!wishText.isBlank() && w.getText().equals(wishText))) {
+        synchronized (fulfillments) {
+            if (fulfillments.stream().anyMatch(f -> f.getWishId() == wishId)) {
+                return ResponseEntity.badRequest().body(ApiResponseDto.fail("이미 성취 소식을 전한 소원입니다."));
+            }
+            if (target.isPresent()) {
+                PlazaWishDto w = target.get();
                 w.setFulfilled(true);
                 w.setFulfillmentStory(story);
-                w.setCongratsCount(Math.max(1, w.getCongratsCount() + 1));
+                w.setCongratsCount(1);
                 category = w.getCategory();
+                author = w.getAuthor();
                 wishText = w.getText();
-                break;
             }
+
+            PlazaFulfillmentDto dto = PlazaFulfillmentDto.builder()
+                    .id(idGenerator.incrementAndGet())
+                    .wishId(wishId)
+                    .category(category)
+                    .author(author)
+                    .wishText(wishText)
+                    .fulfillmentStory(story)
+                    .congratsCount(1)
+                    .date(today)
+                    .build();
+
+            fulfillments.add(0, dto);
+            while (fulfillments.size() > MAX_FULFILLMENTS) {
+                fulfillments.remove(fulfillments.size() - 1);
+            }
+            return ResponseEntity.ok(ApiResponseDto.ok(dto, "소원 성취 소식이 연등광장에 전해졌습니다! 도반들의 축하를 받아보세요."));
         }
-
-        PlazaFulfillmentDto dto = PlazaFulfillmentDto.builder()
-                .id(idGenerator.incrementAndGet())
-                .wishId(wishId)
-                .category(category)
-                .author(author)
-                .wishText(wishText.isBlank() ? "간절히 품었던 소원" : wishText)
-                .fulfillmentStory(story)
-                .congratsCount(1)
-                .date(today)
-                .build();
-
-        fulfillments.add(0, dto);
-        return ResponseEntity.ok(ApiResponseDto.ok(dto, "소원 성취 소식이 연등광장에 전해졌습니다! 도반들의 축하를 받아보세요."));
     }
 
     @Operation(summary = "연등광장 내부에서 소원 성취한 도반에게 축하 보내기 (1인당 최대 3회 허용)")
     @PostMapping("/fulfillments/{id}/congratulate")
     public ResponseEntity<ApiResponseDto<PlazaFulfillmentDto>> congratulate(
             @PathVariable long id,
-            @RequestHeader(value = "X-Plaza-Client", required = false) String clientId,
-            HttpSession session) {
-        String userKey = ((clientId != null && !clientId.isBlank()) ? clientId : session.getId()) + ":" + id;
-        AtomicInteger counter = userCongratsCounter.computeIfAbsent(userKey, k -> new AtomicInteger(0));
-        if (counter.get() >= MAX_CONGRATS_PER_USER) {
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        if (fulfillments.stream().noneMatch(f -> f.getId() == id)) {
+            return ResponseEntity.badRequest().body(ApiResponseDto.fail("해당 성취 소식을 찾을 수 없습니다."));
+        }
+        String userKey = visitorIdentity.findOrIssue(request, response) + ":" + id;
+        int myCount = userCongratsCounter.computeIfAbsent(userKey, k -> new AtomicInteger(0)).incrementAndGet();
+        if (myCount > MAX_CONGRATS_PER_USER) {
             return ResponseEntity.badRequest().body(
                     ApiResponseDto.fail("축하는 한 명당 최대 " + MAX_CONGRATS_PER_USER + "번까지만 보낼 수 있습니다. (3/3회 완료)")
             );
@@ -286,7 +354,6 @@ public class WishPlazaApiController {
 
         for (PlazaFulfillmentDto f : fulfillments) {
             if (f.getId() == id) {
-                int myCount = counter.incrementAndGet();
                 f.setCongratsCount(f.getCongratsCount() + 1);
                 for (PlazaWishDto w : wishes) {
                     if (w.getId() == f.getWishId()) {
@@ -301,5 +368,33 @@ public class WishPlazaApiController {
             }
         }
         return ResponseEntity.badRequest().body(ApiResponseDto.fail("해당 성취 소식을 찾을 수 없습니다."));
+    }
+
+    private Optional<PlazaWishDto> findWish(long id) {
+        return wishes.stream().filter(w -> w.getId() == id).findFirst();
+    }
+
+    private static boolean isOwner(PlazaWishDto wish, String visitor) {
+        return visitor != null && visitor.equals(wish.getOwnerKey());
+    }
+
+    /** 입력은 원문 그대로 보관하고(HTML 이스케이프는 화면에서 처리) 길이만 제한한다 */
+    private static String clip(Object value, String fallback, int maxLength) {
+        String s = value == null ? "" : String.valueOf(value).trim();
+        if (s.isEmpty()) {
+            return fallback;
+        }
+        return s.length() > maxLength ? s.substring(0, maxLength) : s;
+    }
+
+    private static String required(Object value, String emptyMessage) {
+        String s = value == null ? "" : String.valueOf(value).trim();
+        if (s.isEmpty()) {
+            throw new IllegalArgumentException(emptyMessage);
+        }
+        if (s.length() > MAX_TEXT_LENGTH) {
+            throw new IllegalArgumentException("내용은 " + MAX_TEXT_LENGTH + "자 이내로 적어 주세요.");
+        }
+        return s;
     }
 }

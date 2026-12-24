@@ -310,12 +310,15 @@ const ILJU_GEN_PROFILES = [
   { gan: "계", ji: "해", sym: "검은 돼지", el: "수/수", nat: "겁재", kw: ["포용력", "통찰력", "유연함"], desc: "60갑자의 대미를 장식하는 깊은 바다처럼, 모든 강물을 받아들이는 너른 포용력과 심오한 지혜를 간직하고 있습니다." }
 ];
 
+const GAN_HANJA = { 갑: "甲", 을: "乙", 병: "丙", 정: "丁", 무: "戊", 기: "己", 경: "庚", 신: "辛", 임: "壬", 계: "癸" };
+const JI_HANJA = { 자: "子", 축: "丑", 인: "寅", 묘: "卯", 진: "辰", 사: "巳", 오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥" };
+
 // Combine all 60
 ILJU_GEN_PROFILES.forEach(item => {
   const key = item.gan + item.ji;
   if (!GAPJA_ILJU_DATA[key]) {
     GAPJA_ILJU_DATA[key] = {
-      name: `${key}(${item.gan.toUpperCase()}${item.ji})`,
+      name: `${key}(${GAN_HANJA[item.gan]}${JI_HANJA[item.ji]})`,
       symbol: `${item.sym} (${item.el})`,
       animal: item.sym.split(" ")[1] || "영물",
       element: item.el,

@@ -90,7 +90,7 @@ public class AuthService {
         AccountEntity saved = accountRepository.save(account);
         log.info("==> [회원가입 완료] loginId={}, name={}, phone={}", saved.getLoginId(), saved.getName(), maskPhone(saved.getPhoneNumber()));
 
-        return ApiResponseDto.ok(toStatusResponse(saved, true, false, null, null),
+        return ApiResponseDto.ok(toStatusResponse(saved, true, false),
                 saved.getName() + " 님, 월등재(月燈齋) 회원가입이 완료되었습니다!");
     }
 
@@ -118,10 +118,10 @@ public class AuthService {
         // 2. 이미 10회 이상 틀려서 휴면(잠금)화된 계정인지 우선 확인
         if ("DORMANT_LOCKED".equals(account.getAccountStatus()) || account.getFailedAttempts() >= 10) {
             account.setAccountStatus("DORMANT_LOCKED");
-            SmsVerificationEntity sms = createAndSendSms(account, "DORMANT_UNLOCK",
+            createAndSendSms(account, "DORMANT_UNLOCK",
                     String.format("[월등재(月燈齋) 휴면계정 해제] 비밀번호 10회 이상 오류로 계정이 휴면 잠금 상태입니다. 본인확인 인증번호 [%s]를 입력해 휴면을 해제하세요.", "%s"));
 
-            AuthStatusResponse status = toStatusResponse(account, false, true, sms.getMessageContent(), sms.getVerificationCode());
+            AuthStatusResponse status = toStatusResponse(account, false, true);
             return ApiResponseDto.<AuthStatusResponse>builder()
                     .success(false)
                     .message("🔒 비밀번호 10회 이상 오류로 계정이 휴면화(잠금)되었습니다. 휴대폰(" + maskPhone(account.getPhoneNumber()) + ")으로 발송된 인증번호로 휴면을 해제해주세요.")
@@ -139,7 +139,7 @@ public class AuthService {
             log.info("==> [로그인 성공] loginId={}", account.getLoginId());
 
             return ApiResponseDto.ok(
-                    toStatusResponse(account, true, false, null, null),
+                    toStatusResponse(account, true, false),
                     account.getName() + " 님, 환영합니다!");
         }
 
@@ -151,10 +151,10 @@ public class AuthService {
         // [단계 A] 10회 이상 실패: 계정 즉시 휴면화 (DORMANT_LOCKED) 및 해제용 SMS 발송
         if (attempts >= 10) {
             account.setAccountStatus("DORMANT_LOCKED");
-            SmsVerificationEntity sms = createAndSendSms(account, "DORMANT_UNLOCK",
+            createAndSendSms(account, "DORMANT_UNLOCK",
                     "[월등재(月燈齋) 긴급보안] 비밀번호 10회 연속 오류로 계정이 휴면화(잠금) 처리되었습니다. 해제 인증번호는 [%s] 입니다.");
 
-            AuthStatusResponse status = toStatusResponse(account, false, true, sms.getMessageContent(), sms.getVerificationCode());
+            AuthStatusResponse status = toStatusResponse(account, false, true);
             return ApiResponseDto.<AuthStatusResponse>builder()
                     .success(false)
                     .message("🔒 비밀번호를 10회 이상 잘못 입력하여 계정이 휴면화(잠금)되었습니다! 휴대폰(" + maskPhone(account.getPhoneNumber()) + ")으로 발송된 SMS 인증번호를 입력해야 잠금이 해제됩니다.")
@@ -165,10 +165,10 @@ public class AuthService {
         // [단계 B] 5회 이상 ~ 9회 실패: 휴대폰 번호로 보안 경고 & 인증 문자(SMS) 발송
         if (attempts >= 5) {
             account.setAccountStatus("WARNING_SMS_SENT");
-            SmsVerificationEntity sms = createAndSendSms(account, "FAILED_5_ALERT",
+            createAndSendSms(account, "FAILED_5_ALERT",
                     "[월등재(月燈齋) 보안경고] 비밀번호 " + attempts + "회 연속 오류 감지! 본인확인 인증번호는 [%s] 입니다. (10회 오류 시 계정 휴면화)");
 
-            AuthStatusResponse status = toStatusResponse(account, false, true, sms.getMessageContent(), sms.getVerificationCode());
+            AuthStatusResponse status = toStatusResponse(account, false, true);
             return ApiResponseDto.<AuthStatusResponse>builder()
                     .success(false)
                     .message("🚨 비밀번호 " + attempts + "회 연속 오류! 등록된 휴대폰(" + maskPhone(account.getPhoneNumber()) + ")으로 보안 경고 문자가 발송되었습니다. (10회 이상 실패 시 계정이 휴면화됩니다. 남은 기회: " + (10 - attempts) + "회)")
@@ -177,7 +177,7 @@ public class AuthService {
         }
 
         // [단계 C] 1~4회 실패 (5회 이하 경고)
-        AuthStatusResponse status = toStatusResponse(account, false, false, null, null);
+        AuthStatusResponse status = toStatusResponse(account, false, false);
         return ApiResponseDto.<AuthStatusResponse>builder()
                 .success(false)
                 .message("⚠️ 비밀번호가 일치하지 않습니다. (현재 " + attempts + "회 실패 / 5회 이상 오류 시 휴대폰 문자 발송, 10회 이상 오류 시 계정 휴면화)")
@@ -202,13 +202,13 @@ public class AuthService {
 
         AccountEntity account = opt.get();
         if (!account.getPhoneNumber().equals(phone)) {
-            return ApiResponseDto.fail("가입 시 등록한 휴대폰 번호(" + maskPhone(account.getPhoneNumber()) + ")와 일치하지 않습니다.");
+            return ApiResponseDto.fail("가입 시 등록한 휴대폰 번호와 일치하지 않습니다.");
         }
 
-        SmsVerificationEntity sms = createAndSendSms(account, "DORMANT_UNLOCK",
+        createAndSendSms(account, "DORMANT_UNLOCK",
                 "[월등재(月燈齋) 본인확인] 계정 휴면·잠금 해제 인증번호는 [%s] 입니다. 5분 이내에 입력해주세요.");
 
-        AuthStatusResponse status = toStatusResponse(account, false, true, sms.getMessageContent(), sms.getVerificationCode());
+        AuthStatusResponse status = toStatusResponse(account, false, true);
         return ApiResponseDto.ok(status, "📱 휴대폰(" + maskPhone(account.getPhoneNumber()) + ")으로 6자리 인증번호 문자를 발송했습니다.");
     }
 
@@ -266,7 +266,7 @@ public class AuthService {
         }
 
         log.info("==> [SMS 인증 및 휴면 해제 완료] loginId={}", account.getLoginId());
-        AuthStatusResponse status = toStatusResponse(account, false, false, null, null);
+        AuthStatusResponse status = toStatusResponse(account, false, false);
         return ApiResponseDto.ok(status, "✅ 휴대폰 SMS 인증이 완료되어 계정 휴면(잠금) 및 오류 횟수가 모두 초기화되었습니다! 이제 로그인하실 수 있습니다.");
     }
 
@@ -275,7 +275,7 @@ public class AuthService {
     }
 
     public AuthStatusResponse toStatusResponse(AccountEntity account, boolean authenticated,
-                                               boolean smsSent, String smsMsg, String demoCode) {
+                                               boolean smsSent) {
         return AuthStatusResponse.builder()
                 .authenticated(authenticated)
                 .accountId(account.getId())
@@ -290,12 +290,10 @@ public class AuthService {
                 .failedAttempts(account.getFailedAttempts())
                 .accountStatus(account.getAccountStatus())
                 .smsSent(smsSent)
-                .smsPreviewMessage(smsMsg)
-                .demoSmsCode(demoCode)
                 .build();
     }
 
-    private SmsVerificationEntity createAndSendSms(AccountEntity account, String purpose, String template) {
+    private void createAndSendSms(AccountEntity account, String purpose, String template) {
         String code = SecurityUtils.generateSmsCode();
         String message = String.format(template, code);
 
@@ -309,9 +307,9 @@ public class AuthService {
                 .expiresAt(LocalDateTime.now().plusMinutes(5))
                 .build();
 
-        SmsVerificationEntity saved = smsVerificationRepository.save(entity);
-        log.warn("📱 [SMS 발송 완료 -> {}] {}", maskPhone(account.getPhoneNumber()), message);
-        return saved;
+        smsVerificationRepository.save(entity);
+        // 인증번호는 응답이나 로그에 절대 남기지 않는다. 실제 문자 발송 연동은 이 지점에 추가한다.
+        log.info("[SMS 인증번호 생성] 수신={}, 용도={}", maskPhone(account.getPhoneNumber()), purpose);
     }
 
     private String normalizePhone(String phone) {

@@ -236,6 +236,11 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
 
   // 1. 오늘의 십신(일진 천간 기준)
   const todayTenGod = window.SajuEngine.getTenGod(userDayGan, todayIljin.gan);
+  // "겁재"의 재, "상관"의 관처럼 이름에 같은 글자가 들어가는 십신이 있어 부분 문자열로 판별하면 안 된다
+  const todayTenGodName = todayTenGod.split("(")[0];
+  const isJaeseong = ["편재", "정재"].includes(todayTenGodName);
+  const isGwanseong = ["편관", "정관"].includes(todayTenGodName);
+  const isInseong = ["편인", "정인"].includes(todayTenGodName);
   const guide = DAILY_TENGOD_GUIDE[todayTenGod] || DAILY_TENGOD_GUIDE["식신(食神)"];
 
   // 2. 합/충 체크
@@ -283,10 +288,10 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
   const healthOffset = ((userGanIdx + userJiIdx) % 5) - 2;
   const careerOffset = (todayIljin.index % 5) - 2;
 
-  const moneyScore = Math.max(60, Math.min(98, totalScore + (todayTenGod.includes("재") ? 8 : -3) + moneyOffset));
-  const loveScore = Math.max(60, Math.min(98, totalScore + (hasGanHap || hasJiHap || todayTenGod.includes("관") || todayTenGod.includes("재") ? 9 : -2) + loveOffset));
+  const moneyScore = Math.max(60, Math.min(98, totalScore + (isJaeseong ? 8 : -3) + moneyOffset));
+  const loveScore = Math.max(60, Math.min(98, totalScore + (hasGanHap || hasJiHap || isGwanseong || isJaeseong ? 9 : -2) + loveOffset));
   const healthScore = Math.max(63, Math.min(96, totalScore + (hasJiChung ? -9 : 4) + healthOffset));
-  const careerScore = Math.max(60, Math.min(99, totalScore + (todayTenGod.includes("관") || todayTenGod.includes("인") ? 8 : 2) + careerOffset));
+  const careerScore = Math.max(60, Math.min(99, totalScore + (isGwanseong || isInseong ? 8 : 2) + careerOffset));
 
   // 4. [개선] 오늘 나에게 가장 절실한 "개운 오행(Lucky Target Element)" 동적 도출
   // 사주 원국의 5행 결핍도 + 당일 일진의 기운을 다스리는 상생 오행
@@ -374,12 +379,12 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
     const isSlotChung = !!JI_CHUNG[pair];
 
     let status = "순조(平)";
-    let statusBadgeClass = "bg-slate-100 text-slate-800 border border-slate-300";
+    let statusBadgeClass = "bg-night-800 text-moon border border-line";
     let desc = "";
 
     if (isSlotHap) {
       status = "최고조(大吉)";
-      statusBadgeClass = "bg-amber-100 text-amber-900 border border-amber-400 font-black";
+      statusBadgeClass = "bg-night-600 text-moon border border-line font-black";
       const hapAdvice = {
         morning: "나의 일지와 육합(六合)을 이루어 아침부터 귀인의 조력과 반가운 소식이 찾아오는 최상의 스타트입니다.",
         afternoon: "일지와 육합(六合)의 시너지가 폭발하여 오후 업무 추진, 중요한 계약 및 협상에서 압도적인 결실을 맺습니다.",
@@ -389,7 +394,7 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
       desc = hapAdvice[slot.slotKey];
     } else if (isSlotChung) {
       status = "신중(愼重)";
-      statusBadgeClass = "bg-rose-100 text-rose-900 border border-rose-400 font-black";
+      statusBadgeClass = "bg-clay/60 text-peach border border-line font-black";
       const chungAdvice = {
         morning: "일지와 충(沖)을 이루는 기운이니 출근길 서두름을 피하고, 10분 일찍 준비하며 차분한 마음을 유지하세요.",
         afternoon: "일지와 충(沖)의 파동이 감돌아 돌발 변수가 생길 수 있으니 즉흥적인 결정 대신 한 번 더 신중히 검토하세요.",
@@ -401,16 +406,16 @@ function calculateDailyFortune(sajuResult, targetDate = new Date(), maybeMonth, 
       // 십신별 기운 및 상태 분류
       if (["식신", "정재", "정관", "정인"].includes(slotTenGodName)) {
         status = "활력(吉)";
-        statusBadgeClass = "bg-emerald-100 text-emerald-900 border border-emerald-300";
+        statusBadgeClass = "bg-night-600 text-jade border border-line";
       } else if (["비견", "편재"].includes(slotTenGodName)) {
         status = "역동(順)";
-        statusBadgeClass = "bg-sky-100 text-sky-900 border border-sky-300";
+        statusBadgeClass = "bg-night-600 text-moon border border-line";
       } else if (["편관", "상관", "겁재"].includes(slotTenGodName)) {
         status = "조율(調)";
-        statusBadgeClass = "bg-orange-100 text-orange-900 border border-orange-300";
+        statusBadgeClass = "bg-night-600 text-moon border border-line";
       } else {
         status = "안정(安)";
-        statusBadgeClass = "bg-indigo-100 text-indigo-900 border border-indigo-300";
+        statusBadgeClass = "bg-night-600 text-moon border border-line";
       }
 
       const slotAdviceTable = HOURLY_TENGOD_ADVICE[slot.slotKey] || {};

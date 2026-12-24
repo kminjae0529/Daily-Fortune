@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SajuService {
+
+    private static final int SAJU_REPORT_PRICE = 500;
 
     private final UserRepository userRepository;
     private final SajuRecordRepository sajuRecordRepository;
@@ -35,13 +38,18 @@ public class SajuService {
                                       Integer year, Integer month, Integer day,
                                       Integer hour, Integer minute,
                                       Boolean isTimeUnknown, Boolean timeCorrectionApplied) {
-        return userRepository.findByNameAndBirthYearAndBirthMonthAndBirthDay(name, year, month, day)
+        validatePerson(name, gender, year, month, day);
+        return userRepository.findFirstByNameAndBirthYearAndBirthMonthAndBirthDayOrderByIdAsc(name, year, month, day)
                 .map(existingUser -> {
                     existingUser.setGender(gender);
                     existingUser.setBirthType(birthType != null ? birthType : "SOLAR");
+                    // isTimeUnknown == null: 시간 정보가 없는 요청(운세·궁합 저장)이므로 이미 저장된 출생시간을 지우지 않는다
+                    if (isTimeUnknown == null) {
+                        return existingUser;
+                    }
                     existingUser.setBirthHour(hour);
                     existingUser.setBirthMinute(minute);
-                    existingUser.setIsTimeUnknown(Boolean.TRUE.equals(isTimeUnknown));
+                    existingUser.setIsTimeUnknown(isTimeUnknown);
                     existingUser.setTimeCorrectionApplied(timeCorrectionApplied == null || timeCorrectionApplied);
                     return existingUser;
                 })
@@ -55,7 +63,7 @@ public class SajuService {
                             .birthDay(day)
                             .birthHour(hour)
                             .birthMinute(minute)
-                            .isTimeUnknown(Boolean.TRUE.equals(isTimeUnknown))
+                            .isTimeUnknown(isTimeUnknown == null || isTimeUnknown)
                             .timeCorrectionApplied(timeCorrectionApplied == null || timeCorrectionApplied)
                             .build();
                     return userRepository.save(newUser);
@@ -66,7 +74,7 @@ public class SajuService {
      * 사주팔자 분석 결과 DB 저장 (사주원장, 오행분석, 신살들 엔티티 연관관계 매핑)
      */
     @Transactional
-    public Long saveSajuRecord(SajuSaveRequestDto req) {
+    public Long saveSajuRecord(SajuSaveRequestDto req, String ownerKey) {
         log.info("==> [DB 저장] 사주 분석 저장 요청: 사용자={}", req.getName());
 
         UserEntity user = findOrCreateUser(
@@ -79,6 +87,7 @@ public class SajuService {
         // 1. 사주 원장 엔티티 생성
         SajuRecordEntity sajuRecord = SajuRecordEntity.builder()
                 .user(user)
+                .ownerKey(ownerKey)
                 .yearCheongan(req.getYearCheongan())
                 .yearJiji(req.getYearJiji())
                 .monthCheongan(req.getMonthCheongan())
@@ -88,8 +97,8 @@ public class SajuService {
                 .timeCheongan(req.getTimeCheongan())
                 .timeJiji(req.getTimeJiji())
                 .dayMaster(req.getDayMaster())
-                .iljuName(req.getIljuName())
-                .zodiacAnimal(req.getZodiacAnimal())
+                .iljuName(fit(req.getIljuName(), 20))
+                .zodiacAnimal(fit(req.getZodiacAnimal(), 20))
                 .iljuDescription(req.getIljuDescription())
                 .build();
 
@@ -140,12 +149,12 @@ public class SajuService {
         UserEntity user = findOrCreateUser(
                 req.getName(), req.getGender(), "SOLAR",
                 req.getBirthYear(), req.getBirthMonth(), req.getBirthDay(),
-                null, null, true, true
+                null, null, null, null
         );
 
         LocalDate date = req.getFortuneDate() != null ? req.getFortuneDate() : LocalDate.now();
 
-        DailyFortuneEntity fortune = dailyFortuneRepository.findByUserIdAndFortuneDate(user.getId(), date)
+        DailyFortuneEntity fortune = dailyFortuneRepository.findFirstByUserIdAndFortuneDateOrderByIdAsc(user.getId(), date)
                 .orElseGet(() -> DailyFortuneEntity.builder()
                         .user(user)
                         .fortuneDate(date)
@@ -157,9 +166,9 @@ public class SajuService {
         fortune.setLoveScore(req.getLoveScore());
         fortune.setCareerScore(req.getCareerScore());
         fortune.setHealthScore(req.getHealthScore());
-        fortune.setLuckyColor(req.getLuckyColor());
-        fortune.setLuckyNumber(req.getLuckyNumber());
-        fortune.setLuckyDirection(req.getLuckyDirection());
+        fortune.setLuckyColor(fit(req.getLuckyColor(), 30));
+        fortune.setLuckyNumber(fit(req.getLuckyNumber(), 20));
+        fortune.setLuckyDirection(fit(req.getLuckyDirection(), 30));
         fortune.setOverallAdvice(req.getOverallAdvice());
 
         DailyFortuneEntity saved = dailyFortuneRepository.save(fortune);
@@ -174,20 +183,20 @@ public class SajuService {
         UserEntity user1 = findOrCreateUser(
                 req.getUser1Name(), req.getUser1Gender(), "SOLAR",
                 req.getUser1BirthYear(), req.getUser1BirthMonth(), req.getUser1BirthDay(),
-                null, null, true, true
+                null, null, null, null
         );
 
         UserEntity user2 = findOrCreateUser(
                 req.getUser2Name(), req.getUser2Gender(), "SOLAR",
                 req.getUser2BirthYear(), req.getUser2BirthMonth(), req.getUser2BirthDay(),
-                null, null, true, true
+                null, null, null, null
         );
 
         CompatibilityEntity compat = CompatibilityEntity.builder()
                 .user1(user1)
                 .user2(user2)
                 .score(req.getScore())
-                .grade(req.getGrade())
+                .grade(fit(req.getGrade(), 30))
                 .cheonganHarmony(req.getCheonganHarmony())
                 .jijiHarmony(req.getJijiHarmony())
                 .relationshipAdvice(req.getRelationshipAdvice())
@@ -223,8 +232,8 @@ public class SajuService {
     /**
      * JDBC 직접 쿼리 실행: 최근 사주 분석 기록 및 통계 조회
      */
-    public List<Map<String, Object>> getRecentSajuListViaJdbc(int limit) {
-        return sajuJdbcRepository.findRecentSajuHistory(limit);
+    public List<Map<String, Object>> getRecentSajuListViaJdbc(String ownerKey, int limit) {
+        return sajuJdbcRepository.findRecentSajuHistory(ownerKey, clampLimit(limit));
     }
 
     /**
@@ -245,7 +254,7 @@ public class SajuService {
         Integer month = req.getBirthMonth() != null ? req.getBirthMonth() : 5;
         Integer day = req.getBirthDay() != null ? req.getBirthDay() : 15;
 
-        UserEntity user = findOrCreateUser(name, gender, "SOLAR", year, month, day, null, null, true, true);
+        UserEntity user = findOrCreateUser(name, gender, "SOLAR", year, month, day, null, null, null, null);
 
         SajuRecordEntity sajuRecord = null;
         if (req.getSajuRecordId() != null) {
@@ -269,7 +278,7 @@ public class SajuService {
         String pgPrefix = method.replace("_PAY", "");
         String pgTid = pgPrefix + "_TID_" + ts;
 
-        int amount = (req.getAmount() != null && req.getAmount() > 0) ? req.getAmount() : 500;
+        int amount = SAJU_REPORT_PRICE; // 금액은 클라이언트 값을 믿지 않고 서버가 결정한다
         String productType = req.getProductType() != null ? req.getProductType() : "SAJU_FULL_REPORT";
         String productName = req.getProductName() != null ? req.getProductName() : "월등재(月燈齋) 정통 사주팔자 · 대운 · 심층 리포트 열람권";
 
@@ -296,7 +305,7 @@ public class SajuService {
      * 해당 사용자의 500원 사주 리포트 결제 완료 여부 조회 (재열람 보장)
      */
     public PaymentResponseDto getLatestPaidPayment(String name, Integer year, Integer month, Integer day) {
-        return userRepository.findByNameAndBirthYearAndBirthMonthAndBirthDay(name, year, month, day)
+        return userRepository.findFirstByNameAndBirthYearAndBirthMonthAndBirthDayOrderByIdAsc(name, year, month, day)
                 .flatMap(u -> paymentRepository.findFirstByUserIdAndPaymentStatusOrderByPaidAtDesc(u.getId(), "PAID"))
                 .map(this::toPaymentResponseDto)
                 .orElse(null);
@@ -306,7 +315,7 @@ public class SajuService {
      * 최근 결제 내역 조회 (JDBC JOIN 쿼리)
      */
     public List<Map<String, Object>> getRecentPaymentHistoryViaJdbc(int limit) {
-        return sajuJdbcRepository.findRecentPayments(limit);
+        return sajuJdbcRepository.findRecentPayments(clampLimit(limit));
     }
 
     private PaymentResponseDto toPaymentResponseDto(PaymentEntity entity) {
@@ -329,5 +338,31 @@ public class SajuService {
                 .pgTid(entity.getPgTid())
                 .paidAt(entity.getPaidAt())
                 .build();
+    }
+
+    private static void validatePerson(String name, String gender, Integer year, Integer month, Integer day) {
+        if (name == null || name.isBlank() || name.length() > 50) {
+            throw new IllegalArgumentException("이름은 1~50자로 입력해주세요.");
+        }
+        if (!"M".equals(gender) && !"F".equals(gender)) {
+            throw new IllegalArgumentException("성별 값이 올바르지 않습니다.");
+        }
+        if (year == null || month == null || day == null) {
+            throw new IllegalArgumentException("생년월일을 입력해주세요.");
+        }
+        try {
+            LocalDate.of(year, month, day);
+        } catch (DateTimeException e) {
+            throw new IllegalArgumentException("존재하지 않는 생년월일입니다.");
+        }
+    }
+
+    private static int clampLimit(int limit) {
+        return Math.max(1, Math.min(50, limit));
+    }
+
+    /** 표시용 문구가 컬럼 길이를 넘어 저장 전체가 실패하지 않도록 자른다 */
+    private static String fit(String value, int maxLength) {
+        return value != null && value.length() > maxLength ? value.substring(0, maxLength) : value;
     }
 }

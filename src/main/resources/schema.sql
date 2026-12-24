@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS saju_records (
     ilju_name VARCHAR(20) NOT NULL COMMENT '일주 명칭 (예: 갑자, 병인)',
     zodiac_animal VARCHAR(20) NOT NULL COMMENT '띠 동물 (예: 청룡, 붉은 호랑이)',
     ilju_description TEXT NULL COMMENT '60갑자 일주론 상세 해설',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회용)',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '분석 생성 일시',
     CONSTRAINT fk_saju_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='사주팔자 만세력 분석 엔티티';
@@ -159,6 +160,7 @@ CREATE TABLE IF NOT EXISTS sms_verifications (
 
 CREATE TABLE IF NOT EXISTS ai_chat_logs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'AI 상담 로그 식별자',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회용)',
     user_name VARCHAR(50) NULL COMMENT '상담 사용자 이름',
     ilju_name VARCHAR(30) NULL COMMENT '연동된 사주 일주명',
     yongsin VARCHAR(30) NULL COMMENT '연동된 추천 용신',

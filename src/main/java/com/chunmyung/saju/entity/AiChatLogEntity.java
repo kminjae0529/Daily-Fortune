@@ -1,5 +1,6 @@
 package com.chunmyung.saju.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -34,6 +35,11 @@ public class AiChatLogEntity {
 
     @Column(name = "ai_response", nullable = false, columnDefinition = "TEXT")
     private String aiResponse;
+
+    /** 익명 방문자 식별자 (본인 기록만 조회하기 위한 값, 외부에 노출하지 않음) */
+    @JsonIgnore
+    @Column(name = "owner_key", length = 36)
+    private String ownerKey;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

@@ -11,5 +11,5 @@ import java.util.Optional;
 @Repository
 public interface DailyFortuneRepository extends JpaRepository<DailyFortuneEntity, Long> {
     List<DailyFortuneEntity> findByUserIdOrderByFortuneDateDesc(Long userId);
-    Optional<DailyFortuneEntity> findByUserIdAndFortuneDate(Long userId, LocalDate fortuneDate);
+    Optional<DailyFortuneEntity> findFirstByUserIdAndFortuneDateOrderByIdAsc(Long userId, LocalDate fortuneDate);
 }

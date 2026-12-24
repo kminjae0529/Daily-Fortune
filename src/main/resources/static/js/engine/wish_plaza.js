@@ -2499,11 +2499,20 @@ class WishPlaza3DEngine {
     const lantern = this.lanterns.find((l) => l.id === wishId);
     if (!lantern) return;
 
+    // 응원은 소원마다 한 번만
+    try {
+      if (JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]").includes(wishId)) {
+        this.showToast("❤️ 이미 응원한 소원입니다.");
+        return;
+      }
+    } catch (e) {}
+
     lantern.cheers = (lantern.cheers || 0) + 1;
+    fetch(`/api/plaza/wishes/${wishId}/cheer`, { method: "POST" }).catch(() => {});
 
     try {
       let cheeredIds = JSON.parse(localStorage.getItem("chunmyung_cheered_wish_ids") || "[]");
-      if (!cheeredIds.includes(wishId)) cheeredIds.push(wishId);
+      cheeredIds.push(wishId);
       localStorage.setItem("chunmyung_cheered_wish_ids", JSON.stringify(cheeredIds));
     } catch (e) {}
 
@@ -2937,19 +2946,6 @@ class WishPlaza3DEngine {
     }
   }
 
-  getPlazaClientId() {
-    try {
-      let cid = localStorage.getItem("chunmyung_plaza_client_id");
-      if (!cid) {
-        cid = "client_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
-        localStorage.setItem("chunmyung_plaza_client_id", cid);
-      }
-      return cid;
-    } catch (e) {
-      return "anon_client";
-    }
-  }
-
   renderFulfillmentPlazaPanel() {
     if (!this.fulfillmentPanelEl) return;
     const list = (this.plazaFulfillments || []).slice(0, 2);
@@ -2979,30 +2975,28 @@ class WishPlaza3DEngine {
       </div>
     `;
 
-    if (false) {
-      list.forEach((f) => {
+    list.forEach((f) => {
         const myCnt = Number(countsMap[f.id] || 0);
         const reachedLimit = myCnt >= MAX_PER_USER;
         html += `
           <div style="background:rgba(38,24,15,0.9);border:1px solid #78350f;border-radius:10px;padding:8px 10px;margin-bottom:6px;">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#fbbf24;font-weight:700;margin-bottom:3px;">
-              <span>${f.category || "🌟 소원 성취"} · ${f.author}</span>
-              <span style="color:#a8957a;">${f.date || ""}</span>
+              <span>${escapeHtml(f.category || "🌟 소원 성취")} · ${escapeHtml(f.author)}</span>
+              <span style="color:#a8957a;">${escapeHtml(f.date)}</span>
             </div>
             <div style="font-size:11px;color:#fff3c4;line-height:1.45;margin-bottom:6px;font-weight:600;">
-              "${f.fulfillmentStory}"
+              "${escapeHtml(f.fulfillmentStory)}"
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <span style="font-size:10px;color:#fed7aa;">🎉 누적 축하 <strong style="color:#fde047;">${f.congratsCount || 1}</strong>회 <span style="color:#a8957a;">(나: ${myCnt}/${MAX_PER_USER}회)</span></span>
-              <button type="button" onclick="WishPlaza.congratulateFulfillment(${f.id})"
+              <button type="button" onclick="WishPlaza.congratulateFulfillment(${Number(f.id)})"
                 style="font-size:10px;padding:4px 10px;border-radius:8px;font-weight:800;cursor:pointer;border:1px solid #fbbf24;${reachedLimit ? "background:#3f2e21;color:#d6c0a0;opacity:0.85;" : "background:linear-gradient(to right,#d97706,#b45309);color:#fff;"}">
                 ${reachedLimit ? "👏 축하 완료 (3/3회)" : "👏 축하 보내기 (" + myCnt + "/3)"}
               </button>
             </div>
           </div>
         `;
-      });
-    }
+    });
     this.fulfillmentPanelEl.innerHTML = html;
   }
 
@@ -3017,8 +3011,7 @@ class WishPlaza3DEngine {
     }
 
     fetch("/api/plaza/fulfillments/" + fulfillId + "/congratulate", {
-      method: "POST",
-      headers: { "X-Plaza-Client": this.getPlazaClientId() }
+      method: "POST"
     })
       .then((r) => r.json())
       .then((res) => {
@@ -3501,23 +3494,23 @@ class WishPlaza3DEngine {
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:6px;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <span style="padding:2px 6px;border-radius:6px;background:#18100b;color:#fbbf24;font-family:monospace;font-size:10px;border:1px solid #78350f;">#${itemNo}</span>
-                  <span style="padding:2px 8px;border-radius:6px;background:#362419;color:#fde68a;font-weight:700;font-size:10px;">${w.category || "소원"}</span>
-                  <strong style="color:#f7eedc;">${w.author || "익명의 도반"}</strong>
+                  <span style="padding:2px 8px;border-radius:6px;background:#362419;color:#fde68a;font-weight:700;font-size:10px;">${escapeHtml(w.category || "소원")}</span>
+                  <strong style="color:#f7eedc;">${escapeHtml(w.author || "익명의 도반")}</strong>
                 </div>
-                <span style="color:#a8957a;font-size:10px;font-family:monospace;">${w.date || ""}</span>
+                <span style="color:#a8957a;font-size:10px;font-family:monospace;">${escapeHtml(w.date)}</span>
               </div>
-              <div style="font-size:12.5px;color:#fff6df;line-height:1.55;margin-bottom:4px;">"${w.text || ""}"</div>
+              <div style="font-size:12.5px;color:#fff6df;line-height:1.55;margin-bottom:4px;">"${escapeHtml(w.text)}"</div>
               ${
                 w.fulfilled
                   ? `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(245,158,11,0.16);border:1px solid #f59e0b;font-size:11px;color:#fde68a;">
-                       🎊 <strong>[소원 성취]</strong> "${w.fulfillmentStory || "소원이 이루어졌습니다!"}"
+                       🎊 <strong>[소원 성취]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}"
                      </div>`
                   : ""
               }
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid rgba(120,53,15,0.4);">
               <span style="font-size:10px;color:#a8957a;">${w.fulfilled ? "🌟 성취된 소원" : "🏮 간절한 소원"}</span>
-              <button type="button" onclick="WishPlaza.cheerOtherWishFromPlaza(${w.id})"
+              <button type="button" onclick="WishPlaza.cheerOtherWishFromPlaza(${Number(w.id)})"
                 style="padding:5px 12px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ${isCheered ? "#fbbf24" : "#78350f"};${isCheered ? "background:#991b1b;color:#fef08a;" : "background:#362419;color:#f7eedc;"}">
                 ${isCheered ? "❤️ 응원 완료 (" + (w.cheers || 1) + ")" : "🙏 응원하기 (" + (w.cheers || 1) + ")"}
               </button>
@@ -3633,7 +3626,7 @@ class WishPlaza3DEngine {
     }
 
     const newWish = {
-      id: Date.now(),
+      id: createWishId(),
       category: category,
       author: author,
       text: text,
@@ -3725,7 +3718,7 @@ class WishPlaza3DEngine {
             <option value="🏡 가족·화목">🏡 가족·화목</option>
             <option value="🕊️ 마음·평안">🕊️ 마음·평안</option>
           </select>
-          <input type="text" id="myBoardWishAuthor" maxlength="15" value="${defaultAuthor}" placeholder="이름 / 닉네임"
+          <input type="text" id="myBoardWishAuthor" maxlength="15" value="${escapeHtml(defaultAuthor)}" placeholder="이름 / 닉네임"
             style="background:#18100b;border:1px solid #a8824b;border-radius:10px;padding:8px;font-size:12px;color:#fef3c7;" />
         </div>
         <textarea id="myBoardWishText" rows="2" maxlength="120" placeholder="간절히 갈망하는 소원을 이곳에 적어 걸어두세요..."
@@ -3747,25 +3740,25 @@ class WishPlaza3DEngine {
         html += `
           <div style="border:1px solid ${w.fulfilled ? "#f59e0b" : "#5b3a1c"};background:${w.fulfilled ? "#2e1c0c" : "#26180f"};border-radius:12px;padding:12px 14px;margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#fbbf24;margin-bottom:5px;">
-              <span>${w.category || "소원"} · ${w.author || defaultAuthor}</span>
+              <span>${escapeHtml(w.category || "소원")} · ${escapeHtml(w.author || defaultAuthor)}</span>
               <div style="display:flex;align-items:center;gap:8px;">
-                <span>${w.date || ""}  ❤️ ${w.cheers || 0}</span>
-                <button type="button" onclick="WishPlaza.deleteMyWish(${JSON.stringify(w.id)})"
+                <span>${escapeHtml(w.date)}  ❤️ ${w.cheers || 0}</span>
+                <button type="button" onclick="WishPlaza.deleteMyWish(${Number(w.id)})"
                   style="padding:3px 8px;border-radius:6px;background:rgba(127,29,29,0.85);color:#fecaca;border:1px solid #ef4444;font-size:10px;font-weight:800;cursor:pointer;">
                   🗑️ 삭제
                 </button>
               </div>
             </div>
-            <div style="font-size:13px;line-height:1.55;color:#f7eedc;margin-bottom:8px;">"${w.text || ""}"</div>
+            <div style="font-size:13px;line-height:1.55;color:#f7eedc;margin-bottom:8px;">"${escapeHtml(w.text)}"</div>
             ${
               w.fulfilled
                 ? `<div style="padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.15);border:1px solid #f59e0b;font-size:11px;color:#fde68a;">
-                     🎊 <strong>[소원 성취 완료]</strong> "${w.fulfillmentStory || "소원이 이루어졌습니다!"}" · 연등광장 도반들에게 축하를 받고 있습니다!
+                     🎊 <strong>[소원 성취 완료]</strong> "${escapeHtml(w.fulfillmentStory || "소원이 이루어졌습니다!")}" · 연등광장 도반들에게 축하를 받고 있습니다!
                    </div>`
                 : `<div style="display:flex;gap:6px;align-items:center;">
-                     <input type="text" id="fulfillInput-${w.id}" placeholder="소원이 이루어졌다면 기쁜 성취 소식을 적어주세요!"
+                     <input type="text" id="fulfillInput-${Number(w.id)}" maxlength="120" placeholder="소원이 이루어졌다면 기쁜 성취 소식을 적어주세요!"
                        style="flex:1;background:#18100b;border:1px solid #a8824b;border-radius:8px;padding:6px 10px;font-size:11px;color:#fef3c7;" />
-                     <button type="button" onclick="WishPlaza.reportWishFulfilled(${w.id}, document.getElementById('fulfillInput-${w.id}').value)"
+                     <button type="button" onclick="WishPlaza.reportWishFulfilled(${Number(w.id)}, document.getElementById('fulfillInput-${Number(w.id)}').value)"
                        style="padding:6px 10px;border-radius:8px;background:#8c1d1d;color:#ffe8b3;border:1px solid #f59e0b;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">
                        🎊 성취 알리기
                      </button>
