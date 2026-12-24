@@ -120,13 +120,13 @@
   function pleatGeometry(cord, seg, rings) {
     const b = new Batch(null), P = [], h = 0.94, y1 = -cord - 0.05, y0 = y1 - h;
     b.tint("#2a211b", 0.5).box(0, -cord / 2, 0, 0.018, cord, 0.018, { skip: "+y-y" });
-    b.tint("#4a3524", 0.9).lathe(0, 0, [[0.2, y1 - 0.02], [0.215, y1 + 0.02], [0.2, y1 + 0.05], [0, y1 + 0.05]], seg);
+    b.tint("#4a3524", 0.9).lathe(0, 0, [[0.2, y1 - 0.02], [0.215, y1 + 0.02], [0.2, y1 + 0.05], [0, y1 + 0.05]], LOW ? 6 : seg);
     for (let k = 0; k <= rings; k++) { const t = k / rings, q = Math.sin(Math.PI * (0.13 + 0.74 * t)); P.push([0.47 * Math.pow(q, 0.72) * (k % 2 ? 0.972 : 1), y0 + h * t]); }
     // 불이 있는 가운데 아래쪽이 가장 밝다
     const n0 = b.p.length / 3;
     b.tint("#ffffff").lathe(0, 0, P, seg, { s: 0.5 });
     for (let k = n0; k < b.p.length / 3; k++) { const t = (b.p[k * 3 + 1] - y0) / h, v = 0.42 + 0.58 * Math.exp(-Math.pow((t - 0.42) / 0.36, 2)); b.c[k * 3] = b.c[k * 3 + 1] = b.c[k * 3 + 2] = v; }
-    b.tint("#4a3524", 0.9).lathe(0, 0, [[0, y0 - 0.05], [0.2, y0 - 0.05], [0.215, y0 - 0.02], [0.2, y0 + 0.02]], seg);
+    b.tint("#4a3524", 0.9).lathe(0, 0, [[0, y0 - 0.05], [0.2, y0 - 0.05], [0.215, y0 - 0.02], [0.2, y0 + 0.02]], LOW ? 6 : seg);
     return b.geometry();
   }
 

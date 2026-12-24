@@ -663,7 +663,7 @@ window.PlazaArt = (() => {
     }
   }
 
-  /** 같은 도형을 여러 자리에 한 번에 그린다. list: [x, y, z, ry, s] 또는 Matrix4 */
+  /** 같은 도형을 여러 자리에 한 번에 그린다. list: [x, y, z, ry, s] 또는 Matrix4. dim이면 물에 비친 풍경에는 그리지 않는다 */
   function many(geo, material, list, o = {}) {
     const m = new THREE.InstancedMesh(geo, material, Math.max(1, list.length)), q = new THREE.Quaternion(), e = new THREE.Euler(), M = new THREE.Matrix4();
     m.count = list.length;
@@ -675,7 +675,14 @@ window.PlazaArt = (() => {
     });
     m.castShadow = Boolean(o.cast);
     m.receiveShadow = o.receive !== false;
-    m.frustumCulled = Boolean(o.cull);
+    // 전체를 감싸는 공을 구해 두면, 화면 밖에 있을 때 통째로 건너뛴다
+    const all = new THREE.Box3(), one = new THREE.Box3();
+    geo.computeBoundingBox();
+    for (let k = 0; k < m.count; k++) { m.getMatrixAt(k, M); all.union(one.copy(geo.boundingBox).applyMatrix4(M)); }
+    geo.boundingSphere = all.getBoundingSphere(new THREE.Sphere());
+    geo.boundingSphere.radius += 0.6; // 바람에 흔들리는 만큼
+    m.frustumCulled = true;
+    if (o.dim) m.layers.set(1);
     if (o.parent) o.parent.add(m);
     return m;
   }

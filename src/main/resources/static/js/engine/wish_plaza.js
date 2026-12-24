@@ -143,7 +143,7 @@
         this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
         const R = this.renderer;
         R.shadowMap.enabled = true;
-        R.shadowMap.type = THREE.PCFSoftShadowMap;
+        R.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
         R.shadowMap.autoUpdate = false;
         R.outputEncoding = THREE.sRGBEncoding;
         R.toneMapping = THREE.ACESFilmicToneMapping;
@@ -163,6 +163,7 @@
       const R = this.renderer, scene = new THREE.Scene(), pause = () => new Promise((next) => setTimeout(next, 0));
       scene.fog = new THREE.FogExp2(0x1a2436, 0.0042);
       this.camera = new THREE.PerspectiveCamera(50, 1, 0.12, 1200);
+      this.camera.layers.enable(1);
       this.setSize();
       window.PlazaArt.setup(R);
       const w = this.world = new World(scene, R);
@@ -171,9 +172,9 @@
       const fonts = document.fonts ? Promise.race([Promise.all(['700 30px "Gowun Batang"', '400 16px "Gowun Batang"'].map((f) => document.fonts.load(f, "소원"))), new Promise((next) => setTimeout(next, 1500))]).catch(() => {}) : null;
 
       const steps = [
-        () => { w.sky(); w.lights(); w.mountains(); }, () => { w.hills(); w.ground(); }, () => w.pines(), () => w.hall(), () => w.interior(),
+        () => { w.sky(); w.lights(); w.mountains(); }, () => { w.order(5, () => w.hills()); w.order(1, () => w.ground()); }, () => w.order(2, () => w.pines()), () => w.hall(), () => { w.indoor = w.order(3, () => w.dim(() => w.interior())); },
         () => { w.stoneLamp(); w.pagodas(); w.haetae(); }, () => { w.pond(); w.coinPond(); }, () => w.wings(), () => { w.shrubs(); w.details(); w.strings(); },
-        async () => { await fonts; w.fleets(); w.floats(); w.eaves(); w.boards(); w.finishLights(); w.weather(); },
+        async () => { await fonts; w.fleets(); w.floats(); w.eaves(); w.dim(() => w.boards()); w.finishLights(); w.weather(); },
         () => this.buildPeople(scene)
       ];
       for (let k = 0; k < steps.length; k++) {
@@ -218,6 +219,7 @@
       this.startPlazaServerSync();
       this.updateHudCount();
       this.clock.start();
+      this.frame = 0;
       this.loop();
     }
 
@@ -246,27 +248,26 @@
 
     loop() {
       if (!this.isRunning) return;
-      const dt = Math.min(this.clock.getDelta(), 0.1);
+      const gap = this.clock.getDelta(), dt = Math.min(gap, 0.1);
       this.update(dt, this.clock.elapsedTime);
-      // 그림자는 거의 멈춰 있으므로 폰에서는 세 장면에 한 번만 새로 그린다
-      this.frame = (this.frame || 0) + 1;
-      this.renderer.shadowMap.needsUpdate = this.frame % (LOW ? 3 : 1) === 0;
+      // 달은 제자리에 있으므로 폰에서는 그림자를 처음 한 번만 그리고, 컴퓨터에서는 걷는 사람을 따라 두 장면에 한 번 그린다
+      this.world.frame = ++this.frame;
+      this.renderer.shadowMap.needsUpdate = LOW ? this.frame === 1 : this.frame % 2 === 0;
       this.renderer.render(this.scene, this.camera);
-      this.keepSmooth(dt);
+      this.keepSmooth(gap);
       this.animFrameId = requestAnimationFrame(() => this.loop());
     }
 
-    /** 느린 기기에서는 화면을 조금 덜 촘촘하게 그려 끊기지 않게 한다 */
-    keepSmooth(dt) {
-      const s = this.pace || (this.pace = { n: -20, t: 0 });
-      if (++s.n > 0) s.t += dt;
-      if (s.n < 45) return;
-      const fps = s.n / s.t, least = LOW ? 0.85 : 0.7;
-      s.n = s.t = 0;
+    /** 느린 기기에서는 화면을 조금 덜 촘촘하게 그려 끊기지 않게 한다. gap은 앞 장면과의 사이(초) */
+    keepSmooth(gap) {
+      const s = this.pace || (this.pace = { n: 0, t: -1 }); // 들어선 뒤 1초는 재지 않는다
+      s.t += Math.min(gap, 0.5); // 다른 창에 다녀온 긴 틈은 짧게 친다
+      if (s.t <= 0 || (++s.n < 45 && s.t < 2)) return;
+      const fps = s.n / s.t, slow = fps < 15, least = slow ? 0.6 : LOW ? 0.85 : 0.7, mirror = this.world.mirrorEvery;
+      Object.assign(s, { n: 0, t: -0.3 });
       if (fps > 33) return;
-      if (this.world.mirrorEvery !== 4) this.world.mirrorEvery = 4; // 물에 비친 풍경은 네 장면에 한 번
-      else if (this.ratio > least) { this.ratio = Math.max(least, this.ratio * 0.84); this.setSize(); }
-      s.n = -10;
+      this.world.mirrorEvery = 4; // 물에 비친 풍경은 네 장면에 한 번
+      if ((mirror === 4 || slow) && this.ratio > least) { this.ratio = Math.max(least, this.ratio * (slow ? 0.7 : 0.84)); this.setSize(); }
     }
 
     /* ==========================================================================
@@ -577,7 +578,10 @@
       p.busy = Math.max(0, p.busy - dt);
       if (p.isPraying) act = this.updatePrayer(dt);
       else if (p.isGreeting) { act = "greet"; this.updateGreeting(dt); }
-      else if (p.busy > 0) act = p.doing;
+      else if (p.busy > 0) {
+        act = p.doing;
+        if (act === "toss") p.rotationY = turnTo(p.rotationY, p.faceTo, 1 - Math.exp(-dt * 12)); // 던지는 쪽으로 몸을 돌린다
+      }
       else if (!p.isGrounded) act = "jump";
       else if (p.isMoving) act = "walk";
       me.air = clamp((p.y - this.getGroundElevation(p.x, p.z)) / 0.5);
@@ -2204,6 +2208,9 @@
       this.updateShootingStar(dt);
       this.updateHints();
       W.tick.forEach((fn) => fn(t));
+      // 법당 안에 들어서면 안쪽부터 그린다
+      const eye = this.camera.position, inside = this.inHall(eye.x, eye.z);
+      if (inside !== Boolean(W.inside)) { W.inside = inside; W.indoor.forEach((m) => { m.renderOrder = inside ? -1 : 3; }); }
       // 불꽃이 터지면 마당이 잠깐 환해진다
       W.flash = Math.max(0, (W.flash || 0) - dt * 1.4);
       W.light.sky.intensity += W.flash * 0.9;

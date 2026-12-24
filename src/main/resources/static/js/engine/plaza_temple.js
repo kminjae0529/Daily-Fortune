@@ -72,7 +72,7 @@
       // 기둥과 주춧돌
       const zs = [0, 1, 2, 3, 4, 5].map((k) => H.front - k * 7.6), pillar = (x, z) => {
         stone.tint("#e6dfd2", 0.9).box(x, Y + 0.09, z, 1.75, 0.18, 1.75, { b: 0.05, s: 2.4 });
-        stone.lathe(x, z, [[0.86, Y + 0.18], [0.84, Y + 0.36], [0.74, Y + 0.46]], 18);
+        stone.lathe(x, z, [[0.86, Y + 0.18], [0.84, Y + 0.36], [0.74, Y + 0.46], [0.56, Y + 0.47]], 18);
         wood.tint(RED).lathe(x, z, [[0.6, Y + 0.4], [0.62, Y + 2.6], [0.57, Y + 6], [0.5, 12.1]], LOW ? 12 : 18, { s: 2 });
       };
       H.bays.forEach((x) => pillar(x, H.front));
@@ -141,7 +141,7 @@
       for (const e of [1, -1]) { for (let i = 0; i <= 6; i++) up.push([e * ux, h2, H.cz + uz - i * 2.6, (e * Math.PI) / 2, S2]); up.push([e * ux, h2, H.cz + uz, (e * Math.PI) / 4, S2]); }
       wall.tint("#a99a78", 0.6).box(0, h2 + 1, H.cz, ux * 2 - 0.1, 2.1, uz * 2 - 0.1, { s: 3, skip: "+y-y-z" });
       purlin(ux + 1.43, uz + 1.43, h2 + 1.62, 0.44, 5, 3);
-      many(set, A.mat("paint"), [...spots, ...up], { parent: this.root, cast: false });
+      many(set, A.mat("paint"), [...spots, ...up], { parent: this.root, dim: true });
 
       const upper = this.roof({ tile: at(tile), wood: at(wood), a: 28.4, b: 18.9, g: 18.4, y0: 26.1, top: 37.4, wall: [ux + 1.43, uz + 1.43, h2 + 2.02], lift: 2.0, push: 0.6, k: 0.42, beasts: true, crest: 1.5 });
       tile.home(); wood.home();
@@ -365,6 +365,12 @@
     /** 물낯: 하늘과 불빛이 비치고 잔물결이 인다. 컴퓨터에서는 둘레 풍경을 뒤집어 한 번 더 그린다 */
     water() {
       const size = LOW ? 256 : 768, rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, encoding: THREE.sRGBEncoding }), M = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera(), level = -0.12;
+      // 물에는 법당 안을 다 그리는 대신, 열린 문으로 새어 나오는 불빛만 비친다
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(25.2, 8.2), new THREE.MeshBasicMaterial({ color: lin("#8f5a32") }));
+      glow.position.set(0, HALL.floor + 4.1, HALL.front - 1.2);
+      glow.layers.set(2);
+      cam.layers.enable(2);
+      this.root.add(glow);
       const mat = new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uRain: { value: 0 }, uIce: { value: 0 } }]),
         vertexShader: `uniform mat4 uM; varying vec4 vP; varying vec3 vW;
@@ -412,9 +418,10 @@
       this.root.add(m);
       this.pondWater = m;
       const bias = new THREE.Matrix4(), plane3 = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), look = V3(), eye = V3(), rot = new THREE.Matrix4();
-      let busy = false, turn = 0;
+      let busy = false;
       m.onBeforeRender = (R, scene, camera) => {
-        if (busy || camera.isOrthographicCamera || turn++ % (this.mirrorEvery || (LOW ? 3 : 1))) return;
+        // 물에 비친 풍경은 몇 장면에 한 번만 새로 그린다. 그림자를 새로 그리는 장면과는 겹치지 않게 한다
+        if (busy || camera.isOrthographicCamera || (this.frame + 1) % this.mirrorEvery) return;
         eye.setFromMatrixPosition(camera.matrixWorld);
         if (eye.y < level + 0.05) return;
         rot.extractRotation(camera.matrixWorld);
@@ -614,9 +621,9 @@
       if (Math.hypot(x, y - 3.79) < 0.035 && z > 0.3) return [1.6, 1.6, 1.6];
       return gold(x, y, z, nx, ny, nz);
     };
-    const b = new Batch("gold"), c = LOW ? 0.09 : 0.066;
+    const b = new Batch("gold"), c = LOW ? 0.12 : 0.066;
     b.add(A.sculpt(body, [-2.1, -0.08, -1.1], [2.1, 3.12, 1.7], c, { color: gold, soft: 0.55 }), true);
-    b.add(A.sculpt(head, [-0.66, 2.9, -0.66], [0.66, 4.5, 0.82], c * 0.56, { color: face, soft: 0.8 }), true);
+    b.add(A.sculpt(head, [-0.66, 2.9, -0.66], [0.66, 4.5, 0.82], LOW ? 0.052 : 0.037, { color: face, soft: 0.8 }), true);
     return b.geometry();
   }
 
@@ -635,7 +642,7 @@
 
       // 안기둥, 대들보, 창방
       for (const e of [1, -1]) zs.slice(1, 5).forEach((z) => {
-        wood.tint("#cfc4b4", 0.7).lathe(e * ix, z, [[0.92, Y], [0.9, Y + 0.16], [0.78, Y + 0.24]], 16);
+        wood.tint("#cfc4b4", 0.7).lathe(e * ix, z, [[0.92, Y], [0.9, Y + 0.16], [0.78, Y + 0.24], [0.5, Y + 0.25]], 16);
         wood.tint(RED, 1.05).cyl(e * ix, Y + 0.2, z, 0.64, 0.56, top - Y - 0.2, LOW ? 12 : 18, { cap: false });
         collar(wood, e * ix, z, 0.585, 12.2);
       });
@@ -859,7 +866,7 @@
         // 기둥 네 줄
         for (const i of PX) for (const j of PX) {
           if (Math.abs(i) < 3 && Math.abs(j) < 3) continue;
-          stone.tint("#e2dbcd", 0.9).lathe(i, j, [[0.66, F0], [0.64, F0 + 0.14], [0.54, F0 + 0.24]], 14);
+          stone.tint("#e2dbcd", 0.9).lathe(i, j, [[0.66, F0], [0.64, F0 + 0.14], [0.54, F0 + 0.24], [0.3, F0 + 0.25]], 14);
           wood.tint(RED).lathe(i, j, [[0.42, F0 + 0.2], [0.42, F0 + 2], [0.35, T]], 14);
         }
         dan.tint("#ffffff");
@@ -903,7 +910,7 @@
       // 산문: 문짝을 닫아 둔 세 칸 문
       this.gate({ block, stone, wood, dan, door, wall, tile, slab }, rafters, flying, sets);
       this.fences({ block, wall, tile });
-      many(this.bracketGeometry(), A.mat("paint"), sets, { parent: this.root });
+      many(this.bracketGeometry(), A.mat("paint"), sets, { parent: this.root, dim: true });
       this.rafterMeshes(rafters, flying, this.root);
       all.forEach((b) => b.mesh(this.root));
     },
@@ -933,7 +940,7 @@
       const Z = 48.6, T = 6.6, M = place(0, Z, Math.PI), X = [-8.4, -3.3, 3.3, 8.4];
       Object.values(b).forEach((q) => q.at(0, 0, Z, Math.PI));
       b.stone.tint("#e2dbcd", 0.88).box(0, 0.17, 0.3, 19.5, 0.36, 7.4, { s: 2.4, skip: "-y" });
-      for (const i of X) for (const j of [1.7, -1.7]) { b.stone.lathe(i, j, [[0.72, 0.34], [0.7, 0.62], [0.56, 0.74]], 14); b.wood.tint(RED).lathe(i, j, [[0.44, 0.7], [0.44, 2.2], [0.37, T]], 14); }
+      for (const i of X) for (const j of [1.7, -1.7]) { b.stone.lathe(i, j, [[0.72, 0.34], [0.7, 0.62], [0.56, 0.74], [0.36, 0.75]], 14); b.wood.tint(RED).lathe(i, j, [[0.44, 0.7], [0.44, 2.2], [0.37, T]], 14); }
       b.dan.tint("#ffffff");
       for (let k = 0; k < 3; k++) for (const e of [1, -1]) { beam(b.dan, X[k] + 0.25, e * 1.7, X[k + 1] - 0.25, e * 1.7, T - 0.72, 0.58, 0.36); beam(b.dan, X[k], e * 1.7, X[k + 1], e * 1.7, T - 0.1, 0.3, 0.8); }
       for (const e of [1, -1]) { beam(b.dan, e * 8.4, -1.7, e * 8.4, 1.7, T - 0.72, 0.58, 0.36); beam(b.dan, e * 8.4, -1.7, e * 8.4, 1.7, T - 0.1, 0.3, 0.8); }

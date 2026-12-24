@@ -464,7 +464,8 @@ window.PlazaPeople = (() => {
       this.body = body;
       const mat = A.outdoor(A.std({ map: faceTexture(look), roughness: 0.86, vertexColors: true, skinning: true, envMapIntensity: 0.35 }), { key: "person", fragHead: "#define DRY\n" });
       this.mesh = new THREE.SkinnedMesh(bodyGeometry(look, near), mat);
-      this.mesh.castShadow = this.mesh.receiveShadow = true;
+      this.mesh.castShadow = !A.LOW; // 폰에서는 발밑 그늘만 둔다
+      this.mesh.receiveShadow = true;
       this.mesh.frustumCulled = false;
       this.bones.forEach((b) => body.add(b));
       body.add(this.mesh);

@@ -28,6 +28,8 @@ window.PlazaWorld = (() => {
       this.renderer = renderer;
       this.tick = [];       // 매 장면마다 움직이는 것들
       this.lamps = [];      // 땅에 그려 넣을 불빛 [x, z, 세기, 너비, 색]
+      this.frame = 0;       // 몇 번째 장면인지. 물에 비친 풍경은 mirrorEvery 장면에 한 번만 새로 그린다
+      this.mirrorEvery = LOW ? 3 : 2;
       this.root = new THREE.Group();
       scene.add(this.root);
     }
@@ -60,7 +62,7 @@ window.PlazaWorld = (() => {
           }`,
         side: THREE.BackSide, depthWrite: false, fog: false
       }));
-      dome.renderOrder = -20;
+      dome.renderOrder = 9; // 하늘은 다른 것에 가려지지 않은 곳에만 칠한다
       dome.frustumCulled = false;
       this.dome = dome;
       this.root.add(dome);
@@ -168,6 +170,21 @@ window.PlazaWorld = (() => {
       this.scene.environment = this.envOut;
       ["lacquer", "wall", "floor", "gold", "brass"].forEach((n) => { A.mat(n).envMap = this.envIn; });
       pm.dispose();
+    }
+
+    /** 집 안처럼 물에 비칠 일이 없는 것은 1번 층에 두어, 물에 비친 풍경을 그릴 때 뺀다 */
+    dim(make) {
+      const n = this.root.children.length;
+      make();
+      this.root.children.slice(n).forEach((o) => o.traverse((q) => { if (!q.isLight) q.layers.set(1); }));
+    }
+
+    /** 앞을 가리는 것부터 그리도록 차례를 매긴다(작을수록 먼저). 가려진 곳은 색을 칠하지 않아 가볍고, 보이는 모습은 같다 */
+    order(k, make) {
+      const n = this.root.children.length, list = [];
+      make();
+      this.root.children.slice(n).forEach((o) => o.traverse((q) => { if (q.material && !q.renderOrder && ![].concat(q.material)[0].transparent) { q.renderOrder = k; list.push(q); } }));
+      return list;
     }
 
     /* ========== 날씨 ========== */
@@ -326,7 +343,7 @@ window.PlazaWorld = (() => {
         return m;
       };
       this.ridges = [ridge(760, 92, 74, 3, "#1b2437", "#222c41", 0.3), ridge(560, 52, 50, 8, "#131b2b", "#1c2638", 0.5), ridge(380, 24, 27, 14, "#0c121d", "#161f2f", 0.9)];
-      this.ridges.forEach((m, k) => { m.renderOrder = -15 + k; });
+      this.ridges.forEach((m, k) => { m.renderOrder = 8 - k; });
     }
 
     /** 담장 밖 비탈 */
@@ -436,7 +453,7 @@ window.PlazaWorld = (() => {
           g.i.push(id[0], id[1], id[2], id[0], id[2], id[3]);
         }
         const m = A.outdoor(A.std({ map, color: new THREE.Color(0.5, 0.56, 0.62), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.6 }), { key: "far", fragHead: "#define LEAF\n#define FAR\n" });
-        many(g.geometry(), m, spots[k], { parent: this.root, receive: false });
+        many(g.geometry(), m, spots[k], { parent: this.root, receive: false }).renderOrder = 4;
       });
     }
 
@@ -586,26 +603,28 @@ window.PlazaWorld = (() => {
           b.tint(hex, k);
           for (let j = 0; j < n; j++) {
             const a0 = off + (j / n) * 6.2832, a1 = off + ((j + 1) / n) * 6.2832, am = (a0 + a1) / 2;
+            if (Math.sin(am) > 0.9) continue; // 윗면은 지붕널에 가려 보이지 않는다
             b.poly([[Math.cos(a0) * r, Math.sin(a0) * r, z0], [Math.cos(a1) * r, Math.sin(a1) * r, z0], [Math.cos(a1) * r, Math.sin(a1) * r, z1], [Math.cos(a0) * r, Math.sin(a0) * r, z1]], [Math.cos(am), Math.sin(am), 0], [[0, z0], [0.2, z0], [0.2, z1], [0, z1]]);
           }
         };
-        ring(0, 0.84, GREEN, 0.92); ring(0.84, 0.875, WHITE); ring(0.875, 0.93, ORANGE); ring(0.93, 0.945, WHITE); ring(0.945, 1, BLUE);
-        const cap = (r0, r1, hex) => { b.tint(hex); for (let j = 0; j < n; j++) { const a0 = off + (j / n) * 6.2832, a1 = off + ((j + 1) / n) * 6.2832, q = [[r1, a0], [r1, a1], [r0, a1], [r0, a0]].map(([g, a]) => [Math.cos(a) * g * r, Math.sin(a) * g * r, 1]); b.poly(q, [0, 0, 1], q.map(() => [0.5, 0.5])); } };
+        if (LOW) { ring(0, 0.86, GREEN, 0.92); ring(0.86, 0.935, ORANGE); ring(0.935, 1, BLUE); }
+        else { ring(0, 0.84, GREEN, 0.92); ring(0.84, 0.875, WHITE); ring(0.875, 0.93, ORANGE); ring(0.93, 0.945, WHITE); ring(0.945, 1, BLUE); }
+        const cap = (r0, r1, hex) => { b.tint(hex); for (let j = 0; j < n; j++) { const a0 = off + (j / n) * 6.2832, a1 = off + ((j + 1) / n) * 6.2832, q = [[r1, a0], [r1, a1], [r0, a1], [r0, a0]].slice(0, r0 ? 4 : 3).map(([g, a]) => [Math.cos(a) * g * r, Math.sin(a) * g * r, 1]); b.poly(q, [0, 0, 1], q.map(() => [0.5, 0.5])); } };
         tip.forEach(([r0, r1, hex]) => cap(r0, r1, hex));
         return b.geometry();
       };
-      many(part(LOW ? 5 : 6, 0, 0.17, [[0, 0.3, GOLD], [0.3, 0.75, "#a8402e"], [0.75, 1, WHITE]]), A.mat("paint"), list, { parent, cast: false, cull: false });
-      many(part(4, Math.PI / 4, 0.17, [[0, 0.5, "#a8402e"], [0.5, 1, WHITE]]), A.mat("paint"), flying, { parent, cast: false, cull: false });
+      many(LOW ? part(5, 0, 0.17, [[0, 0.7, "#a8402e"], [0.7, 1, WHITE]]) : part(6, 0, 0.17, [[0, 0.3, GOLD], [0.3, 0.75, "#a8402e"], [0.75, 1, WHITE]]), A.mat("paint"), list, { parent, dim: true });
+      many(part(4, Math.PI / 4, 0.17, [[0, 0.5, "#a8402e"], [0.5, 1, WHITE]]), A.mat("paint"), flying, { parent, dim: true });
     }
 
-    /** 공포: 기둥 위에서 처마를 받치는 짜임. 앞으로 세 번 내민다 */
+    /** 공포: 기둥 위에서 처마를 받치는 짜임. 앞으로 세 번 내민다. 폰에서는 가려지는 안쪽 부재를 뺀다 */
     bracketGeometry() {
       const b = new Batch("paint"), up = "#9b3d2b";
       // 옆으로 뻗은 첨차: 끝 아래쪽을 둥글게 접는다
       const arm = (y, z, half, h, t) => {
         const P = [[-half, y + h], [-half, y + h * 0.45], [-half * 0.72, y], [half * 0.72, y], [half, y + h * 0.45], [half, y + h]];
         b.tint(GREEN, 1.05);
-        for (const d of [1, -1]) b.poly(P.map(([x, q]) => [x, q, z + (t / 2) * d]), [0, 0, d], P.map(([x, q]) => [x / 2, q / 2]));
+        for (const d of LOW ? [1] : [1, -1]) b.poly(P.map(([x, q]) => [x, q, z + (t / 2) * d]), [0, 0, d], P.map(([x, q]) => [x / 2, q / 2]));
         b.tint(up);
         b.poly([[-half * 0.72, y, z - t / 2], [half * 0.72, y, z - t / 2], [half * 0.72, y, z + t / 2], [-half * 0.72, y, z + t / 2]], [0, -1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]]);
         b.tint(WHITE, 0.9);
@@ -620,13 +639,13 @@ window.PlazaWorld = (() => {
         for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 4]]) { const p = P[i], q = P[j], l = Math.hypot(q[0] - p[0], q[1] - p[1]); b.poly([[-t / 2, p[1], p[0]], [t / 2, p[1], p[0]], [t / 2, q[1], q[0]], [-t / 2, q[1], q[0]]], [0, -(q[0] - p[0]) / l || 0.01, (q[1] - p[1]) / l], [[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]]); }
       };
       const cube = (x, y, z, s = 0.27) => { b.tint(ORANGE, 0.95).box(x, y + 0.1, z, s, 0.2, s, { skip: "-y+y" }); };
-      b.tint(ORANGE).box(0, 0.16, 0, 0.66, 0.32, 0.66, { b: 0.05 });
+      b.tint(ORANGE).box(0, 0.16, 0, 0.66, 0.32, 0.66, LOW ? {} : { b: 0.05 });
       const step = 0.56, h = 0.27, t = 0.2;
       for (let q = 0; q < 3; q++) {
         const y = 0.32 + q * 0.5;
         tongue(y, step * (q + 1) + 0.3, h, t);
-        for (let j = 0; j <= q; j++) { const half = j === q ? 0.62 : 0.92; arm(y, step * j, half, h, t); for (const x of [-half + 0.15, half - 0.15, 0]) cube(x, y + h, step * j); }
-        cube(0, y + h, step * (q + 1));
+        for (let j = LOW ? q : 0; j <= q; j++) { const half = j === q ? 0.62 : 0.92; arm(y, step * j, half, h, t); if (!LOW) for (const x of [-half + 0.15, half - 0.15, 0]) cube(x, y + h, step * j); }
+        if (!LOW) cube(0, y + h, step * (q + 1));
       }
       arm(1.82, step * 3, 0.62, h, t);
       return b.geometry();
