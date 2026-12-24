@@ -27,7 +27,7 @@
 3. [🏮 3D 연등광장](#3--3d-연등광장)
 4. [📥 결과 저장과 공유](#4--결과-저장과-공유)
 5. [🔮 꿈해몽 · 마음 날씨 · AI 도사](#5--꿈해몽--마음-날씨--ai-도사)
-6. [🔒 기본으로 꺼 둔 기능 (계정 · 결제 · 관리자)](#6--기본으로-꺼-둔-기능-계정--결제--관리자)
+6. [🔒 기본으로 꺼 둔 기능 (계정 · 관리자)](#6--기본으로-꺼-둔-기능-계정--관리자)
 7. [🛠 기술 스택](#7--기술-스택)
 8. [🏗 구조와 핵심 구현](#8--구조와-핵심-구현)
 9. [🔄 요청 흐름](#9--요청-흐름)
@@ -63,7 +63,7 @@
 - **설치 없는 3D**: 외부 3D 모델 파일 없이 코드로 만든 사찰이 브라우저에서 바로 열립니다. 폰에서는 화면 버튼으로 걷습니다.
 - **폰과 PC 모두**: 폰은 아래 고정 메뉴, PC는 위 메뉴로 바뀝니다. 폰의 뒤로 가기는 열린 창을 닫거나 이전 화면으로 돌아갑니다.
 - **가벼운 첫 화면**: 처음에는 약 220KB만 받고, 3D 파일은 연등광장에 들어갈 때 받습니다.
-- **자동 테스트**: 만세력 계산과 개인정보 보호 규칙을 테스트 134개로 지키고, GitHub에 올릴 때마다 자동으로 돌립니다.
+- **자동 테스트**: 만세력 계산과 개인정보 보호 규칙을 테스트 137개로 지키고, GitHub에 올릴 때마다 자동으로 돌립니다.
 
 ### ⚡ 빠른 실행
 
@@ -185,9 +185,9 @@ flowchart LR
 
 ---
 
-## 6. 🔒 기본으로 꺼 둔 기능 (계정 · 결제 · 관리자)
+## 6. 🔒 기본으로 꺼 둔 기능 (계정 · 관리자)
 
-회원가입·로그인, 500원 결제, 관리자 화면은 코드가 들어 있지만 **기본으로 꺼져 있습니다.** 실제 문자 발송 업체와 결제사(PG)를 아직 연결하지 않았기 때문입니다. 공개 데모에서도 꺼져 있어 모든 풀이가 무료이고, 아래 API는 다음과 같이 답합니다.
+회원가입·로그인과 관리자 화면은 코드가 들어 있지만 **기본으로 꺼져 있습니다.** 실제 문자 발송 업체를 아직 연결하지 않았기 때문입니다. 모든 풀이는 로그인 없이 무료로 볼 수 있고, 아래 API는 다음과 같이 답합니다.
 
 ```json
 { "success": false, "message": "현재 준비 중인 기능입니다.", "data": null }
@@ -197,14 +197,12 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | 회원가입 · 로그인 | `ACCOUNT_FEATURE_ENABLED=true` | `/api/auth/**` | 문자 발송 업체 연결 |
 | 관리자 화면 | `ACCOUNT_FEATURE_ENABLED=true` + `ADMIN_ID`, `ADMIN_PASSWORD` | `/api/admin/**` | 관리자 아이디와 비밀번호를 환경변수로 지정 |
-| 500원 결제 | `PAYMENT_FEATURE_ENABLED=true` | `/api/payment/**` | 토스·카카오·네이버페이 등 결제사 연결 |
 
 켰을 때 지키는 규칙은 다음과 같습니다.
 
 - 비밀번호는 `PBKDF2WithHmacSHA256`(65,536회 반복, 계정마다 다른 16바이트 솔트)으로만 저장합니다.
 - 비밀번호를 5번 틀리면 경고 상태가 되고 인증번호를 만들며, 10번 틀리면 계정을 잠급니다. 인증번호는 5분 동안만 유효합니다.
 - 인증번호는 응답이나 로그에 남기지 않습니다.
-- 결제 금액은 브라우저가 보낸 값이 아니라 서버가 정한 500원을 씁니다.
 - 관리자 아이디와 비밀번호를 둘 다 지정하지 않으면 관리자 계정을 만들지 않습니다.
 
 ---
@@ -221,7 +219,7 @@ flowchart LR
 | 화면 | HTML · CSS · JavaScript (프레임워크 없음) | ES6+ | 한 페이지 화면, 미리 만들어 둔 Tailwind CSS 3.4와 직접 쓴 `style.css` |
 | 3D · 소리 | Three.js · Web Audio API | r128 · 브라우저 내장 | 연등광장 |
 | 글꼴 · 아이콘 | 고운바탕, IBM Plex Sans KR · [Lucide](https://lucide.dev) | 웹 글꼴 · 화면에 넣은 SVG | 화면 디자인. 글꼴을 받지 못하면 기기의 글꼴로 보입니다 |
-| 테스트 | JUnit 6 + MockMvc · Node.js 테스트 러너 | | 서버 규칙 117개, 만세력 계산과 화면 동작 17개 |
+| 테스트 | JUnit 6 + MockMvc · Node.js 테스트 러너 | | 서버 규칙 120개, 만세력 계산과 화면 동작 17개 |
 | 배포 | Docker · Render · GitHub Actions | | `Dockerfile`, `render.yaml`, 올릴 때마다 자동 테스트 |
 
 ---
@@ -254,7 +252,7 @@ flowchart LR
     end
 
     Browser -- "JSON" --> Gate
-    Service --> DB[("MySQL 또는 H2<br/>표 13개")]
+    Service --> DB[("MySQL 또는 H2<br/>표 12개")]
 ```
 
 | 주제 | 파일 | 구현 |
@@ -329,10 +327,8 @@ erDiagram
     USERS ||--o{ DAILY_FORTUNES : "오늘의 운세"
     USERS ||--o{ COMPATIBILITY_RECORDS : "궁합"
     USERS |o--o{ TAROT_READINGS : "타로"
-    USERS ||--o{ PAYMENTS : "결제"
     SAJU_RECORDS ||--|| FIVE_ELEMENTS_BALANCES : "오행과 용신"
     SAJU_RECORDS ||--o{ SINSAL_RECORDS : "신살"
-    SAJU_RECORDS |o--o{ PAYMENTS : "결제한 사주"
     PLAZA_WISHES ||..o{ PLAZA_REACTIONS : "응원과 축하"
     ACCOUNTS ||..o{ SMS_VERIFICATIONS : "login_id로 연결"
 
@@ -430,14 +426,6 @@ erDiagram
         BOOLEAN is_verified
         DATETIME expires_at
     }
-    PAYMENTS {
-        BIGINT id PK
-        BIGINT user_id FK
-        BIGINT saju_record_id FK
-        VARCHAR merchant_uid UK
-        INT amount
-        ENUM payment_status
-    }
 ```
 
 | 엔티티 (`com.chunmyung.saju.entity`) | 표 | 담는 내용 |
@@ -453,9 +441,14 @@ erDiagram
 | `PlazaWishEntity` | `plaza_wishes` | 연등광장의 소원, 응원·축하 수, 이루어진 소식 |
 | `PlazaReactionEntity` | `plaza_reactions` | 누가 어느 소원에 응원과 축하를 보냈는지 |
 | `AccountEntity` · `SmsVerificationEntity` | `accounts` · `sms_verifications` | 계정과 인증번호 (기본으로 꺼 둔 기능) |
-| `PaymentEntity` | `payments` | 결제 기록 (기본으로 꺼 둔 기능) |
 
 광장이 비어 있으면 예시 소원 12개를 먼저 걸어 둡니다. 데모 모드의 DB는 메모리에 있어 서버를 다시 켜면 처음으로 돌아갑니다.
+
+예전 버전으로 쓰던 MySQL에는 이제 쓰지 않는 `payments` 표가 남아 있습니다. 시험 결제 기록이 들어 있으면 **기록 지우기**가 막히니 한 번만 지워 주세요.
+
+```sql
+DROP TABLE payments;
+```
 
 ---
 
@@ -499,7 +492,7 @@ erDiagram
 
 ### 기본으로 꺼 둔 API
 
-`/api/auth/**` (가입·로그인·잠금 해제), `/api/payment/**` (결제·결제 상태·내역), `/api/admin/**` (통계·회원 목록·잠금 해제)는 [6번](#6--기본으로-꺼-둔-기능-계정--결제--관리자)의 설정을 켜기 전까지 `503`으로 답합니다.
+`/api/auth/**` (가입·로그인·잠금 해제), `/api/admin/**` (통계·회원 목록·잠금 해제)는 [6번](#6--기본으로-꺼-둔-기능-계정--관리자)의 설정을 켜기 전까지 `503`으로 답합니다.
 
 ### 예시
 
@@ -598,8 +591,8 @@ Daily-Fortune/
     │   │   ├── security/         # 익명 방문자 쿠키, 도배·광고 막기, 비밀번호 해시와 입력 검사
     │   │   ├── controller/       # 사주 · AI 도사 · 연등광장 · 계정 · 관리자
     │   │   ├── service/          # 사주 · AI 상담 · 연등광장 · 기록 지우기 · 계정
-    │   │   ├── repository/       # JPA 저장소 11개 + SajuJdbcRepository
-    │   │   ├── entity/           # 표 13개
+    │   │   ├── repository/       # JPA 저장소 10개 + SajuJdbcRepository
+    │   │   ├── entity/           # 표 12개
     │   │   └── dto/              # 요청과 응답 모양
     │   └── resources/
     │       ├── application.yml          # 기본 (MySQL)
@@ -645,7 +638,6 @@ Daily-Fortune/
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:8085` | 허용할 접속 주소 (쉼표로 여러 개) |
 | `SPRINGDOC_ENABLED` | 모드마다 다름 | Swagger 열기·닫기 |
 | `ACCOUNT_FEATURE_ENABLED` | `false` | 계정·관리자 기능 |
-| `PAYMENT_FEATURE_ENABLED` | `false` | 결제 기능 |
 | `ADMIN_ID` · `ADMIN_PASSWORD` | (없음) | 관리자 계정. 둘 다 있어야 만듭니다 |
 
 ---
@@ -719,14 +711,15 @@ MySQL 8이나 MySQL과 호환되는 DB([TiDB Cloud](https://tidbcloud.com) 무�
 - 화면을 밤하늘과 달을 주제로 한 **"달빛 서재"** 디자인으로 새로 만들고, 폰에는 아래 고정 메뉴를 넣었습니다. ([#1](https://github.com/kminjae0529/Daily-Fortune/pull/1))
 - 보관함과 상담 기록을 본인만 볼 수 있게 나누고, 십신 계산을 바로잡고, 자동 테스트를 넣었습니다. ([#1](https://github.com/kminjae0529/Daily-Fortune/pull/1))
 - 연등광장의 창과 버튼을 새 디자인에 맞추고, 소원과 응원이 어긋나던 문제를 고쳤습니다. ([#2](https://github.com/kminjae0529/Daily-Fortune/pull/2))
-- 폰의 뒤로 가기, 내 정보 기억하기, 기록 지우기, 개인정보 안내, 공유 그림과 사이트 아이콘을 넣었습니다.
-- 연등광장의 소원을 DB에 저장하고, 도배와 광고·욕설을 막았습니다.
-- 첫 화면에서 받는 양을 1,480KB에서 약 220KB로 줄이고, 글꼴을 뺀 화면 파일을 모두 우리 서버에서 보냅니다.
+- 폰의 뒤로 가기, 내 정보 기억하기, 기록 지우기, 개인정보 안내, 공유 그림과 사이트 아이콘을 넣었습니다. ([#4](https://github.com/kminjae0529/Daily-Fortune/pull/4))
+- 연등광장의 소원을 DB에 저장하고, 도배와 광고·욕설을 막았습니다. ([#4](https://github.com/kminjae0529/Daily-Fortune/pull/4))
+- 첫 화면에서 받는 양을 1,480KB에서 약 220KB로 줄이고, 글꼴을 뺀 화면 파일을 모두 우리 서버에서 보냅니다. ([#4](https://github.com/kminjae0529/Daily-Fortune/pull/4))
+- 쓰지 않기로 한 500원 결제 기능과 안내를 모두 지웠습니다. 풀이는 전부 무료입니다.
 
 ### 알려진 한계
 
 - 공개 데모는 메모리 DB를 쓰므로 서버가 다시 켜지면 저장된 기록과 소원이 사라집니다.
-- 문자 발송과 결제사는 아직 연결하지 않았습니다.
+- 문자 발송은 아직 연결하지 않았습니다.
 - 도배를 막는 횟수는 서버 메모리에서 세므로, 서버가 다시 켜지면 처음부터 다시 셉니다.
 - 글꼴은 Google Fonts에서, 광장의 날씨는 Open-Meteo에서 받습니다. 받지 못해도 기기의 글꼴과 맑은 날씨로 그대로 쓸 수 있습니다.
 

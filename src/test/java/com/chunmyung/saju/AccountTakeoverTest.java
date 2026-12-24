@@ -10,12 +10,10 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
-/** 로그인·결제 기능을 다시 열었을 때도 지켜져야 하는 규칙 */
+/** 로그인 기능을 다시 열었을 때도 지켜져야 하는 규칙 */
 @SpringBootTest(properties = {
         "chunmyung.features.account-enabled=true",
-        "chunmyung.features.payment-enabled=true",
         "spring.datasource.url=jdbc:h2:mem:account_test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE"
 })
 @AutoConfigureMockMvc
@@ -41,11 +39,5 @@ class AccountTakeoverTest {
         assertThat(last).contains("DORMANT_LOCKED");
         assertThat(call("/api/auth/sms/send", "{\"loginId\":\"victim1\",\"phoneNumber\":\"01012345678\"}"))
                 .contains("\"success\":true").doesNotContainPattern("\\b\\d{6}\\b");
-    }
-
-    @Test
-    void serverDecidesThePrice() throws Exception {
-        mvc.perform(post("/api/payment/checkout").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"홍\",\"amount\":1}"))
-                .andExpect(jsonPath("$.data.amount").value(500));
     }
 }

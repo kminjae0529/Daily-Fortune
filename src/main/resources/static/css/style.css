@@ -342,12 +342,6 @@ dialog.custom-modal { width: calc(100% - 2rem); max-width: 28rem; margin: auto; 
 dialog#exportDialog, dialog#adminDialog { max-width: 46rem; }
 dialog.custom-modal::backdrop { background: rgba(5, 18, 21, .78); }
 
-.paywall-locked-area { position: relative; }
-.paywall-blurred-content { max-height: 460px; overflow: hidden; filter: blur(7px); pointer-events: none; user-select: none; }
-.paywall-unlocked .paywall-blurred-content { max-height: none; overflow: visible; filter: none; pointer-events: auto; user-select: auto; }
-.paywall-overlay-card { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(14, 42, 48, .85); }
-.paywall-unlocked .paywall-overlay-card { display: none !important; }
-
 .ai-chat-drawer { position: fixed; inset: auto 0 0; z-index: 60; display: flex; flex-direction: column; height: min(640px, 88dvh); border-radius: 24px 24px 0 0; background: var(--night); box-shadow: 0 0 0 1px var(--line), 0 -20px 60px rgba(0, 0, 0, .5); overflow: hidden; transition: opacity .2s ease, transform .25s ease, visibility .25s; }
 .ai-chat-drawer.hidden-drawer { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(24px); }
 .ai-avatar { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--moon); color: var(--night); }
