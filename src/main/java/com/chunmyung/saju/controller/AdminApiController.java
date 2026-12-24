@@ -4,7 +4,6 @@ import com.chunmyung.saju.dto.ApiResponseDto;
 import com.chunmyung.saju.entity.AccountEntity;
 import com.chunmyung.saju.repository.AccountRepository;
 import com.chunmyung.saju.repository.AiChatLogRepository;
-import com.chunmyung.saju.repository.PaymentRepository;
 import com.chunmyung.saju.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,7 +32,6 @@ public class AdminApiController {
     private static final String SESSION_ACCOUNT_ID = "CHUNMYUNG_AUTH_ACCOUNT_ID";
 
     private final AccountRepository accountRepository;
-    private final PaymentRepository paymentRepository;
     private final AiChatLogRepository aiChatLogRepository;
     private final AuthService authService;
 
@@ -43,8 +41,6 @@ public class AdminApiController {
         private long totalAccounts;
         private long activeAccounts;
         private long dormantAccounts;
-        private long totalPayments;
-        private long totalPaymentAmount;
         private long totalAiConsultations;
     }
 
@@ -76,7 +72,7 @@ public class AdminApiController {
         return Optional.empty();
     }
 
-    @Operation(summary = "관리자 시스템 통합 통계", description = "총 회원수, 휴면 계정수, 유료 결제 건수/총액, AI 상담 로그 집계를 반환합니다.")
+    @Operation(summary = "관리자 시스템 통합 통계", description = "총 회원수, 휴면 계정수, AI 상담 로그 집계를 반환합니다.")
     @GetMapping("/stats")
     public ResponseEntity<ApiResponseDto<AdminStatsResponse>> getStats(HttpSession session) {
         if (verifyAdmin(session).isEmpty()) {
@@ -89,19 +85,12 @@ public class AdminApiController {
         long dormant = accounts.stream().filter(a -> "DORMANT_LOCKED".equals(a.getAccountStatus())).count();
         long active = totalAccounts - dormant;
 
-        long totalPayments = paymentRepository.count();
-        long totalAmount = paymentRepository.findAll().stream()
-                .mapToLong(p -> p.getAmount() != null ? p.getAmount() : 500)
-                .sum();
-
         long totalAi = aiChatLogRepository.count();
 
         AdminStatsResponse stats = AdminStatsResponse.builder()
                 .totalAccounts(totalAccounts)
                 .activeAccounts(active)
                 .dormantAccounts(dormant)
-                .totalPayments(totalPayments)
-                .totalPaymentAmount(totalAmount)
                 .totalAiConsultations(totalAi)
                 .build();
 

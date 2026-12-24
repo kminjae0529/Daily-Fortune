@@ -22,13 +22,9 @@ public class WebConfig implements WebMvcConfigurer {
     @Value("${chunmyung.features.account-enabled:false}")
     private boolean accountEnabled;
 
-    @Value("${chunmyung.features.payment-enabled:false}")
-    private boolean paymentEnabled;
-
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new FeatureGateInterceptor(accountEnabled)).addPathPatterns("/api/auth/**", "/api/admin/**");
-        registry.addInterceptor(new FeatureGateInterceptor(paymentEnabled)).addPathPatterns("/api/payment/**");
     }
 
     @Override

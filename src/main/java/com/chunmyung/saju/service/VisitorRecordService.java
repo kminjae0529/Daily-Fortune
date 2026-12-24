@@ -83,7 +83,6 @@ public class VisitorRecordService {
                     AND NOT EXISTS (SELECT 1 FROM daily_fortunes r WHERE r.user_id = users.id)
                     AND NOT EXISTS (SELECT 1 FROM compatibility_records r WHERE r.user1_id = users.id OR r.user2_id = users.id)
                     AND NOT EXISTS (SELECT 1 FROM tarot_readings r WHERE r.user_id = users.id)
-                    AND NOT EXISTS (SELECT 1 FROM payments r WHERE r.user_id = users.id)
                 """);
     }
 }

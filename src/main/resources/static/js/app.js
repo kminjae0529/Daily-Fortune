@@ -128,12 +128,6 @@ const App = {
   mascotQuoteIdx: 0,
   isBlessingOpen: false,
 
-  // 데모 버전: 결제 게이트 스킵 (전 기능 무료 즉시 열람)
-  isPremiumUnlocked: true,
-  selectedPayMethod: "TOSS_PAY",
-  lastSavedSajuId: null,
-  lastReceipt: null,
-
   // 회원가입 · 보안 로그인 · SMS 휴면해제 상태
   currentAccount: null,
   latestDemoSmsCode: null,
@@ -174,7 +168,6 @@ const App = {
       role: "ROLE_USER",
       authenticated: true
     });
-    this.applyPaywallState(true, null);
   },
 
   showAuthGateScreen() {
@@ -732,7 +725,6 @@ const App = {
     if (!screen.isResult) return;
     // 오늘의 운세와 사주 풀이가 같은 자리를 나눠 쓰므로 화면을 바꿀 때마다 다시 그린다
     this.renderResults();
-    this.applyPaywallState(true, null); // 데모 버전: 결제 없이 모두 무료로 연다
     this.switchResultTab(screen.mode === "saju" ? "saju" : "daily");
   },
 
@@ -989,7 +981,6 @@ const App = {
       });
       const result = await res.json();
       if (result.success) {
-        this.lastSavedSajuId = result.data;
         console.log("💾 [월등재 DB] 사주 정보가 MySQL에 성공적으로 저장되었습니다 (ID: " + result.data + ")");
       }
 
@@ -1215,8 +1206,6 @@ const App = {
       });
     }
 
-    // 유료 사주 500원 잠금 초기화 (결제 전 잠금 상태 적용)
-    this.applyPaywallState(false, null);
     this.updateAiContextStatus();
 
     document.getElementById("luckyColor").textContent = f.lucky.color;
@@ -1592,12 +1581,6 @@ const App = {
   },
 
   switchResultTab(tabName) {
-    // 사주 심층 탭(미래 전략 / 오행 밸런스 / 재물 커리어)은 500원 결제 전 클릭 시 결제 모달 호출
-    if ((tabName === "future" || tabName === "element" || tabName === "wealth") && !this.isPremiumUnlocked) {
-      this.openPaymentModal("TOSS_PAY");
-      return;
-    }
-
     this.activeTab = tabName;
     const tabBtns = document.querySelectorAll(".result-tab-btn");
     tabBtns.forEach(btn => {
@@ -1619,244 +1602,18 @@ const App = {
   },
 
   // ==========================================================================
-  // 💳 500원 유료 사주 간편결제 (토스페이 · 카카오페이 · 네이버페이) & MySQL 보관함
+  // 📜 내 사주 보관함
   // ==========================================================================
-  goToPaidSajuFromDaily() {
-    this.goScreen("saju", true);
-  },
-
-  applyPaywallState(unlocked, receipt) {
-    this.isPremiumUnlocked = Boolean(unlocked);
-    this.lastReceipt = receipt || null;
-
-    const container = document.getElementById("sajuPaywallContainer");
-    const overlay = document.getElementById("sajuPaywallOverlay");
-    const banner = document.getElementById("sajuPaidReceiptBanner");
-    const meta = document.getElementById("sajuPaidReceiptMeta");
-
-    if (container) {
-      if (this.isPremiumUnlocked) {
-        container.classList.add("paywall-unlocked");
-      } else {
-        container.classList.remove("paywall-unlocked");
-      }
-    }
-
-    if (overlay) {
-      if (this.isPremiumUnlocked) {
-        overlay.classList.add("hidden");
-      } else {
-        overlay.classList.remove("hidden");
-      }
-    }
-
-    if (banner) {
-      if (this.isPremiumUnlocked && receipt) {
-        banner.classList.remove("hidden");
-        if (meta) {
-          meta.textContent = `결제수단: ${receipt.paymentMethodKr || "간편결제"} · 결제금액: ${receipt.amount || 500}원 · 주문번호: ${receipt.merchantUid || "-"}`;
-        }
-      } else {
-        banner.classList.add("hidden");
-      }
-    }
-  },
-
-  openPaymentModal(defaultMethod = "TOSS_PAY") {
-    const dialog = document.getElementById("paymentDialog");
-    if (!dialog) return;
-
-    const targetUserEl = document.getElementById("payModalTargetUser");
-    if (targetUserEl && this.userSaju) {
-      targetUserEl.textContent = `${this.userSaju.userInfo.name} 님 (${this.userSaju.userInfo.solarDateString})`;
-    }
-
-    this.cancelFinalConfirmStep();
-    this.selectPaymentMethod(defaultMethod);
-    openDialog(dialog);
-  },
-
-  closePaymentModal() {
-    const dialog = document.getElementById("paymentDialog");
-    if (!dialog) return;
-    if (typeof dialog.close === "function") {
-      dialog.close();
-    } else {
-      dialog.removeAttribute("open");
-    }
-  },
-
-  selectPaymentMethod(method) {
-    this.selectedPayMethod = method;
-    const methods = [
-      { key: "TOSS_PAY", nameKr: "토스페이", activeBorder: "border-2 border-[#0064FF] bg-night-600", activeText: "text-[#0064FF]", btnBg: "bg-[#0064FF] text-moon" },
-      { key: "KAKAO_PAY", nameKr: "카카오페이", activeBorder: "border-2 border-line bg-night-600", activeText: "text-moon", btnBg: "bg-[#FEE500] text-[#191919]" },
-      { key: "NAVER_PAY", nameKr: "네이버페이", activeBorder: "border-2 border-[#03C75A] bg-night-600", activeText: "text-[#03C75A]", btnBg: "bg-[#03C75A] text-moon" }
-    ];
-
-    methods.forEach(m => {
-      const btn = document.getElementById(`payMethodBtn-${m.key}`);
-      const chk = document.getElementById(`payCheck-${m.key}`);
-      if (!btn || !chk) return;
-
-      if (m.key === method) {
-        btn.className = `w-full p-3 rounded-2xl ${m.activeBorder} flex items-center justify-between transition text-left shadow-xs`;
-        chk.className = `text-xs font-black ${m.activeText}`;
-        chk.textContent = "● 선택됨";
-
-        const submitBtn = document.getElementById("confirmPaySubmitBtn");
-        const submitTxt = document.getElementById("confirmPayBtnText");
-        if (submitBtn) {
-          submitBtn.className = `w-full py-3.5 rounded-2xl font-black text-sm ${m.btnBg} hover:opacity-95 transition shadow-lg flex items-center justify-center space-x-2`;
-        }
-        if (submitTxt) {
-          submitTxt.textContent = `${m.nameKr}로 500원 결제하고 결과 화면으로 이동`;
-        }
-        const qEl = document.getElementById("payFinalConfirmQuestion");
-        if (qEl) {
-          qEl.textContent = `선택하신 [${m.nameKr}]로 500원을 결제하시겠습니까?`;
-        }
-      } else {
-        btn.className = "w-full p-3 rounded-2xl border border-line bg-night-800 hover:bg-night-600 flex items-center justify-between transition text-left";
-        chk.className = "text-xs font-bold text-mist";
-        chk.textContent = "○ 선택";
-      }
-    });
-  },
-
-  executePaymentCheckout() {
-    const methodKr = this.selectedPayMethod === "KAKAO_PAY"
-      ? "카카오페이"
-      : this.selectedPayMethod === "NAVER_PAY"
-        ? "네이버페이"
-        : "토스페이";
-    const qEl = document.getElementById("payFinalConfirmQuestion");
-    if (qEl) {
-      qEl.textContent = `선택하신 [${methodKr}]로 500원을 결제하시겠습니까?`;
-    }
-    const confirmBox = document.getElementById("payFinalConfirmBox");
-    const initGroup = document.getElementById("payInitialBtnGroup");
-    if (confirmBox) confirmBox.classList.remove("hidden");
-    if (initGroup) initGroup.classList.add("hidden");
-  },
-
-  cancelFinalConfirmStep() {
-    const confirmBox = document.getElementById("payFinalConfirmBox");
-    const initGroup = document.getElementById("payInitialBtnGroup");
-    if (confirmBox) confirmBox.classList.add("hidden");
-    if (initGroup) initGroup.classList.remove("hidden");
-  },
-
-  async approveFinalPayment() {
-    const approveBtn = document.getElementById("realCheckoutApproveBtn");
-    if (approveBtn) {
-      approveBtn.disabled = true;
-      approveBtn.textContent = "승인 처리 중...";
-    }
-
-    try {
-      const s = this.userSaju;
-      const payload = {
-        name: s ? s.userInfo.name : "홍길동",
-        gender: (s && (s.userInfo.gender === "female" || s.userInfo.gender === "F")) ? "F" : "M",
-        birthYear: s ? s.userInfo.birthYear : 1996,
-        birthMonth: s ? s.userInfo.birthMonth : 5,
-        birthDay: s ? s.userInfo.birthDay : 15,
-        sajuRecordId: this.lastSavedSajuId,
-        productType: "SAJU_FULL_REPORT",
-        productName: "월등재(月燈齋) 정통 사주팔자 · 대운 · 심층 리포트 열람권",
-        paymentMethod: this.selectedPayMethod,
-        amount: 500
-      };
-
-      const res = await fetch("/api/payment/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const result = await res.json();
-
-      if (result && result.success && result.data) {
-        // 1. 결제 성공 시 사주 원장 데이터를 MySQL DB에 저장
-        await this.saveToDatabase();
-
-        // 2. 사주 모드로 전환 및 결과 렌더링
-        this.currentMode = "saju";
-        this.renderResults();
-        this.applyPaywallState(true, result.data);
-
-        // 3. 결제 모달 닫기 및 입력 화면 -> 사주 결과 화면으로 전환!
-        this.closePaymentModal();
-        document.getElementById("inputSection").classList.add("hidden");
-        document.getElementById("resultSection").classList.remove("hidden");
-        this.switchResultTab("saju");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-
-        if (window.confetti) {
-          window.confetti({
-            particleCount: 65,
-            spread: 70,
-            origin: { y: 0.4 }
-          });
-        }
-      } else {
-        alert("결제 처리에 실패했습니다.");
-      }
-    } catch (err) {
-      console.error("결제 처리 오류:", err);
-      alert("결제 서버 통신 중 오류가 발생했습니다.");
-    } finally {
-      if (approveBtn) {
-        approveBtn.disabled = false;
-        approveBtn.textContent = "네, 500원 결제 승인";
-      }
-      this.cancelFinalConfirmStep();
-      this.selectPaymentMethod(this.selectedPayMethod);
-    }
-  },
-
   async openHistoryModal() {
     const dialog = document.getElementById("historyDialog");
     if (!dialog) return;
     openDialog(dialog);
 
-    const payBox = document.getElementById("paymentHistoryListBox");
     const sajuBox = document.getElementById("sajuHistoryListBox");
 
     try {
-      // 결제 연동 전이라 결제 내역은 조회하지 않는다. 사주 기록은 서버가 본인 것만 돌려준다.
-      const payRes = { data: [] };
+      // 서버가 본인 기록만 돌려준다
       const sajuRes = await fetch("/api/history/recent?limit=10").then(r => r.json());
-
-      if (payBox) {
-        const list = (payRes && payRes.data) || [];
-        if (list.length === 0) {
-          payBox.innerHTML = `<div class="p-3 rounded-xl bg-night-800 text-center text-mist">아직 이용 내역이 없습니다.</div>`;
-        } else {
-          payBox.innerHTML = list.map(p => {
-            const badge = p.payment_method === "KAKAO_PAY"
-              ? `<span class="px-2 py-0.5 rounded bg-[#FEE500] text-[#191919] font-black text-xs">카카오페이</span>`
-              : p.payment_method === "NAVER_PAY"
-                ? `<span class="px-2 py-0.5 rounded bg-[#03C75A] text-moon font-black text-xs">네이버페이</span>`
-                : `<span class="px-2 py-0.5 rounded bg-[#0064FF] text-moon font-black text-xs">토스페이</span>`;
-            return `
-              <div class="p-3 rounded-xl bg-night-800 border border-line flex items-center justify-between">
-                <div>
-                  <div class="flex items-center space-x-1.5 mb-0.5">
-                    ${badge}
-                    <span class="font-extrabold text-moon">${escapeHtml(p.user_name)} 님 (${escapeHtml(p.ilju_name || "사주리포트")})</span>
-                  </div>
-                  <div class="text-xs text-mist">주문번호: ${p.merchant_uid} · ${String(p.paid_at || "").replace("T", " ").slice(0, 19)}</div>
-                </div>
-                <div class="text-right">
-                  <span class="text-sm font-black text-jade">${p.amount}원</span>
-                  <span class="block text-xs font-bold text-jade">결제완료(PAID)</span>
-                </div>
-              </div>
-            `;
-          }).join("");
-        }
-      }
 
       if (sajuBox) {
         const sList = (sajuRes && sajuRes.data) || [];
@@ -1961,15 +1718,11 @@ const App = {
         const totalEl = document.getElementById("adminStatTotalAccounts");
         const activeEl = document.getElementById("adminStatActiveAccounts");
         const dormantEl = document.getElementById("adminStatDormantAccounts");
-        const totalAmountEl = document.getElementById("adminStatTotalAmount");
-        const totalPayEl = document.getElementById("adminStatTotalPayments");
         const totalAiEl = document.getElementById("adminStatTotalAi");
 
         if (totalEl) totalEl.textContent = `${d.totalAccounts || 0}명`;
         if (activeEl) activeEl.textContent = d.activeAccounts || 0;
         if (dormantEl) dormantEl.textContent = `${d.dormantAccounts || 0}명`;
-        if (totalAmountEl) totalAmountEl.textContent = `${(d.totalPaymentAmount || 0).toLocaleString()}원`;
-        if (totalPayEl) totalPayEl.textContent = d.totalPayments || 0;
         if (totalAiEl) totalAiEl.textContent = `${d.totalAiConsultations || 0}회`;
       }
 
@@ -3286,7 +3039,7 @@ const App = {
     };
 
     lines.push(`=======================================================`);
-    lines.push(`  월등재(月燈齋) 프리미엄 사주 & 오늘의 운세 리포트`);
+    lines.push(`  월등재(月燈齋) 사주 & 오늘의 운세 리포트`);
     lines.push(`=======================================================`);
     if (s) {
       lines.push(`• 이름: ${s.userInfo.name} (${s.userInfo.genderKr})`);

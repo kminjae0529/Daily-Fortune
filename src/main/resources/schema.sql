@@ -118,22 +118,6 @@ CREATE TABLE IF NOT EXISTS tarot_readings (
     INDEX idx_tarot_readings_owner (owner_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='타로 카드 점괘 엔티티';
 
-CREATE TABLE IF NOT EXISTS payments (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '결제 고유 식별자',
-    user_id BIGINT NOT NULL COMMENT '결제 사용자 ID (FK)',
-    saju_record_id BIGINT NULL COMMENT '연동된 사주 원장 ID (FK)',
-    merchant_uid VARCHAR(60) NOT NULL UNIQUE COMMENT '가맹점 주문 고유번호 (예: ORD-20261120-123456)',
-    product_type VARCHAR(40) NOT NULL DEFAULT 'SAJU_FULL_REPORT' COMMENT '상품 코드 (SAJU_FULL_REPORT 등)',
-    product_name VARCHAR(100) NOT NULL COMMENT '결제 상품명',
-    payment_method ENUM('TOSS_PAY', 'KAKAO_PAY', 'NAVER_PAY') NOT NULL COMMENT '간편결제 수단 (토스페이, 카카오페이, 네이버페이)',
-    amount INT NOT NULL DEFAULT 500 COMMENT '결제 금액 (기본 500원)',
-    payment_status ENUM('PAID', 'CANCELLED') NOT NULL DEFAULT 'PAID' COMMENT '결제 상태',
-    pg_tid VARCHAR(80) NOT NULL COMMENT 'PG사 거래 승인번호',
-    paid_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '결제 승인 일시',
-    CONSTRAINT fk_payment_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-    CONSTRAINT fk_payment_saju FOREIGN KEY (saju_record_id) REFERENCES saju_records (id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='유료 사주 500원 간편결제(토스/카카오/네이버페이) 원장 엔티티';
-
 CREATE TABLE IF NOT EXISTS accounts (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '계정 고유 식별자',
     login_id VARCHAR(40) NOT NULL UNIQUE COMMENT '로그인 아이디 (영문/숫자 4~20자)',

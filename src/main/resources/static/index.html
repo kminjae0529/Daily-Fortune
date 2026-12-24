@@ -109,7 +109,7 @@
           월등재(月燈齋) 만세력 입문(入門)
         </h1>
         <p class="text-xs sm:text-sm text-moon font-serif-kr font-medium">
-          회원가입 및 로그인 후 오늘의 운세(무료)와 정통 사주팔자(500원)를 이용하실 수 있습니다.
+          회원가입 및 로그인 후 오늘의 운세와 정통 사주팔자를 이용하실 수 있습니다.
         </p>
         <!-- 오방색 전통 문양 구분선 -->
         <div class="flex items-center justify-center space-x-2 pt-1 text-xs font-serif-kr text-glow">
@@ -728,7 +728,7 @@
             <div id="dailyHapChungList"></div>
           </div>
         </section>
-        <button type="button" onclick="App.goToPaidSajuFromDaily()" class="cta">내 사주 풀이 이어서 보기</button>
+        <button type="button" onclick="App.goScreen('saju', true)" class="cta">내 사주 풀이 이어서 보기</button>
       </div>
 
       <!-- TAB 2: 사주 원국 (연애운·대운 통합) -->
@@ -803,80 +803,6 @@
           </div>
         </div>
 
-        <!-- ✅ 500원 결제 완료 영수증 배너 (결제 완료 시 노출) -->
-        <div id="sajuPaidReceiptBanner" class="hidden p-4 rounded-2xl bg-night-600 border-2 border-line flex flex-col sm:flex-row items-center justify-between gap-2 text-xs ">
-          <div class="flex items-center space-x-2">
-            <div>
-              <span class="font-black text-jade block">프리미엄 정통 사주팔자 · 대운 · 오행 · 재물 리포트 전체 잠금 해제됨</span>
-              <span id="sajuPaidReceiptMeta" class="text-xs text-jade font-semibold">결제수단: 토스페이 · 결제금액: 500원 (MySQL 영구 보관 완료)</span>
-            </div>
-          </div>
-          <button type="button" onclick="App.openHistoryModal()" class="px-3 py-1.5 rounded-xl bg-moon text-ink font-bold text-xs hover:bg-white transition shrink-0">
-            결제 영수증 보기
-          </button>
-        </div>
-
-        <!-- 🔒 유료 500원 심층 사주 페이월 영역 (데모 버전: 기본 잠금 해제) -->
-        <div id="sajuPaywallContainer" class="paywall-locked-area paywall-unlocked rounded-3xl">
-          
-          <!-- 페이월 잠금 오버레이 카드 -->
-          <div id="sajuPaywallOverlay" class="hidden paywall-overlay-card rounded-3xl">
-            <div class="max-w-md w-full modern-card p-6 bg-night-800 border-2 border-line text-center space-y-4">
-              <div class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-night-600 text-moon border border-line text-xs font-black">
-                <span>정통 사주팔자 심층 리포트 잠금 해제</span>
-              </div>
-              <div class="space-y-1">
-                <h4 class="text-lg sm:text-xl font-black text-moon font-serif-kr">
-                  단 <span class="text-glow underline decoration-amber-400">500원</span>으로 평생 사주·대운·궁합 전체 열람
-                </h4>
-                <p class="text-xs text-mist font-medium">
-                  위 4주 8자 원국표(무료 프리뷰)를 바탕으로 분석된 아래 5대 심층 비전이 즉시 공개됩니다.
-                </p>
-              </div>
-
-              <!-- 포함 내역 체크리스트 (상용 운세 웹 벤치마킹) -->
-              <div class="p-3.5 rounded-2xl bg-night-800 border border-line text-left text-xs space-y-1.5 font-semibold text-moon">
-                <div class="flex items-center space-x-2"><span>60갑자 일주론(기질·강점·약점) & 8대 길신·흉신 정밀 풀이</span></div>
-                <div class="flex items-center space-x-2"><span>타고난 연애 DNA·배우자 인연 오행 & 2인 궁합 점수</span></div>
-                <div class="flex items-center space-x-2"><span>10년 대운(大運) 황금기 흐름 & 인생 3대 도약 변곡점</span></div>
-                <div class="flex items-center space-x-2"><span>오행(木火土金水) 결핍 진단 & 신강·신약 맞춤 용신(用神) 처방</span></div>
-                <div class="flex items-center space-x-2"><span>타고난 재물 그릇 · 자산 증식 스타일 · 천직 커리어 전략</span></div>
-              </div>
-
-              <!-- 가격 앵커링 -->
-              <div class="flex items-center justify-center space-x-2 pt-1">
-                <span class="text-xs text-mist line-through font-bold">정가 3,900원</span>
-                <span class="px-2 py-0.5 rounded bg-clay/60 text-peach text-xs font-black">87% 특가 할인</span>
-                <span class="text-2xl font-black text-moon">500원</span>
-              </div>
-
-              <!-- 간편결제 3사 바로가기 버튼 -->
-              <div class="space-y-2 pt-1">
-                <p class="text-xs font-bold text-mist">원하시는 간편결제 수단을 선택하면 즉시 잠금이 해제됩니다</p>
-                <div class="grid grid-cols-3 gap-2">
-                  <button type="button" onclick="App.openPaymentModal('TOSS_PAY')" class="py-2.5 px-2 rounded-xl font-black text-xs text-moon bg-[#0064FF] hover:bg-[#0052D6] transition flex flex-col items-center justify-center space-y-0.5">
-                    <span class="text-[13px] tracking-tight">toss pay</span>
-                    <span class="text-xs opacity-90">토스페이 500원</span>
-                  </button>
-                  <button type="button" onclick="App.openPaymentModal('KAKAO_PAY')" class="py-2.5 px-2 rounded-xl font-black text-xs text-[#191919] bg-[#FEE500] hover:bg-[#F4DC00] transition flex flex-col items-center justify-center space-y-0.5 border border-line">
-                    <span class="text-[13px] tracking-tight">pay</span>
-                    <span class="text-xs">카카오페이 500원</span>
-                  </button>
-                  <button type="button" onclick="App.openPaymentModal('NAVER_PAY')" class="py-2.5 px-2 rounded-xl font-black text-xs text-moon bg-[#03C75A] hover:bg-[#02b350] transition flex flex-col items-center justify-center space-y-0.5">
-                    <span class="text-[13px] tracking-tight">N Pay</span>
-                    <span class="text-xs opacity-95">네이버페이 500원</span>
-                  </button>
-                </div>
-                <button type="button" onclick="App.openPaymentModal('TOSS_PAY')" class="w-full py-3.5 rounded-2xl font-black text-xs sm:text-sm text-ink bg-lamp transition border border-lamp">
-                  500원 결제하고 평생 사주·대운 리포트 전체 열람하기
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 블러 처리되는 실제 심층 사주 콘텐츠 영역 -->
-          <div class="paywall-blurred-content space-y-4">
-
         <!-- 💖 사주 연애운 & 인연 기질 -->
         <div class="modern-card p-5 space-y-3 bg-night-800 border-2 border-line">
           <div class="flex items-center justify-between">
@@ -939,9 +865,6 @@
             <span id="daeunMeta" class="text-mist font-bold"></span>
           </div>
           <div id="daeunContainer" class="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center"></div>
-        </div>
-
-          </div>
         </div>
       </div>
 
@@ -1169,123 +1092,7 @@
     </section>
   </main>
 
-  <!-- 💳 MODAL 1: 500원 간편결제 모달 (토스페이 · 카카오페이 · 네이버페이) -->
-  <dialog id="paymentDialog" class="custom-modal" onclick="if(event.target===this) App.closePaymentModal()">
-    <div class="bg-night-800 rounded-xl border-2 border-line overflow-hidden text-moon font-serif-kr">
-      <!-- Modal Header -->
-      <div class="bg-night-900 text-moon px-5 py-4 flex items-center justify-between border-b-2 border-line">
-        <div class="flex items-center space-x-2.5">
-          <div>
-            <h3 class="text-base font-black font-serif-kr text-glow">500원 결제를 진행하시겠습니까?</h3>
-            <p class="text-xs text-glow">정통 사주팔자 · 10년 대운 · 오행 · 재물 리포트 유료 열람</p>
-          </div>
-        </div>
-        <button type="button" onclick="App.closePaymentModal()" class="text-glow hover:text-white text-lg font-bold px-1.5" aria-label="닫기">✕</button>
-      </div>
-
-      <!-- Modal Body -->
-      <div class="p-5 space-y-4">
-        <!-- 안내 배너 -->
-        <div class="p-3 rounded-xl bg-night-600 border border-line text-xs text-moon font-bold text-center">
-          정통 사주팔자 분석은 유료(<strong>500원</strong>) 서비스입니다.<br/>결제 승인이 완료되어야 사주 결과 화면으로 이동합니다.
-        </div>
-
-        <!-- 상품 요약 -->
-        <div class="p-3.5 rounded-2xl bg-night-800 border border-line space-y-1.5 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-mist font-bold">결제 상품</span>
-            <span class="font-extrabold text-moon">정통 사주팔자 · 10년 대운 · 오행 · 재물 통합권</span>
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-mist font-bold">분석 대상자</span>
-            <span id="payModalTargetUser" class="font-bold text-moon">홍길동 님</span>
-          </div>
-          <div class="flex items-center justify-between pt-2 border-t border-line">
-            <span class="text-mist font-black">최종 결제 금액</span>
-            <div class="flex items-center space-x-1.5">
-              <span class="text-mist line-through text-xs">3,900원</span>
-              <span class="text-lg font-black text-peach">500원</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 간편결제 수단 3종 선택 (토스페이 / 카카오페이 / 네이버페이) -->
-        <div class="space-y-2">
-          <label class="block text-xs font-extrabold text-moon">결제 수단 선택 (토스 · 카카오페이 · 네이버페이)</label>
-          <div class="grid grid-cols-1 gap-2">
-            <!-- 토스페이 -->
-            <button type="button" id="payMethodBtn-TOSS_PAY" onclick="App.selectPaymentMethod('TOSS_PAY')" class="w-full p-3 rounded-2xl border-2 border-[#0064FF] bg-night-600 flex items-center justify-between transition text-left">
-              <div class="flex items-center space-x-3">
-                <span class="px-2.5 py-1 rounded-lg bg-[#0064FF] text-moon font-black text-xs tracking-tight">toss pay</span>
-                <div>
-                  <span class="text-xs font-extrabold text-moon block">토스페이 (Toss Pay)</span>
-                  <span class="text-xs text-mist">토스 앱 생체인증 · 원터치 1초 결제</span>
-                </div>
-              </div>
-              <span id="payCheck-TOSS_PAY" class="text-sm font-black text-[#0064FF]">● 선택됨</span>
-            </button>
-
-            <!-- 카카오페이 -->
-            <button type="button" id="payMethodBtn-KAKAO_PAY" onclick="App.selectPaymentMethod('KAKAO_PAY')" class="w-full p-3 rounded-2xl border border-line bg-night-800 hover:bg-night-600 flex items-center justify-between transition text-left">
-              <div class="flex items-center space-x-3">
-                <span class="px-2.5 py-1 rounded-lg bg-[#FEE500] text-[#191919] font-black text-xs tracking-tight border border-line">pay</span>
-                <div>
-                  <span class="text-xs font-extrabold text-moon block">카카오페이 (Kakao Pay)</span>
-                  <span class="text-xs text-mist">카카오톡 간편결제 · 페이머니/카드</span>
-                </div>
-              </div>
-              <span id="payCheck-KAKAO_PAY" class="text-xs font-bold text-mist">○ 선택</span>
-            </button>
-
-            <!-- 네이버페이 -->
-            <button type="button" id="payMethodBtn-NAVER_PAY" onclick="App.selectPaymentMethod('NAVER_PAY')" class="w-full p-3 rounded-2xl border border-line bg-night-800 hover:bg-night-600 flex items-center justify-between transition text-left">
-              <div class="flex items-center space-x-3">
-                <span class="px-2.5 py-1 rounded-lg bg-[#03C75A] text-moon font-black text-xs tracking-tight">N Pay</span>
-                <div>
-                  <span class="text-xs font-extrabold text-moon block">네이버페이 (Naver Pay)</span>
-                  <span class="text-xs text-mist">네이버페이 포인트 사용 및 간편결제</span>
-                </div>
-              </div>
-              <span id="payCheck-NAVER_PAY" class="text-xs font-bold text-mist">○ 선택</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- 2단계 최종 결제 확인 박스 (토스/카카오/네이버페이 결제하시겠습니까?) -->
-        <div id="payFinalConfirmBox" class="hidden p-3.5 rounded-2xl bg-night-900 text-moon space-y-2.5 text-center border border-line">
-          <p id="payFinalConfirmQuestion" class="text-xs sm:text-sm font-black text-glow">
-            선택하신 [토스페이]로 500원을 결제하시겠습니까?
-          </p>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="App.cancelFinalConfirmStep()" class="py-2 rounded-xl bg-moon hover:bg-white text-ink text-xs font-bold">
-              취소
-            </button>
-            <button type="button" id="realCheckoutApproveBtn" onclick="App.approveFinalPayment()" class="py-2 rounded-xl bg-lamp hover:bg-lamp-bright text-ink text-xs font-black">
-              네, 500원 결제 승인
-            </button>
-          </div>
-        </div>
-
-        <!-- 결제 실행 & 취소 버튼 -->
-        <div id="payInitialBtnGroup" class="space-y-2">
-          <button type="button" id="confirmPaySubmitBtn" onclick="App.executePaymentCheckout()" class="w-full py-3.5 rounded-2xl font-black text-sm text-moon bg-[#0064FF] hover:opacity-95 transition flex items-center justify-center space-x-2">
-            <span id="confirmPayBtnText">토스페이로 500원 결제하고 결과 화면으로 이동</span>
-          </button>
-          <button type="button" onclick="App.closePaymentModal()" class="w-full py-2.5 rounded-xl text-xs font-bold text-mist bg-night-800 hover:bg-night-600 transition">
-            결제 취소 (입력 화면에 머무르기)
-          </button>
-        </div>
-
-        <p class="text-xs text-center text-mist font-medium">
-          결제 완료 즉시 MySQL <code class="bg-night-800 px-1 rounded">payments</code> 테이블에 영수증이 기록되며 모든 탭의 잠금이 해제됩니다.
-        </p>
-      </div>
-    </div>
-  </dialog>
-
-  
-
-  <!-- 🧾 MODAL 2: 내 결제 영수증 & MySQL 사주 보관함 모달 -->
+  <!-- 📜 MODAL 1: 내 사주 보관함 모달 -->
   <dialog id="historyDialog" class="custom-modal" onclick="if(event.target===this) App.closeHistoryModal()">
     <div class="bg-night-800 rounded-xl border-2 border-line overflow-hidden text-moon font-serif-kr">
       <div class="bg-night-900 text-moon px-5 py-4 flex items-center justify-between border-b-2 border-line">
@@ -1298,16 +1105,6 @@
 
       <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
         <div>
-          <h4 class="font-extrabold text-moon mb-2 flex items-center justify-between">
-            <span>최근 이용 내역</span>
-            <span class="text-xs px-2 py-0.5 rounded-full bg-night-600 text-moon font-bold">월등재 보관함</span>
-          </h4>
-          <div id="paymentHistoryListBox" class="space-y-2 text-mist">
-            <div class="p-3 rounded-xl bg-night-800 text-center text-mist">이용 내역을 불러오는 중...</div>
-          </div>
-        </div>
-
-        <div class="pt-3 border-t border-line">
           <h4 class="font-extrabold text-moon mb-2">최근 저장된 사주팔자 원장</h4>
           <div id="sajuHistoryListBox" class="space-y-2 text-mist">
             <div class="p-3 rounded-xl bg-night-800 text-center text-mist">사주 기록을 불러오는 중...</div>
@@ -1323,14 +1120,14 @@
 
   
 
-  <!-- 👑 MODAL 3: 월등재(月燈齋) 시스템 최고 관리자 통합 관제실 모달 -->
+  <!-- 👑 MODAL 2: 월등재(月燈齋) 시스템 최고 관리자 통합 관제실 모달 -->
   <dialog id="adminDialog" class="custom-modal" onclick="if(event.target===this) App.closeAdminModal()">
     <div class="bg-night-800 rounded-xl border-2 border-line overflow-hidden text-moon font-serif-kr max-w-3xl w-full">
       <div class="bg-night-900 text-moon px-5 py-4 flex items-center justify-between border-b-2 border-line">
         <div class="flex items-center space-x-2.5">
           <div>
             <h3 class="text-sm sm:text-base font-black font-serif-kr text-glow">시스템 최고 관리자 관제실</h3>
-            <p class="text-xs text-glow">계정 보안 관리 · 휴면 계정 해제 · 결제 및 AI 상담 실시간 현황</p>
+            <p class="text-xs text-glow">계정 보안 관리 · 휴면 계정 해제 · AI 상담 실시간 현황</p>
           </div>
         </div>
         <div class="flex items-center space-x-2">
@@ -1343,7 +1140,7 @@
 
       <div class="p-5 space-y-5 max-h-[78vh] overflow-y-auto text-xs">
         <!-- 1. 핵심 지표 통계 카드 그리드 -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-3 gap-2.5">
           <div class="p-3 rounded-xl bg-night-900 border border-line text-moon text-center">
             <span class="text-xs text-glow block font-bold">총 가입 회원</span>
             <span class="text-xl font-black text-glow font-sans" id="adminStatTotalAccounts">-</span>
@@ -1354,12 +1151,6 @@
             <span class="text-xs text-peach block font-bold">휴면·잠금 계정</span>
             <span class="text-xl font-black text-peach font-sans" id="adminStatDormantAccounts">-</span>
             <span class="text-xs text-peach block">비밀번호 10회 오류</span>
-          </div>
-
-          <div class="p-3 rounded-xl bg-moon border border-moon text-ink text-center">
-            <span class="text-xs text-jade block font-bold">500원 결제 누적</span>
-            <span class="text-xl font-black text-jade font-sans" id="adminStatTotalAmount">-</span>
-            <span class="text-xs text-jade block">총 <span id="adminStatTotalPayments" class="font-bold">-</span>건 승인</span>
           </div>
 
           <div class="p-3 rounded-xl bg-night-900 border border-line text-moon text-center">
@@ -1403,7 +1194,7 @@
     </div>
   </dialog>
 
-  <!-- 📥 MODAL 4: 카테고리별 인터랙티브 서책 자료 내보내기 모달 (PDF 대체) -->
+  <!-- 📥 MODAL 3: 카테고리별 인터랙티브 서책 자료 내보내기 모달 (PDF 대체) -->
   <dialog id="exportDialog" class="custom-modal" onclick="if(event.target===this) App.closeExportModal()">
     <div class="bg-night-800 rounded-xl border-2 border-line overflow-hidden text-moon font-serif-kr max-w-3xl w-full">
       <div class="bg-night-900 text-moon px-5 py-4 flex items-center justify-between border-b-2 border-line">

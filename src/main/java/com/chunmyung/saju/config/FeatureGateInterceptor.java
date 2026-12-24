@@ -6,7 +6,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.nio.charset.StandardCharsets;
 
-/** 아직 실제 서비스(문자 발송·PG 결제)와 연결되지 않은 API를 설정으로 닫아 두는 인터셉터 */
+/** 아직 문자 발송 업체와 연결되지 않은 계정 API를 설정으로 닫아 두는 인터셉터 */
 public class FeatureGateInterceptor implements HandlerInterceptor {
 
     private final boolean enabled;

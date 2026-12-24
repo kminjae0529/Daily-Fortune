@@ -4,6 +4,7 @@ import com.chunmyung.saju.entity.UserEntity;
 import com.chunmyung.saju.repository.UserRepository;
 import com.chunmyung.saju.security.VisitorIdentity;
 import jakarta.servlet.http.Cookie;
+import org.hamcrest.Matcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -19,9 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.util.UUID;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -35,6 +34,9 @@ class ApiSecurityTest {
 
     @Autowired
     UserRepository users;
+
+    private static final Matcher<String> ASKS_NOTHING =
+            not(anyOf(containsString("500원"), containsString("결제"), containsString("로그인 후")));
 
     private final Cookie alice = visitor();
     private final Cookie bob = visitor();
@@ -56,7 +58,7 @@ class ApiSecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/payment/history", "/api/auth/me", "/api/admin/accounts"})
+    @ValueSource(strings = {"/api/auth/me", "/api/admin/accounts"})
     void unfinishedFeaturesAreClosed(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.success").value(false));
     }
@@ -140,6 +142,21 @@ class ApiSecurityTest {
     void questionIsMatchedToTheRightReading(String question, String expected) throws Exception {
         send(post("/api/ai/chat"), alice, "{\"message\":\"" + question + "\"}")
                 .andExpect(jsonPath("$.data.reply").value(containsString(expected)));
+    }
+
+    /** 풀이가 모두 무료이고 로그인도 없으니, 도사가 돈이나 로그인을 요구해서는 안 된다 */
+    @ParameterizedTest
+    @CsvSource({
+            "무료야?, 모두 무료",
+            "유료인가요?, 모두 무료",
+            "결제해야 볼 수 있나요?, 모두 무료",
+            "로그인해야 하나요?, 로그인 없이",
+            "제 대운이 궁금해요, 10년 대운",
+    })
+    void counselorNeverAsksForMoneyOrLogin(String question, String expected) throws Exception {
+        send(post("/api/ai/chat"), alice, "{\"message\":\"" + question + "\"}")
+                .andExpect(jsonPath("$.data.reply").value(allOf(containsString(expected), ASKS_NOTHING)))
+                .andExpect(jsonPath("$.data.followUpTip").value(ASKS_NOTHING));
     }
 
     /** 같은 사람이 동시에 저장되어 두 줄이 생겨도, 그 뒤의 저장이 계속 실패해서는 안 된다. */
