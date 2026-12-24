@@ -1,0 +1,30 @@
+# GitHub에 올릴 때마다 서버 시험과 화면 시험을 돌린다
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -B -ntp test
+
+  screen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm test
+      - run: npm ci --no-audit --no-fund
+      - name: css/tailwind.css가 최신인지 확인
+        run: |
+          npm run css
+          git diff --quiet || { echo "::error::화면에 새 Tailwind 클래스가 있습니다. npm run css를 실행해 만든 파일도 함께 올려 주세요."; exit 1; }
