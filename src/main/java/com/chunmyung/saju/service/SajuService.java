@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -21,6 +22,8 @@ import java.util.Map;
 public class SajuService {
 
     private static final int SAJU_REPORT_PRICE = 500;
+    private static final int MAX_LONG_TEXT = 5000;
+    private static final int MAX_SINSALS = 50;
 
     private final UserRepository userRepository;
     private final SajuRecordRepository sajuRecordRepository;
@@ -75,8 +78,6 @@ public class SajuService {
      */
     @Transactional
     public Long saveSajuRecord(SajuSaveRequestDto req, String ownerKey) {
-        log.info("==> [DB 저장] 사주 분석 저장 요청: 사용자={}", req.getName());
-
         UserEntity user = findOrCreateUser(
                 req.getName(), req.getGender(), req.getBirthType(),
                 req.getBirthYear(), req.getBirthMonth(), req.getBirthDay(),
@@ -88,64 +89,65 @@ public class SajuService {
         SajuRecordEntity sajuRecord = SajuRecordEntity.builder()
                 .user(user)
                 .ownerKey(ownerKey)
-                .yearCheongan(req.getYearCheongan())
-                .yearJiji(req.getYearJiji())
-                .monthCheongan(req.getMonthCheongan())
-                .monthJiji(req.getMonthJiji())
-                .dayCheongan(req.getDayCheongan())
-                .dayJiji(req.getDayJiji())
-                .timeCheongan(req.getTimeCheongan())
-                .timeJiji(req.getTimeJiji())
-                .dayMaster(req.getDayMaster())
-                .iljuName(fit(req.getIljuName(), 20))
-                .zodiacAnimal(fit(req.getZodiacAnimal(), 20))
-                .iljuDescription(req.getIljuDescription())
+                .yearCheongan(required("년주 천간", req.getYearCheongan(), 10))
+                .yearJiji(required("년주 지지", req.getYearJiji(), 10))
+                .monthCheongan(required("월주 천간", req.getMonthCheongan(), 10))
+                .monthJiji(required("월주 지지", req.getMonthJiji(), 10))
+                .dayCheongan(required("일주 천간", req.getDayCheongan(), 10))
+                .dayJiji(required("일주 지지", req.getDayJiji(), 10))
+                .timeCheongan(optional("시주 천간", req.getTimeCheongan(), 10))
+                .timeJiji(optional("시주 지지", req.getTimeJiji(), 10))
+                .dayMaster(required("일간", req.getDayMaster(), 10))
+                .iljuName(fit(required("일주 이름", req.getIljuName(), MAX_LONG_TEXT), 20))
+                .zodiacAnimal(fit(required("수호동물", req.getZodiacAnimal(), MAX_LONG_TEXT), 20))
+                .iljuDescription(optional("일주 풀이", req.getIljuDescription(), MAX_LONG_TEXT))
                 .build();
 
         // 2. 오행 밸런스 엔티티 연관관계 설정
         if (req.getWoodRatio() != null) {
             FiveElementsEntity fiveElements = FiveElementsEntity.builder()
                     .sajuRecord(sajuRecord)
-                    .woodRatio(req.getWoodRatio())
-                    .fireRatio(req.getFireRatio())
-                    .earthRatio(req.getEarthRatio())
-                    .metalRatio(req.getMetalRatio())
-                    .waterRatio(req.getWaterRatio())
-                    .dominantElement(req.getDominantElement() != null ? req.getDominantElement() : "-")
-                    .deficientElement(req.getDeficientElement() != null ? req.getDeficientElement() : "-")
-                    .strengthStatus(req.getStrengthStatus() != null ? req.getStrengthStatus() : "중화")
-                    .yongsin(req.getYongsin() != null ? req.getYongsin() : "-")
-                    .analysisText(req.getAnalysisText())
+                    .woodRatio(ratio("목", req.getWoodRatio()))
+                    .fireRatio(ratio("화", req.getFireRatio()))
+                    .earthRatio(ratio("토", req.getEarthRatio()))
+                    .metalRatio(ratio("금", req.getMetalRatio()))
+                    .waterRatio(ratio("수", req.getWaterRatio()))
+                    .dominantElement(req.getDominantElement() != null ? fit(req.getDominantElement(), 20) : "-")
+                    .deficientElement(req.getDeficientElement() != null ? fit(req.getDeficientElement(), 20) : "-")
+                    .strengthStatus(req.getStrengthStatus() != null ? fit(req.getStrengthStatus(), 30) : "중화")
+                    .yongsin(req.getYongsin() != null ? fit(req.getYongsin(), 30) : "-")
+                    .analysisText(optional("용신 풀이", req.getAnalysisText(), MAX_LONG_TEXT))
                     .build();
             sajuRecord.setFiveElements(fiveElements);
         }
 
         // 3. 신살 목록 연관관계 설정
         if (req.getSinsals() != null && !req.getSinsals().isEmpty()) {
+            if (req.getSinsals().size() > MAX_SINSALS || req.getSinsals().contains(null)) {
+                throw new IllegalArgumentException("신살 목록이 올바르지 않습니다.");
+            }
             List<SinsalEntity> sinsalEntities = new ArrayList<>();
             for (SajuSaveRequestDto.SinsalDto sDto : req.getSinsals()) {
                 SinsalEntity sinsal = SinsalEntity.builder()
                         .sajuRecord(sajuRecord)
-                        .pillarType(sDto.getPillarType() != null ? sDto.getPillarType() : "GENERAL")
-                        .sinsalName(sDto.getSinsalName())
-                        .sinsalType(sDto.getSinsalType() != null ? sDto.getSinsalType() : "NEUTRAL")
-                        .description(sDto.getDescription())
+                        .pillarType(sDto.getPillarType() != null ? fit(sDto.getPillarType(), 20) : "GENERAL")
+                        .sinsalName(required("신살 이름", sDto.getSinsalName(), 50))
+                        .sinsalType(sDto.getSinsalType() != null ? fit(sDto.getSinsalType(), 20) : "NEUTRAL")
+                        .description(required("신살 풀이", sDto.getDescription(), MAX_LONG_TEXT))
                         .build();
                 sinsalEntities.add(sinsal);
             }
             sajuRecord.setSinsals(sinsalEntities);
         }
 
-        SajuRecordEntity saved = sajuRecordRepository.save(sajuRecord);
-        log.info("==> [DB 저장 완료] 사주 원장 ID={}", saved.getId());
-        return saved.getId();
+        return sajuRecordRepository.save(sajuRecord).getId();
     }
 
     /**
      * 일일 운세 저장
      */
     @Transactional
-    public Long saveDailyFortune(DailyFortuneSaveRequestDto req) {
+    public Long saveDailyFortune(DailyFortuneSaveRequestDto req, String ownerKey) {
         UserEntity user = findOrCreateUser(
                 req.getName(), req.getGender(), "SOLAR",
                 req.getBirthYear(), req.getBirthMonth(), req.getBirthDay(),
@@ -154,22 +156,24 @@ public class SajuService {
 
         LocalDate date = req.getFortuneDate() != null ? req.getFortuneDate() : LocalDate.now();
 
-        DailyFortuneEntity fortune = dailyFortuneRepository.findFirstByUserIdAndFortuneDateOrderByIdAsc(user.getId(), date)
+        DailyFortuneEntity fortune = dailyFortuneRepository
+                .findFirstByUserIdAndFortuneDateAndOwnerKeyOrderByIdAsc(user.getId(), date, ownerKey)
                 .orElseGet(() -> DailyFortuneEntity.builder()
                         .user(user)
+                        .ownerKey(ownerKey)
                         .fortuneDate(date)
                         .build());
 
-        fortune.setTodayGapja(req.getTodayGapja());
-        fortune.setTotalScore(req.getTotalScore());
-        fortune.setWealthScore(req.getWealthScore());
-        fortune.setLoveScore(req.getLoveScore());
-        fortune.setCareerScore(req.getCareerScore());
-        fortune.setHealthScore(req.getHealthScore());
-        fortune.setLuckyColor(fit(req.getLuckyColor(), 30));
-        fortune.setLuckyNumber(fit(req.getLuckyNumber(), 20));
-        fortune.setLuckyDirection(fit(req.getLuckyDirection(), 30));
-        fortune.setOverallAdvice(req.getOverallAdvice());
+        fortune.setTodayGapja(required("오늘의 일진", req.getTodayGapja(), 20));
+        fortune.setTotalScore(score("총운", req.getTotalScore()));
+        fortune.setWealthScore(score("재물운", req.getWealthScore()));
+        fortune.setLoveScore(score("애정운", req.getLoveScore()));
+        fortune.setCareerScore(score("직업운", req.getCareerScore()));
+        fortune.setHealthScore(score("건강운", req.getHealthScore()));
+        fortune.setLuckyColor(fit(required("행운의 색", req.getLuckyColor(), MAX_LONG_TEXT), 30));
+        fortune.setLuckyNumber(fit(required("행운의 숫자", req.getLuckyNumber(), MAX_LONG_TEXT), 20));
+        fortune.setLuckyDirection(fit(required("행운의 방향", req.getLuckyDirection(), MAX_LONG_TEXT), 30));
+        fortune.setOverallAdvice(required("총평", req.getOverallAdvice(), MAX_LONG_TEXT));
 
         DailyFortuneEntity saved = dailyFortuneRepository.save(fortune);
         return saved.getId();
@@ -179,7 +183,7 @@ public class SajuService {
      * 궁합 기록 저장
      */
     @Transactional
-    public Long saveCompatibility(CompatibilitySaveRequestDto req) {
+    public Long saveCompatibility(CompatibilitySaveRequestDto req, String ownerKey) {
         UserEntity user1 = findOrCreateUser(
                 req.getUser1Name(), req.getUser1Gender(), "SOLAR",
                 req.getUser1BirthYear(), req.getUser1BirthMonth(), req.getUser1BirthDay(),
@@ -195,11 +199,12 @@ public class SajuService {
         CompatibilityEntity compat = CompatibilityEntity.builder()
                 .user1(user1)
                 .user2(user2)
-                .score(req.getScore())
-                .grade(fit(req.getGrade(), 30))
-                .cheonganHarmony(req.getCheonganHarmony())
-                .jijiHarmony(req.getJijiHarmony())
-                .relationshipAdvice(req.getRelationshipAdvice())
+                .ownerKey(ownerKey)
+                .score(score("궁합", req.getScore()))
+                .grade(fit(required("궁합 등급", req.getGrade(), MAX_LONG_TEXT), 30))
+                .cheonganHarmony(optional("천간 풀이", req.getCheonganHarmony(), MAX_LONG_TEXT))
+                .jijiHarmony(optional("지지 풀이", req.getJijiHarmony(), MAX_LONG_TEXT))
+                .relationshipAdvice(required("궁합 조언", req.getRelationshipAdvice(), MAX_LONG_TEXT))
                 .build();
 
         return compatibilityRepository.save(compat).getId();
@@ -209,21 +214,27 @@ public class SajuService {
      * 타로 점괘 저장
      */
     @Transactional
-    public Long saveTarotReading(TarotSaveRequestDto req) {
+    public Long saveTarotReading(TarotSaveRequestDto req, String ownerKey) {
         UserEntity user = null;
         if (req.getUserId() != null) {
             user = userRepository.findById(req.getUserId()).orElse(null);
         }
 
+        Integer cardNumber = req.getCardNumber();
+        if (cardNumber == null || cardNumber < 0 || cardNumber > 77) {
+            throw new IllegalArgumentException("카드 번호가 올바르지 않습니다.");
+        }
+
         TarotEntity tarot = TarotEntity.builder()
                 .user(user)
-                .cardNumber(req.getCardNumber())
-                .cardNameKr(req.getCardNameKr())
-                .cardNameEn(req.getCardNameEn())
+                .ownerKey(ownerKey)
+                .cardNumber(cardNumber)
+                .cardNameKr(required("카드 이름", req.getCardNameKr(), 50))
+                .cardNameEn(required("카드 영문 이름", req.getCardNameEn(), 50))
                 .isReversed(Boolean.TRUE.equals(req.getIsReversed()))
-                .keyword(req.getKeyword())
-                .interpretation(req.getInterpretation())
-                .advice(req.getAdvice())
+                .keyword(required("카드 열쇳말", req.getKeyword(), 100))
+                .interpretation(required("카드 풀이", req.getInterpretation(), MAX_LONG_TEXT))
+                .advice(required("카드 조언", req.getAdvice(), MAX_LONG_TEXT))
                 .build();
 
         return tarotRepository.save(tarot).getId();
@@ -295,8 +306,7 @@ public class SajuService {
                 .build();
 
         PaymentEntity saved = paymentRepository.save(payment);
-        log.info("==> [결제 승인 완료] 사용자={}, 수단={}, 금액={}원, 주문번호={}",
-                user.getName(), method, amount, merchantUid);
+        log.info("==> [결제 승인 완료] 수단={}, 금액={}원, 주문번호={}", method, amount, merchantUid);
 
         return toPaymentResponseDto(saved);
     }
@@ -359,6 +369,35 @@ public class SajuService {
 
     private static int clampLimit(int limit) {
         return Math.max(1, Math.min(50, limit));
+    }
+
+    /** 꼭 있어야 하는 글. 비었거나 너무 길면 저장하지 않고 알려준다 */
+    private static String required(String label, String value, int maxLength) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(label + " 값이 비어 있습니다.");
+        }
+        return optional(label, value, maxLength);
+    }
+
+    private static String optional(String label, String value, int maxLength) {
+        if (value != null && value.length() > maxLength) {
+            throw new IllegalArgumentException(label + " 값이 너무 깁니다. (" + maxLength + "자까지)");
+        }
+        return value;
+    }
+
+    private static int score(String label, Integer value) {
+        if (value == null || value < 0 || value > 100) {
+            throw new IllegalArgumentException(label + " 점수는 0~100 사이여야 합니다.");
+        }
+        return value;
+    }
+
+    private static BigDecimal ratio(String label, BigDecimal value) {
+        if (value == null || value.signum() < 0 || value.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException(label + " 비율은 0~100 사이여야 합니다.");
+        }
+        return value;
     }
 
     /** 표시용 문구가 컬럼 길이를 넘어 저장 전체가 실패하지 않도록 자른다 */

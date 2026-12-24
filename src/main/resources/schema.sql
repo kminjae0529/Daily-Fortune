@@ -1,4 +1,4 @@
--- 천명(天命) 사주 & 운세 시스템 스키마 DDL
+-- 월등재(月燈齋) 사주 & 운세 시스템 스키마 DDL
 -- 데이터베이스: chunmyung_saju
 
 CREATE TABLE IF NOT EXISTS users (
@@ -32,9 +32,10 @@ CREATE TABLE IF NOT EXISTS saju_records (
     ilju_name VARCHAR(20) NOT NULL COMMENT '일주 명칭 (예: 갑자, 병인)',
     zodiac_animal VARCHAR(20) NOT NULL COMMENT '띠 동물 (예: 청룡, 붉은 호랑이)',
     ilju_description TEXT NULL COMMENT '60갑자 일주론 상세 해설',
-    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회용)',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회와 지우기용)',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '분석 생성 일시',
-    CONSTRAINT fk_saju_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    CONSTRAINT fk_saju_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    INDEX idx_saju_records_owner (owner_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='사주팔자 만세력 분석 엔티티';
 
 CREATE TABLE IF NOT EXISTS five_elements_balances (
@@ -79,8 +80,10 @@ CREATE TABLE IF NOT EXISTS daily_fortunes (
     lucky_number VARCHAR(20) NOT NULL COMMENT '행운의 숫자',
     lucky_direction VARCHAR(30) NOT NULL COMMENT '행운의 방위',
     overall_advice TEXT NOT NULL COMMENT '오늘의 천기 총평 및 행동 지침',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회와 지우기용)',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '기록 일시',
-    CONSTRAINT fk_fortune_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    CONSTRAINT fk_fortune_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    INDEX idx_daily_fortunes_owner (owner_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='오늘의 일일 운세 엔티티';
 
 CREATE TABLE IF NOT EXISTS compatibility_records (
@@ -92,9 +95,11 @@ CREATE TABLE IF NOT EXISTS compatibility_records (
     cheongan_harmony TEXT NULL COMMENT '천간 합충극 분석 (생화극제)',
     jiji_harmony TEXT NULL COMMENT '지지 삼합/육합/원진/충 분석',
     relationship_advice TEXT NOT NULL COMMENT '관계 개선 및 사랑 조언',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회와 지우기용)',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성 일시',
     CONSTRAINT fk_compat_user1 FOREIGN KEY (user1_id) REFERENCES users (id) ON DELETE CASCADE,
-    CONSTRAINT fk_compat_user2 FOREIGN KEY (user2_id) REFERENCES users (id) ON DELETE CASCADE
+    CONSTRAINT fk_compat_user2 FOREIGN KEY (user2_id) REFERENCES users (id) ON DELETE CASCADE,
+    INDEX idx_compatibility_records_owner (owner_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='2인 궁합 분석 엔티티';
 
 CREATE TABLE IF NOT EXISTS tarot_readings (
@@ -107,8 +112,10 @@ CREATE TABLE IF NOT EXISTS tarot_readings (
     keyword VARCHAR(100) NOT NULL COMMENT '핵심 키워드',
     interpretation TEXT NOT NULL COMMENT '점괘 해석 내용',
     advice TEXT NOT NULL COMMENT '카드가 주는 실천 조언',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회와 지우기용)',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '뽑은 일시',
-    CONSTRAINT fk_tarot_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+    CONSTRAINT fk_tarot_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+    INDEX idx_tarot_readings_owner (owner_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='타로 카드 점괘 엔티티';
 
 CREATE TABLE IF NOT EXISTS payments (
@@ -160,15 +167,36 @@ CREATE TABLE IF NOT EXISTS sms_verifications (
 
 CREATE TABLE IF NOT EXISTS ai_chat_logs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'AI 상담 로그 식별자',
-    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회용)',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (본인 기록 조회와 지우기용)',
     user_name VARCHAR(50) NULL COMMENT '상담 사용자 이름',
     ilju_name VARCHAR(30) NULL COMMENT '연동된 사주 일주명',
     yongsin VARCHAR(30) NULL COMMENT '연동된 추천 용신',
     intent_category VARCHAR(40) NOT NULL COMMENT '질문 의도 분류 (DREAM_INTERPRETATION, WEALTH, LOVE, CAREER 등)',
     user_message TEXT NOT NULL COMMENT '사용자 질문 원문',
     ai_response TEXT NOT NULL COMMENT 'AI 명리·해몽 도사 답변',
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '상담 일시'
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '상담 일시',
+    INDEX idx_ai_chat_logs_owner (owner_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='내장 AI 명리·꿈해몽 도사 챗봇 상담 이력 엔티티';
 
+CREATE TABLE IF NOT EXISTS plaza_wishes (
+    id BIGINT PRIMARY KEY COMMENT '소원 식별자 (화면이 시각으로 만든 번호)',
+    category VARCHAR(20) NOT NULL COMMENT '분야 (예: 🎓 시험·합격)',
+    author VARCHAR(20) NOT NULL COMMENT '광장에 보이는 이름',
+    wish_text VARCHAR(200) NOT NULL COMMENT '소원',
+    cheers INT NOT NULL COMMENT '응원 수',
+    owner_key VARCHAR(36) NULL COMMENT '익명 방문자 식별자 (예시 소원은 NULL)',
+    created_at DATETIME(6) NOT NULL COMMENT '건 일시 (한국 시각)',
+    fulfillment_story VARCHAR(200) NULL COMMENT '이루어진 소식',
+    fulfilled_at DATETIME(6) NULL COMMENT '소식을 전한 일시 (한국 시각)',
+    congrats_count INT NOT NULL COMMENT '축하 수',
+    INDEX idx_plaza_wishes_owner (owner_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='연등광장 소원과 이루어진 소식 엔티티';
 
-
+CREATE TABLE IF NOT EXISTS plaza_reactions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '응원·축하 식별자',
+    wish_id BIGINT NOT NULL COMMENT '소원 ID',
+    visitor_key VARCHAR(36) NOT NULL COMMENT '보낸 익명 방문자 식별자',
+    cheers INT NOT NULL COMMENT '보낸 응원 수 (1번까지)',
+    congrats INT NOT NULL COMMENT '보낸 축하 수 (3번까지)',
+    UNIQUE KEY uk_plaza_reactions (wish_id, visitor_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='연등광장 응원·축하 엔티티';

@@ -102,7 +102,7 @@ class ApiSecurityTest {
                 .andExpect(content().string(not(containsString("ownerKey"))));
         // 이미 쓰인 번호나 예시 소원 번호로는 덮어쓸 수 없다
         send(post("/api/plaza/wishes"), bob, "{\"id\":" + id + ",\"text\":\"가로채기\"}").andExpect(jsonPath("$.data.id").value(not(id)));
-        send(post("/api/plaza/wishes"), bob, "{\"id\":101,\"text\":\"가로채기\"}").andExpect(jsonPath("$.data.id").value(not(101)));
+        send(post("/api/plaza/wishes"), bob, "{\"id\":101,\"text\":\"또 가로채기\"}").andExpect(jsonPath("$.data.id").value(not(101)));
 
         String story = "{\"wishId\":" + id + ",\"fulfillmentStory\":\"붙었어요\"}";
         send(post("/api/plaza/fulfillments"), bob, story).andExpect(status().isForbidden());

@@ -11,6 +11,9 @@
   <meta name="naver-site-verification" content="ea56aae4194f0203dc28f9361b5a1abe6ac08529" />
   <meta name="theme-color" content="#0e2a30">
   <link rel="canonical" href="https://woldeungjae.onrender.com/">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
   <!-- Open Graph (카카오톡 · 네이버 · SNS 공유 미리보기) -->
   <meta property="og:type" content="website">
@@ -19,11 +22,16 @@
   <meta property="og:title" content="월등재(月燈齋) - 무료 사주팔자 · 오늘의 운세 · 3D 연등광장">
   <meta property="og:description" content="정통 만세력 사주팔자, 오늘의 운세, 타로, 꿈해몽 AI 도사, 그리고 3D 산사(절) 연등 광장에서 소원 등불을 띄워보세요.">
   <meta property="og:url" content="https://woldeungjae.onrender.com/">
+  <meta property="og:image" content="https://woldeungjae.onrender.com/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="보름달 아래 한옥 서재와 떠오르는 연등">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="월등재(月燈齋) - 무료 사주팔자 · 오늘의 운세 · 3D 연등광장">
   <meta name="twitter:description" content="정통 만세력 사주팔자, 오늘의 운세, 타로, 꿈해몽 AI 도사, 3D 가상 사찰 연등 광장 무료 체험">
+  <meta name="twitter:image" content="https://woldeungjae.onrender.com/share.png">
 
   <!-- JSON-LD 구조화 데이터 (Google / Naver 검색 최적화) -->
   <script type="application/ld+json">
@@ -45,36 +53,14 @@
   }
   </script>
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            night: { 900: '#0a2126', 800: '#0e2a30', 700: '#17393f', 600: '#204950' },
-            line: '#3b5c61', mist: '#b9cbc8', moon: '#f7f1dd', ink: '#231008',
-            lamp: { DEFAULT: '#f27a4b', bright: '#ff925f' }, clay: '#6b2c1a',
-            glow: '#ffd9a0', peach: '#ffc2a6', jade: '#a5d8bd'
-          },
-          fontSize: { xs: ['13px', '1.55'], sm: ['15px', '1.6'] }
-        }
-      }
-    }
-  </script>
-
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Canvas Confetti -->
-  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-
+  <!-- 글꼴 주소가 느리거나 막혀도 화면이 먼저 뜨도록, 글꼴은 화면을 그린 뒤에 바꿔 끼운다 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 
-  <!-- Custom High-Contrast Comfortable Styles with Cache Buster -->
-  <link rel="stylesheet" href="css/style.css?v=20261224_moon2">
+  <!-- tailwind.css는 npm run css로 만든 파일이다. 직접 고치지 말고, 순서도 style.css 뒤에 둔다 -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/tailwind.css">
 </head>
 <body>
 
@@ -392,7 +378,9 @@
               </div>
             </div>
 
+            <label class="check"><input type="checkbox" id="rememberProfile" onchange="if (!this.checked) App.rememberProfile(false)">이 기기에 내 정보 기억하기</label>
             <button type="submit" class="cta"><span id="submitBtnText">오늘의 운세 보기</span></button>
+            <p class="form-note">보신 풀이는 보관함에 저장되며 언제든 지울 수 있습니다. <a href="privacy.html">개인정보 안내</a></p>
           </form>
         </div>
 
@@ -452,7 +440,7 @@
           <!-- Reveal Action Button -->
           <div id="tarotRevealActionBox" class="hidden pt-2">
             <button type="button" onclick="App.reveal3CardReading()" class="w-full py-3.5 rounded-2xl font-black text-sm text-ink bg-moon transition flex items-center justify-center space-x-2">
-              <i data-lucide="sparkles" class="w-4 h-4 text-glow animate-spin"></i>
+              <svg class="w-4 h-4 text-glow animate-spin" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>
               <span>3장의 카드 뒤집기 & 타로 해석 확인하기</span>
             </button>
           </div>
@@ -529,7 +517,7 @@
           <!-- Comprehensive Story Synthesis Card -->
           <div class="p-5 rounded-2xl bg-night-600 border border-line text-left space-y-2">
             <div class="flex items-center space-x-2">
-              <i data-lucide="compass" class="w-4 h-4 text-glow"></i>
+              <svg class="w-4 h-4 text-glow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></svg>
               <h4 class="text-xs font-bold text-moon">3장의 카드가 전하는 현실 직시 종합 리딩 (빛과 그림자)</h4>
             </div>
             <p id="tarotComprehensiveStory" class="text-xs sm:text-sm text-moon font-medium leading-relaxed font-serif-kr"></p>
@@ -538,7 +526,7 @@
           <!-- Reset Button -->
           <div class="pt-1 flex items-center justify-center">
             <button type="button" onclick="App.resetTarotSpread()" class="px-5 py-2.5 rounded-xl modern-chip text-xs font-bold text-moon hover:text-white inline-flex items-center space-x-1.5 ">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-glow"></i>
+              <svg class="w-3.5 h-3.5 text-glow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
               <span>새로운 고민 다시 점치기</span>
             </button>
           </div>
@@ -675,7 +663,7 @@
             <span class="flex items-center space-x-2">
               <span class="font-serif-kr text-xs sm:text-sm font-black">내 사주가 특별히 좋은 이유 3가지 </span>
             </span>
-            <i id="blessingChevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-300 text-glow"></i>
+            <svg id="blessingChevron" class="w-4 h-4 transition-transform duration-300 text-glow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
         </div>
 
@@ -1325,6 +1313,10 @@
             <div class="p-3 rounded-xl bg-night-800 text-center text-mist">사주 기록을 불러오는 중...</div>
           </div>
         </div>
+
+        <div class="pt-3 border-t border-line">
+          <button type="button" class="pz-btn w-full" onclick="App.eraseAllHistory()">내 기록 모두 지우기</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -1777,10 +1769,10 @@
     </div>
     <div id="wishPlazaBlessing" class="pz-blessing" role="status"></div>
 
-    <!-- 조작판 바로 위: 가까이 갔을 때 안내 -->
+    <!-- 조작판 바로 위: 가까이 갔을 때 안내. 버튼을 아래에 두어야 안내가 떠도 버튼이 밀리지 않는다 -->
     <div class="pz-above">
-      <button type="button" id="wishPlazaBuddhaPrompt" onclick="WishPlaza.offerPrayerAtBuddha()" class="pz-btn primary hidden">🪷 부처님께 삼배 올리기</button>
       <div id="wishPlazaHint" class="pz-hint hidden"></div>
+      <button type="button" id="wishPlazaBuddhaPrompt" onclick="WishPlaza.offerPrayerAtBuddha()" class="pz-btn primary hidden">🪷 부처님께 삼배 올리기</button>
     </div>
 
     <!-- Plaza Bottom HUD Controls & Instructions -->
@@ -1812,6 +1804,12 @@
     <!-- 알림 -->
     <div id="wishPlazaToast" class="pz-toast opacity-0 pointer-events-none" role="status"></div>
   </section>
+
+  <!-- 광장 파일을 받는 동안 보이는 화면 -->
+  <div id="plazaLoading" class="plaza-loading hidden" role="status">
+    <svg width="120" height="120" viewBox="-40 -40 80 80" aria-hidden="true"><use href="#lantern"/></svg>
+    <p>연등광장으로 가는 중입니다</p>
+  </div>
 
   <!-- 🏮 MODAL: 연등 소원 상세 & 응원 모달 (광장에서 연등 접근 시) -->
   <dialog id="wishCardDetailModal" class="custom-modal" onclick="if(event.target===this) this.close()">
@@ -1905,24 +1903,25 @@
   <!-- Footer -->
   <footer class="site-foot">
     <p>한국천문연구원 음양력 자료를 바탕으로 한 만세력으로 풀이합니다. 운세는 재미와 참고로만 봐주세요.</p>
+    <p><a href="privacy.html">개인정보 안내</a></p>
     <p>© 2026 월등재</p>
   </footer>
 
-  <!-- Scripts with Cache Buster -->
-  <script src="js/util.js?v=20261224_moon2"></script>
-  <script src="js/engine/manseryeok.bundle.js?v=20261224_moon2"></script>
-  <script src="js/data/gapja60.js?v=20261224_moon2"></script>
-  <script src="js/data/sinsal.js?v=20261224_moon2"></script>
-  <script src="js/data/tarot.js?v=20261224_moon2"></script>
-  <script src="js/data/dreams.js?v=20261224_moon2"></script>
-  <script src="js/data/moods.js?v=20261224_moon2"></script>
-  <script src="js/data/wishes.js?v=20261224_moon2"></script>
-  <script src="js/engine/calendar.js?v=20261224_moon2"></script>
-  <script src="js/engine/saju.js?v=20261224_moon2"></script>
-  <script src="js/engine/fortune.js?v=20261224_moon2"></script>
-  <script src="js/lib/three.min.js"></script>
-  <script src="js/engine/wish_plaza.js?v=20261224_moon2"></script>
-  <script src="js/app.js?v=20261224_moon2"></script>
+  <!-- 3D 광장 파일(three.min.js, wish_plaza.js)은 광장에 들어갈 때 App.openWishPlaza가 받아 온다 -->
+  <script src="js/util.js"></script>
+  <script src="js/back_stack.js"></script>
+  <script src="js/lib/confetti.js"></script>
+  <script src="js/engine/manseryeok.bundle.js"></script>
+  <script src="js/data/gapja60.js"></script>
+  <script src="js/data/sinsal.js"></script>
+  <script src="js/data/tarot.js"></script>
+  <script src="js/data/dreams.js"></script>
+  <script src="js/data/moods.js"></script>
+  <script src="js/data/wishes.js"></script>
+  <script src="js/engine/calendar.js"></script>
+  <script src="js/engine/saju.js"></script>
+  <script src="js/engine/fortune.js"></script>
+  <script src="js/app.js"></script>
 
 </body>
 </html>
