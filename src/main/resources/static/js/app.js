@@ -1624,7 +1624,7 @@ const App = {
             <div class="p-3 rounded-xl bg-night-800 border border-line flex items-center justify-between gap-3">
               <div>
                 <span class="font-extrabold text-moon">${escapeHtml(s.name)} (${s.birth_year}.${s.birth_month}.${s.birth_day})</span>
-                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-night-600 text-moon font-bold text-xs">${escapeHtml(s.ilju_name)} · ${escapeHtml(s.zodiac_animal)}</span>
+                <span class="block mt-0.5 text-xs font-bold text-glow">${escapeHtml(s.ilju_name)} · ${escapeHtml(s.zodiac_animal)}</span>
                 <div class="text-xs text-mist mt-0.5">
                   4주: ${escapeHtml(`${s.year_cheongan}${s.year_jiji}년 ${s.month_cheongan}${s.month_jiji}월 ${s.day_cheongan}${s.day_jiji}일 ${s.time_cheongan ? `${s.time_cheongan}${s.time_jiji}시` : "시간 모름"} · 체질: ${s.strength_status || "-"} (용신: ${s.yongsin || "-"})`)}
                 </div>
