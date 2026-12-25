@@ -134,6 +134,9 @@ const App = {
   latestSmsLoginId: null,
 
   init() {
+    // 사파리와 파이어폭스는 다시 연 화면에 적던 내용을 이보다 먼저 되살려 놓는다
+    const refilled = [...document.querySelectorAll("input")].some((el) => (
+      el.matches("[type=checkbox], [type=radio]") ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
     this.populateDateSelects();
     this.initRealtimeBanner();
     this.initTarotDeck();
@@ -148,6 +151,20 @@ const App = {
 
     // 초기 수호동물 설정
     this.currentMascot = ZODIAC_MASCOTS["진"] || Object.values(ZODIAC_MASCOTS)[0];
+
+    this.blankForm = refilled ? null : this.formState();
+    if (SiteVersion.takeNext() === "plaza") this.openWishPlaza();
+    SiteVersion.watch(() => this.isUntouched());
+  },
+
+  /** 새로 고쳐도 잃을 것이 없는지: 첫 화면에 있고 적은 내용, 본 풀이, 뽑은 카드, 나눈 대화가 없다. except는 열려 있어도 되는 것의 이름 */
+  isUntouched(except) {
+    return BackStack.layers.every((layer) => layer.name === except) && this.formState() === this.blankForm
+      && !this.userSaju && !this.tarotPickedCards.length && !this.aiChatHistory.length;
+  },
+
+  formState() {
+    return JSON.stringify([...document.querySelectorAll("input, select, textarea")].map((el) => [el.value, el.checked]));
   },
 
   // ==========================================================================
@@ -546,17 +563,16 @@ const App = {
   },
 
   initRealtimeBanner() {
-    const now = new Date();
-    const m = now.getMonth() + 1;
-    const d = now.getDate();
-
     this.updateSijinTicker();
-    if (!this.sijinTimer) this.sijinTimer = setInterval(() => this.updateSijinTicker(), 60000);
+    if (this.sijinTimer) return;
+    this.sijinTimer = setInterval(() => this.keepToday(), 60000);
+    document.addEventListener("visibilitychange", () => this.keepToday());
+  },
 
-    const todayDateTitle = document.getElementById("dailyDateTitle");
-    if (todayDateTitle) {
-      todayDateTitle.textContent = `${m}월 ${d}일`;
-    }
+  /** 화면을 열어 둔 채 자정을 넘기면 달 안의 날짜와 일진도 오늘 것으로 바꾼다 */
+  keepToday() {
+    this.updateSijinTicker();
+    if (this.moonDate !== this.localDateString()) this.renderMoon(this.currentMode);
   },
 
   updateSijinTicker() {
@@ -742,6 +758,7 @@ const App = {
     const now = new Date();
     const [y, m, d] = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
     const names = { saju: "사주", tarot: "타로", dream: "꿈", mood: "마음" };
+    this.moonDate = this.localDateString();
     const lunar = window.CalendarEngine.solarToLunar(y, m, d);
     const set = (id, text) => {
       const el = document.getElementById(id);
@@ -1098,6 +1115,7 @@ const App = {
     // 오늘의 운세 점수
     document.getElementById("resTotalScore").textContent = f.totalScore;
     document.getElementById("dailyUserName").textContent = s.userInfo.name;
+    document.getElementById("dailyDateTitle").textContent = f.dateString.replace(/^\d+년 /, "");
 
     // "내 사주가 좋은 이유 3가지"
     const blessingContainer = document.getElementById("blessingContainer");
@@ -4338,12 +4356,18 @@ ${window.location.origin}/`;
     BackStack.open("plaza", () => this.isPlazaOpening || Boolean(window.WishPlaza && window.WishPlaza.isRunning), () => this.closeWishPlaza());
     const loading = document.getElementById("plazaLoading");
     const progress = (done) => { document.getElementById("plazaLoadingBar").value = done; };
+    // 사이트를 열어 둔 사이에 새 버전이 나왔으면 화면을 새로 연 뒤 새 광장으로 들어간다. 하던 일이 있으면 먼저 묻는다
+    const mayRenew = async () => current() && (this.isUntouched("plaza") || await ask({
+      title: "사이트가 새로워졌습니다",
+      text: "새 광장에 들어가려면 화면을 새로 열어야 합니다. 보던 풀이와 적어 둔 내용은 사라집니다.",
+      ok: "새로 열기",
+      cancel: "나중에"
+    }));
     try {
-      if (!window.WishPlaza || !window.WishPlaza.scene) {
-        progress(0);
-        loading.classList.remove("hidden");
-        await this.loadPlazaFiles();
-      }
+      progress(0);
+      loading.classList.remove("hidden");
+      if (await SiteVersion.catchUp(mayRenew, "plaza")) return;
+      if (!window.WishPlaza || !window.WishPlaza.scene) await this.loadPlazaFiles();
       await window.WishPlaza.init("wishPlazaSection", progress);
       if (!current()) return; // 기다리는 동안 뒤로 가기를 눌렀다
       window.WishPlaza.start();
@@ -4351,9 +4375,9 @@ ${window.location.origin}/`;
       window.WishPlaza.showToast((touch ? "아래 방향 버튼으로" : "W A S D나 방향키로") + " 광장을 거닐고, 연등을 눌러 소원을 읽어보세요");
     } catch (e) {
       console.error("연등광장을 열지 못했습니다:", e);
-      if (!current()) return;
+      if (await SiteVersion.catchUp(mayRenew, "plaza") || !current()) return; // 잠든 서버가 새 버전으로 깨어나 파일이 섞였을 수 있다
       if (window.WishPlaza && !this.canUse3D()) this.explainNo3D();
-      else ask({ title: "광장을 불러오지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." });
+      else ask({ title: "광장을 불러오지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요. 그래도 열리지 않으면 화면을 새로고침해 주세요." });
     } finally {
       if (turn === this.plazaTurn) {
         this.isPlazaOpening = false;
@@ -4376,7 +4400,7 @@ ${window.location.origin}/`;
   plazaFilesRun: 0, // 차례대로 실행을 마친 3D 파일 수
   plazaFilesLoading: null,
 
-  /** 3D 파일(압축해서 약 280KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
+  /** 3D 파일(압축해서 약 290KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
   loadPlazaFiles() {
     const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/wish_plaza"].map((name) => `js/${name}.js${FILE_VERSION}`);
     const add = (tag, props) => document.head.appendChild(Object.assign(document.createElement(tag), props));

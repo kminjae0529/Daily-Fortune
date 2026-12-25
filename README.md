@@ -63,7 +63,7 @@
 - **설치 없는 3D**: 그림이나 3D 모델 파일 없이 코드로 지은 한국 산사가 브라우저에서 바로 열립니다. 폰에서는 화면 버튼으로 걷고, 느린 기기에서는 화질을 스스로 낮춥니다.
 - **폰과 PC 모두**: 폰은 아래 고정 메뉴, PC는 위 메뉴로 바뀝니다. 폰의 뒤로 가기는 열린 창을 닫거나 이전 화면으로 돌아갑니다.
 - **가벼운 첫 화면**: 글꼴을 빼면 처음에는 약 210KB만 받고, 3D 파일(약 290KB)은 연등광장에 들어갈 때 받습니다.
-- **자동 테스트**: 만세력 계산과 개인정보 보호 규칙을 테스트 137개로 지키고, GitHub에 올릴 때마다 자동으로 돌립니다.
+- **자동 테스트**: 만세력 계산과 개인정보 보호 규칙을 테스트 145개로 지키고, GitHub에 올릴 때마다 자동으로 돌립니다.
 
 ### ⚡ 빠른 실행
 
@@ -222,7 +222,7 @@ flowchart LR
 | 화면 | HTML · CSS · JavaScript (프레임워크 없음) | ES6+ | 한 페이지 화면, 미리 만들어 둔 Tailwind CSS 3.4와 직접 쓴 `style.css` |
 | 3D · 소리 | Three.js · Web Audio API | r128 · 브라우저 내장 | 연등광장 |
 | 글꼴 · 아이콘 | 고운바탕, IBM Plex Sans KR · [Lucide](https://lucide.dev) | 웹 글꼴 · 화면에 넣은 SVG | 화면 디자인. 글꼴을 받지 못하면 기기의 글꼴로 보입니다 |
-| 테스트 | JUnit 6 + MockMvc · Node.js 테스트 러너 | | 서버 규칙 120개, 만세력 계산과 화면 동작 17개 |
+| 테스트 | JUnit 6 + MockMvc · Node.js 테스트 러너 | | 서버 규칙 121개, 만세력 계산과 화면 동작 24개 |
 | 배포 | Docker · Render · GitHub Actions | | `Dockerfile`, `render.yaml`, 올릴 때마다 자동 테스트 |
 
 ---
@@ -270,6 +270,7 @@ flowchart LR
 | 도배 막기 | `security/RateLimiter`, `security/PublicTextFilter` | 사람과 인터넷 주소마다 횟수를 세고, 광고와 욕설을 거릅니다. "병신년", "시발점"처럼 글자만 겹치는 평범한 말은 막지 않습니다 |
 | 폰의 뒤로 가기 | `back_stack.js` | 열린 창과 지나온 화면만큼 브라우저 기록을 쌓아 두었다가, 위에 있는 것부터 닫습니다 |
 | 가벼운 첫 화면 | `config/WebConfig`, `config/StaticFiles` | 파일을 압축해 보내고, 내용으로 만든 버전을 주소에 붙여 오래 기억시킵니다. 내용이 바뀌면 주소도 바뀌므로 옛 파일이 남지 않습니다 |
+| 열어 둔 화면 | `site_version.js` | 사이트를 열어 둔 사이에 새로 배포되면 알아챕니다. 아무것도 하지 않은 첫 화면은 저절로 새 화면으로 바꾸고, 하던 일이 있으면 그대로 두었다가 연등광장에 들어갈 때 묻습니다 |
 | AI 도사 | `AiCounselorService` | 질문의 낱말로 아홉 갈래를 나누고, 사주·용신·오늘의 점수를 넣어 답을 만듭니다 |
 
 ---
@@ -611,13 +612,14 @@ Daily-Fortune/
     │           └── js/
     │               ├── app.js           # 화면과 메뉴, 저장, 내보내기
     │               ├── back_stack.js    # 폰의 뒤로 가기
+    │               ├── site_version.js  # 열어 둔 화면을 새 버전으로 바꾸기
     │               ├── util.js          # 글자 이스케이프, 묻는 창, 소원 번호
     │               ├── data/            # 60갑자 · 신살 · 타로 · 꿈 · 마음 · 예시 소원
     │               ├── engine/          # 만세력 · 사주 · 오늘의 운세 · 연등광장(wish_plaza, plaza_*)
     │               └── lib/             # three.min.js, confetti.js
     └── test/
         ├── java/com/chunmyung/saju/     # 서버 테스트
-        └── js/                          # 만세력 계산, 화면 안전, 뒤로 가기 테스트
+        └── js/                          # 만세력 계산, 화면 안전, 뒤로 가기, 새 버전 알아채기 테스트
 ```
 
 ---
@@ -721,6 +723,7 @@ MySQL 8이나 MySQL과 호환되는 DB([TiDB Cloud](https://tidbcloud.com) 무�
 - 쓰지 않기로 한 500원 결제 기능과 안내를 모두 지웠습니다. 풀이는 전부 무료입니다. ([#5](https://github.com/kminjae0529/Daily-Fortune/pull/5))
 - 보관함의 일주와 수호동물 이름표가 폰에서 두 줄로 깨져 보이던 문제를 고쳤습니다. ([#6](https://github.com/kminjae0529/Daily-Fortune/pull/6))
 - 연등광장을 실제 한국 산사의 겨울밤 모습으로 새로 지었습니다. 단청을 올린 대웅전과 불단, 오색 연등, 걷고 절하는 사람, 젖은 땅과 쌓이는 눈까지 바뀌었습니다. ([#7](https://github.com/kminjae0529/Daily-Fortune/pull/7))
+- 사이트를 열어 둔 사이에 새로 배포되면 예전 연등광장이 나오거나 광장이 열리지 않던 문제를 고쳤습니다. 자정을 넘긴 화면의 날짜와 일진도 그날 것으로 바뀝니다. ([#9](https://github.com/kminjae0529/Daily-Fortune/pull/9))
 
 ### 알려진 한계
 

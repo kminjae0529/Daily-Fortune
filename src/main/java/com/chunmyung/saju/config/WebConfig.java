@@ -46,7 +46,8 @@ public class WebConfig implements WebMvcConfigurer {
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         StaticFiles files = new StaticFiles();
         for (String folder : List.of("js/", "css/")) {
-            serve(registry, files, folder, CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable(), "/" + folder + "**");
+            serve(registry, files, folder, CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable(), "/" + folder + "**")
+                    .resourceChain(false).addTransformer(files::keepOnlyMatching);
         }
         serve(registry, files, "", CacheControl.maxAge(Duration.ofDays(7)).cachePublic(), "/*.png", "/*.svg", "/*.ico");
         serve(registry, files, "", CacheControl.noCache(), "/**").resourceChain(true).addTransformer(files);
