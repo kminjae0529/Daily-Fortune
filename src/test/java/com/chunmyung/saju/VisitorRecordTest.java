@@ -215,6 +215,16 @@ class VisitorRecordTest {
         }
     }
 
+    /** 카드를 뒤집는 순간 그림이 떠야 하므로, 한 번 받은 카드 그림은 일주일 동안 다시 받지 않게 한다 */
+    @Test
+    void tarotPicturesAreKeptForAWeek() throws Exception {
+        for (String file : List.of("/tarot/00.webp", "/tarot/21.webp", "/tarot/back.svg")) {
+            mvc.perform(get(file)).andExpect(status().isOk())
+                    .andExpect(content().contentType(file.endsWith("svg") ? "image/svg+xml" : "image/webp"))
+                    .andExpect(header().string("Cache-Control", containsString("max-age=604800")));
+        }
+    }
+
     private int count(String table, String owner) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE owner_key = ?", Integer.class, owner);
     }

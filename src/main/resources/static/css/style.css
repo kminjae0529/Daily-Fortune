@@ -41,7 +41,7 @@ h1, h2, h3, h4, h5, .brand, .tile strong { font-family: var(--serif) !important;
 
 button, summary, select, label.check { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
-dialog:focus-visible { outline: none; }
+dialog:focus-visible, #heroTitle:focus-visible { outline: none; }
 .ic { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* --------------------------------------------------------------- 머리와 메뉴 */
@@ -101,7 +101,7 @@ dialog:focus-visible { outline: none; }
 #inputSection:not([data-view="daily"]) .moon-box { height: 338px; padding-top: 70px; }
 #inputSection:not([data-view="daily"]) .moon { width: 132px; height: 132px; }
 
-#heroTitle { white-space: pre-line; font-size: 29px; line-height: 1.35; }
+#heroTitle { scroll-margin-top: 20px; white-space: pre-line; font-size: 29px; line-height: 1.35; }
 #heroSubtitle { margin: 4px 0 22px; color: var(--mist); }
 
 /* --------------------------------------------------------------- 입력 */
@@ -320,21 +320,54 @@ label.setting { flex-wrap: nowrap; }
 textarea.field { height: auto; padding: 12px 16px; border-radius: 20px; line-height: 1.5; resize: vertical; }
 
 /* --------------------------------------------------------------- 타로 */
-.tarot-pickable-deck { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 8px 0; }
-.tarot-pickable-card, .tarot-slot-front {
-  border: 1px solid var(--glow);
-  background: radial-gradient(circle at 50% 50%, var(--moon) 0 14%, rgba(247, 241, 221, .16) 14.5% 24%, transparent 24.5%), #102f4a;
-}
-.tarot-pickable-card { aspect-ratio: 5 / 8; width: auto; border-radius: 10px; cursor: pointer; transition: transform .2s ease; }
-.tarot-pickable-card:hover { transform: translateY(-6px) !important; }
-.tarot-pickable-card.picked { opacity: .22; pointer-events: none; }
-.tarot-3slots-grid { display: grid; gap: 14px; }
-.tarot-slot-box { min-height: 290px; perspective: 1000px; }
-.tarot-slot-inner { position: relative; height: 290px; transition: transform .6s ease; transform-style: preserve-3d; }
-.tarot-slot-inner.flipped { transform: rotateY(180deg); }
-.tarot-slot-front, .tarot-slot-back { position: absolute; inset: 0; padding: 18px; border-radius: 20px; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; flex-direction: column; }
-.tarot-slot-front { align-items: center; justify-content: space-between; }
-.tarot-slot-back { transform: rotateY(180deg); justify-content: space-between; overflow-y: auto; text-align: left; background: var(--panel); }
+.tarot-card { display: block; width: 100%; height: auto; border-radius: 5.5% / 3.2%; background: #1a3557; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+
+.tarot-tray { display: grid; grid-template-columns: min(46%, 158px) minmax(0, 1fr); align-items: center; gap: 14px; padding: 16px; border-radius: 22px; background: var(--panel); }
+.tarot-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 14px; color: var(--mist); text-align: center; }
+.tarot-slots button, .tarot-empty { position: relative; z-index: 2; display: block; width: 100%; margin-bottom: 4px; }
+.tarot-empty { aspect-ratio: 400 / 686; border: 1px dashed var(--field-line); border-radius: 5.5% / 3.2%; }
+.tarot-guide { scroll-margin: 40px 0; line-height: 1.5; }
+.tarot-guide span { display: block; margin-top: 4px; font-size: 14px; color: var(--mist); }
+.tarot-guide .cta { padding: 0 8px; }
+
+/* 카드 한 장의 너비는 전체의 20%, 옆 카드와는 11.43%씩, 아랫줄과는 카드 높이의 62%씩 떨어진다 */
+.tarot-deck { position: relative; padding-bottom: 76.8%; }
+.tarot-deck button { position: absolute; left: calc(var(--x) * 11.43%); top: calc(var(--y) * 27.7%); width: 20%; transform: rotate(var(--tilt)); transition: transform .15s, filter .3s; touch-action: manipulation; }
+.tarot-deck button:focus-visible { z-index: 1; }
+.tarot-deck button:disabled { filter: brightness(.55); cursor: default; }
+.tarot-deck .picked { visibility: hidden; }
+
+.tarot-result:not(.hidden) { display: flex; flex-direction: column; gap: 22px; }
+.tarot-spread { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tarot-spread li { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; line-height: 1.4; }
+.tarot-spread li > span:first-child { font-size: 14px; color: var(--mist); }
+.tarot-flip { display: grid; width: 100%; perspective: 900px; }
+.tarot-flip > * { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .7s ease calc(var(--i) * .35s); }
+.tarot-flip img + img { transform: rotateY(-180deg); } /* 뒷면 */
+.tarot-result:not(.open) .tarot-flip img { transform: rotateY(180deg); }
+.tarot-result:not(.open) .tarot-flip img + img { transform: none; }
+/* 이름과 풀이는 카드가 뒤집힌 다음에 나타난다 */
+.tarot-spread b, .tarot-mood { transition: opacity .4s ease calc(var(--i) * .35s + .4s); }
+.tarot-result > :not(.tarot-spread) { transition: opacity .4s ease 1.2s; }
+.tarot-result:not(.open) .tarot-spread b, .tarot-result:not(.open) .tarot-mood, .tarot-result:not(.open) > :not(.tarot-spread) { opacity: 0; }
+.tarot-mood { margin-top: auto; padding: 2px 12px; border-radius: 14px; background: var(--panel-2); font-size: 14px; font-weight: 600; }
+.tarot-mood.good { background: #a5d8bd; color: #0b3b24; }
+.tarot-mood.turn { background: var(--glow); color: #57330a; }
+.tarot-mood.care { background: var(--peach); color: #6b1a10; }
+
+.paper.tarot-answer { grid-template-columns: 1fr; gap: 16px; }
+.tarot-answer h2 { margin-bottom: 8px; font-size: 24px; line-height: 1.4; text-wrap: balance; }
+.tarot-answer h3 { margin-bottom: 4px; font-size: 18px; }
+.tarot-answer > div + div { padding-top: 16px; border-top: 1px solid rgba(14, 42, 48, .2); }
+.tarot-result section > h2 { font-size: 21px; }
+.tarot-steps li { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: 16px; padding: 18px 0; }
+.tarot-steps li + li { border-top: 1px solid var(--line); }
+.tarot-steps h3 { margin-top: 2px; font-size: 19px; line-height: 1.4; }
+.tarot-steps span { font-size: 14px; color: var(--mist); }
+.tarot-steps b { color: var(--moon); font-weight: 700; }
+.tarot-steps p { margin-top: 8px; font-size: 16px; }
+
+#tarotCardImage { width: min(300px, 100%); margin: 0 auto; }
 
 /* --------------------------------------------------------------- 창과 대화 */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -378,7 +411,6 @@ dialog.custom-modal::backdrop { background: rgba(5, 18, 21, .78); }
   .pz-window { padding: 26px; }
   .scene-m { display: none; }
   .scene-d { display: block; }
-  .tarot-3slots-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .paper { grid-template-columns: 1fr 1fr; gap: 28px; padding: 28px; }
   .lucky { padding: 28px; }
   .lucky dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -406,7 +438,6 @@ dialog.custom-modal::backdrop { background: rgba(5, 18, 21, .78); }
   .ground { height: 34px; }
   .view-col { padding: 32px; border-radius: 28px; background: var(--night); }
   #heroTitle { font-size: 33px; }
-  .view-col .tarot-3slots-grid { grid-template-columns: 1fr; }
   .library { padding: 44px 0 40px; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.07fr); }
   .tile, .tile-plaza { grid-column: auto; min-height: 156px; }
@@ -416,6 +447,10 @@ dialog.custom-modal::backdrop { background: rgba(5, 18, 21, .78); }
 
 @media (min-width: 1500px) {
   .result-scene .scene-d use { translate: 0 60px; }
+}
+
+@media (hover: hover) {
+  .tarot-deck button:not(:disabled):hover { transform: translateY(-8%) rotate(var(--tilt)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

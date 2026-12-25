@@ -49,7 +49,9 @@ public class WebConfig implements WebMvcConfigurer {
             serve(registry, files, folder, CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable(), "/" + folder + "**")
                     .resourceChain(false).addTransformer(files::keepOnlyMatching);
         }
-        serve(registry, files, "", CacheControl.maxAge(Duration.ofDays(7)).cachePublic(), "/*.png", "/*.svg", "/*.ico");
+        CacheControl week = CacheControl.maxAge(Duration.ofDays(7)).cachePublic();
+        serve(registry, files, "", week, "/*.png", "/*.svg", "/*.ico");
+        serve(registry, files, "tarot/", week, "/tarot/**");
         serve(registry, files, "", CacheControl.noCache(), "/**").resourceChain(true).addTransformer(files);
     }
 
