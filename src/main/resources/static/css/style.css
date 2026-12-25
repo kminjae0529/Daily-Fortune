@@ -283,6 +283,10 @@ label.setting { flex-wrap: nowrap; }
 .pz-blessing strong { font-family: var(--serif); font-size: 21px; line-height: 1.5; }
 
 .plaza-loading:not(.hidden) { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--night); font-family: var(--serif); font-size: 19px; }
+.plaza-loading progress { width: 180px; height: 4px; margin-top: 10px; border: 0; border-radius: 2px; background: var(--panel); overflow: hidden; appearance: none; }
+.plaza-loading progress::-webkit-progress-bar { background: var(--panel); }
+.plaza-loading progress::-webkit-progress-value { background: var(--glow); transition: width .3s; }
+.plaza-loading progress::-moz-progress-bar { background: var(--glow); }
 .pz-box { padding: 22px; border-radius: 24px; background: var(--night); box-shadow: inset 0 0 0 1px var(--line); }
 .pz-wish { font-family: var(--serif); font-size: 19px; line-height: 1.65; }
 .pz-window { width: calc(100% - 24px); max-width: 34rem; max-height: 88dvh; margin: auto; padding: 20px; border: 0; border-radius: 24px; background: var(--night); box-shadow: 0 0 0 1px var(--line); color: var(--moon); overflow: auto; }
