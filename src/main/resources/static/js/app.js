@@ -1,6 +1,6 @@
 /**
  * Main Application Controller (월등재 - 오늘의 운세 · 사주 · 타로)
- * 12지신 수호동물 상호작용 & KASI 정통 만세력 & 3-Card 대화형 타로 시스템
+ * 12지신 수호동물 상호작용 & KASI 정통 만세력 & 타로 세 장
  */
 
 const ZODIAC_MASCOTS = {
@@ -118,10 +118,11 @@ const App = {
   partnerSaju: null,
   compatResult: null,
 
-  // 3-Card 타로 시스템 상태
+  // 타로
   tarotCategory: "love", // 'love', 'career', 'money', 'mind'
-  tarotDeckCards: [], // 펼쳐진 12장의 카드
-  tarotPickedCards: [], // 사용자가 선택한 3장 [{ deckIdx, card }]
+  tarotDeckCards: [], // 섞어서 뒤집어 놓은 22장
+  tarotPickedCards: [], // 고른 카드 [{ deckIdx, card }]. 차례대로 과거, 현재, 미래
+  isTarotRevealed: false, // 세 장을 뒤집어 풀이를 보고 있는지
 
   // 12지신 수호동물 상태
   currentMascot: null,
@@ -134,9 +135,12 @@ const App = {
   latestSmsLoginId: null,
 
   init() {
+    // 사파리와 파이어폭스는 다시 연 화면에 적던 내용을 이보다 먼저 되살려 놓는다
+    const refilled = [...document.querySelectorAll("input")].some((el) => (
+      el.matches("[type=checkbox], [type=radio]") ? el.checked !== el.defaultChecked : el.value !== el.defaultValue));
     this.populateDateSelects();
     this.initRealtimeBanner();
-    this.initTarotDeck();
+    this.resetTarotSpread();
     this.renderDreamList();
     this.renderMoodPrescription();
     this.initCommunityWishes();
@@ -148,6 +152,20 @@ const App = {
 
     // 초기 수호동물 설정
     this.currentMascot = ZODIAC_MASCOTS["진"] || Object.values(ZODIAC_MASCOTS)[0];
+
+    this.blankForm = refilled ? null : this.formState();
+    if (SiteVersion.takeNext() === "plaza") this.openWishPlaza();
+    SiteVersion.watch(() => this.isUntouched());
+  },
+
+  /** 새로 고쳐도 잃을 것이 없는지: 첫 화면에 있고 적은 내용, 본 풀이, 뽑은 카드, 나눈 대화가 없다. except는 열려 있어도 되는 것의 이름 */
+  isUntouched(except) {
+    return BackStack.layers.every((layer) => layer.name === except) && this.formState() === this.blankForm
+      && !this.userSaju && !this.tarotPickedCards.length && !this.aiChatHistory.length;
+  },
+
+  formState() {
+    return JSON.stringify([...document.querySelectorAll("input, select, textarea")].map((el) => [el.value, el.checked]));
   },
 
   // ==========================================================================
@@ -546,17 +564,16 @@ const App = {
   },
 
   initRealtimeBanner() {
-    const now = new Date();
-    const m = now.getMonth() + 1;
-    const d = now.getDate();
-
     this.updateSijinTicker();
-    if (!this.sijinTimer) this.sijinTimer = setInterval(() => this.updateSijinTicker(), 60000);
+    if (this.sijinTimer) return;
+    this.sijinTimer = setInterval(() => this.keepToday(), 60000);
+    document.addEventListener("visibilitychange", () => this.keepToday());
+  },
 
-    const todayDateTitle = document.getElementById("dailyDateTitle");
-    if (todayDateTitle) {
-      todayDateTitle.textContent = `${m}월 ${d}일`;
-    }
+  /** 화면을 열어 둔 채 자정을 넘기면 달 안의 날짜와 일진도 오늘 것으로 바꾼다 */
+  keepToday() {
+    this.updateSijinTicker();
+    if (this.moonDate !== this.localDateString()) this.renderMoon(this.currentMode);
   },
 
   updateSijinTicker() {
@@ -742,6 +759,7 @@ const App = {
     const now = new Date();
     const [y, m, d] = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
     const names = { saju: "사주", tarot: "타로", dream: "꿈", mood: "마음" };
+    this.moonDate = this.localDateString();
     const lunar = window.CalendarEngine.solarToLunar(y, m, d);
     const set = (id, text) => {
       const el = document.getElementById(id);
@@ -789,17 +807,20 @@ const App = {
     const intro = {
       daily: ["달빛 아래 펼쳐보는\n오늘의 운세", "태어난 날을 알려주시면 바로 풀어드립니다."],
       saju: ["내가 태어난 순간의\n사주 풀이", "타고난 성향과 오행의 균형, 앞으로의 흐름을 살펴봅니다."],
-      tarot: ["마음을 비추는\n타로 세 장", "주제를 고르고, 끌리는 카드 세 장을 직접 골라보세요."],
       dream: ["간밤의 꿈,\n무슨 뜻일까요?", "기억나는 낱말로 찾아보고 길몽인지 확인해보세요."],
       mood: ["오늘 마음은\n어떤 날씨인가요?", "지금 기분을 고르면 어울리는 처방을 전해드립니다."]
     }[mode];
+    if (mode === "tarot") { // 카드를 고를 때와 풀이를 볼 때 제목이 달라서 renderTarot이 쓴다
+      if (keep) this.renderTarot();
+      else this.resetTarotSpread();
+      return;
+    }
     if (heroTitle) heroTitle.textContent = intro[0];
     if (heroSubtitle) heroSubtitle.textContent = intro[1];
 
     if (keep) return;
     if (mode === "dream") this.renderDreamList();
     else if (mode === "mood") this.selectMoodWeather(this.currentMoodKey || "sunny");
-    else if (mode === "tarot") this.resetTarotSpread();
   },
 
   setGanjiTime(hourVal) {
@@ -1098,6 +1119,7 @@ const App = {
     // 오늘의 운세 점수
     document.getElementById("resTotalScore").textContent = f.totalScore;
     document.getElementById("dailyUserName").textContent = s.userInfo.name;
+    document.getElementById("dailyDateTitle").textContent = f.dateString.replace(/^\d+년 /, "");
 
     // "내 사주가 좋은 이유 3가지"
     const blessingContainer = document.getElementById("blessingContainer");
@@ -2043,301 +2065,220 @@ const App = {
   },
 
   // ==========================================================================
-  // 🃏 3-Card 대화형 타로 시스템 (실제 타로 카드 리딩처럼 3장 직접 선택 및 종합 해석)
+  // 🃏 타로 세 장: 뒤집어 놓은 22장에서 세 장을 고르면 과거·현재·미래로 풀어준다
   // ==========================================================================
 
-  initTarotDeck() {
-    const allCards = window.TarotData || [];
-    if (allCards.length === 0) return;
-
-    // 전체 22장 중 12장을 무작위 셔플하여 펼침 덱 구성
-    const shuffled = [...allCards].sort(() => Math.random() - 0.5);
-    this.tarotDeckCards = shuffled.slice(0, 12);
+  /** 처음으로: 22장을 새로 섞어 뒤집어 놓는다 */
+  resetTarotSpread() {
+    this.tarotDeckCards = [...Tarot.CARDS];
+    for (let i = this.tarotDeckCards.length - 1; i > 0; i--) {
+      const k = Math.floor(Math.random() * (i + 1));
+      [this.tarotDeckCards[i], this.tarotDeckCards[k]] = [this.tarotDeckCards[k], this.tarotDeckCards[i]];
+    }
     this.tarotPickedCards = [];
+    this.isTarotRevealed = false;
+    this.renderTarot();
+  },
 
-    this.renderTarotDeck();
+  /** 풀이를 접고 카드를 다시 고른다 */
+  redrawTarot() {
+    this.resetTarotSpread();
+    BackStack.sync();
+    document.getElementById("heroTitle").scrollIntoView();
+  },
+
+  /** 뒤집어 본 세 장의 풀이. 아직 뒤집지 않았으면 null */
+  tarotReading() {
+    return this.isTarotRevealed ? Tarot.read(this.tarotPickedCards.map((p) => p.card), this.tarotCategory) : null;
+  },
+
+  setTarotCategory(topic) {
+    this.tarotCategory = topic;
+    this.renderTarot();
+  },
+
+  /** 카드 그림 한 장. src를 주지 않으면 뒷면 */
+  tarotImage(src = "tarot/back.svg") {
+    return `<img class="tarot-card" src="${src}" width="400" height="686" alt="">`;
+  },
+
+  renderTarot() {
+    const reading = this.tarotReading();
+    document.getElementById("tarotSpreadSection").classList.toggle("hidden", Boolean(reading));
+    document.getElementById("tarotRevealedSection").classList.toggle("hidden", !reading);
+    if (this.currentMode === "tarot") {
+      document.getElementById("heroTitle").textContent = reading ? `${reading.topic} 타로 결과` : "마음을 비추는\n타로 세 장";
+      document.getElementById("heroSubtitle").textContent = reading ? "카드를 누르면 크게 볼 수 있습니다." : "주제를 정하고, 마음이 끌리는 카드 세 장을 골라보세요.";
+    }
+    if (reading) this.renderTarotReading(reading);
+    else this.renderTarotDeck();
   },
 
   renderTarotDeck() {
-    const grid = document.getElementById("tarotDeckGrid");
-    if (!grid) return;
-    grid.innerHTML = "";
+    document.querySelectorAll('input[name="tarotTopic"]').forEach((el) => { el.checked = el.value === this.tarotCategory; });
+    // 손으로 펼친 것처럼 8장, 7장, 7장씩 겹쳐 놓고 조금씩 기울인다
+    const at = (i) => (i < 8 ? [i, 0] : [(i - 8) % 7 + 0.5, 1 + Math.floor((i - 8) / 7)]);
+    document.getElementById("tarotDeckGrid").innerHTML = this.tarotDeckCards.map((card, i) => {
+      const [x, y] = at(i);
+      return `<button type="button" id="pickCard-${i}" style="--x:${x};--y:${y};--tilt:${(i * 5 % 7 - 3) * 0.5}deg" onclick="App.pick3CardTarot(${i})" aria-label="${i + 1}번째 카드">${this.tarotImage()}</button>`;
+    }).join("");
+    this.renderTarotPicks();
+  },
 
-    this.tarotDeckCards.forEach((card, idx) => {
-      const cardEl = document.createElement("div");
-      cardEl.className = "tarot-pickable-card";
-      cardEl.id = `pickCard-${idx}`;
-      cardEl.setAttribute("onclick", `App.pick3CardTarot(${idx}, event)`);
-      cardEl.innerHTML = `
-        <div class="tarot-card-seal"></div>
-        <div class="tarot-card-pattern"></div>
-        <span class="tarot-card-number">${idx + 1}</span>
-      `;
-      grid.appendChild(cardEl);
+  /** 고른 카드 자리와 다음에 할 일 */
+  renderTarotPicks() {
+    const picked = this.tarotPickedCards;
+    const isFull = picked.length === 3;
+    this.tarotDeckCards.forEach((card, i) => {
+      const el = document.getElementById(`pickCard-${i}`);
+      el.classList.toggle("picked", picked.some((p) => p.deckIdx === i));
+      el.disabled = isFull;
     });
-
-    this.updateTarotPickStateUI();
+    document.getElementById("tarotSlots").innerHTML = Tarot.POSITIONS.map(([name], i) => `
+      <div>${picked[i]
+        ? `<button type="button" onclick="App.unpickTarot(${i})" aria-label="${name} 카드 다시 고르기">${this.tarotImage()}</button>`
+        : `<span class="tarot-empty"></span>`}${name}</div>`).join("");
+    const [name, about] = Tarot.POSITIONS[picked.length] || [];
+    document.getElementById("tarotGuide").innerHTML = isFull
+      ? `<button type="button" class="cta" onclick="App.reveal3CardReading()">세 장 뒤집기</button>`
+      : `<b>${["첫 번째", "두 번째", "마지막"][picked.length]} 카드를 골라주세요</b><span>${about}을 보여주는 ${name} 카드입니다</span>`;
   },
 
-  setTarotCategory(cat) {
-    this.tarotCategory = cat;
-    const cats = ["love", "career", "money", "mind"];
-    const catLabels = {
-      love: "💖 연애 & 사랑",
-      career: "💼 진로 & 이직",
-      money: "💰 금전 & 사업",
-      mind: "🕊️ 마음 치유 & 조언"
-    };
+  pick3CardTarot(i) {
+    const picked = this.tarotPickedCards;
+    if (picked.length === 3 || picked.some((p) => p.deckIdx === i)) return;
+    const el = document.getElementById(`pickCard-${i}`);
+    const from = el.getBoundingClientRect();
+    const byKeyboard = document.activeElement === el;
+    picked.push({ deckIdx: i, card: this.tarotDeckCards[i] });
+    new Image().src = this.tarotDeckCards[i].image; // 뒤집을 때 바로 보이도록 미리 받는다
+    this.renderTarotPicks();
 
-    cats.forEach(c => {
-      const btn = document.getElementById(`tarotCat-${c}`);
-      if (btn) {
-        if (c === cat) {
-          btn.className = "px-3.5 py-1.5 rounded-full font-bold bg-lamp text-ink border border-lamp transition";
-        } else {
-          btn.className = "px-3.5 py-1.5 rounded-full font-bold bg-night-800 text-moon hover:bg-night-600 border border-line transition";
-        }
-      }
-    });
-
-    // 카테고리가 바뀌면 기존에 뽑았던 카드를 초기화하고 덱을 새로 셔플하여 다시 3장을 뽑게 함
-    this.resetTarotSpread();
-
-    const promptText = document.getElementById("tarotPickPromptText");
-    if (promptText) {
-      promptText.textContent = `👇 [${catLabels[cat] || "새로운 고민"}] 주제로 카드가 새로 셔플되었습니다! 카드를 3장 다시 골라주세요 (0/3)`;
-      promptText.className = "text-xs font-bold text-peach animate-pulse";
+    // 고른 카드가 펼쳐 놓은 자리에서 고른 자리로 옮겨 간다
+    const slot = document.querySelectorAll("#tarotSlots button")[picked.length - 1];
+    const to = slot.getBoundingClientRect();
+    if (slot.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      slot.animate([
+        { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
+        { transformOrigin: "0 0", transform: "none" }
+      ], { duration: 420, easing: "cubic-bezier(.2, .7, .3, 1)" });
     }
+    // 카드를 고르느라 아래로 내려와 있으면 뒤집는 단추가 보이게 올라간다
+    if (picked.length === 3) document.getElementById("tarotGuide").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // 고른 카드는 자리에서 사라지므로, 키보드로 고르던 사람은 다음 카드로 옮겨준다
+    if (byKeyboard) this.focusNextTarot(`#pickCard-${i} ~ button:not(.picked)`);
   },
 
-  pick3CardTarot(deckIdx, e) {
-    if (this.tarotPickedCards.length >= 3) return;
-    const cardEl = document.getElementById(`pickCard-${deckIdx}`);
-    if (cardEl && cardEl.classList.contains("picked")) return;
-
-    const card = this.tarotDeckCards[deckIdx];
-    if (!card) return;
-
-    this.tarotPickedCards.push({ deckIdx, card });
-    if (cardEl) {
-      cardEl.classList.add("picked");
-    }
-
-    const clientX = (e && e.clientX) ? e.clientX : (window.innerWidth / 2);
-    const clientY = (e && e.clientY) ? e.clientY : (window.innerHeight / 2);
-    this.spawnMascotParticles(clientX, clientY);
-
-    this.updateTarotPickStateUI();
+  unpickTarot(slot) {
+    this.tarotPickedCards.splice(slot, 1);
+    this.renderTarotPicks();
+    this.focusNextTarot();
   },
 
-  updateTarotPickStateUI() {
-    const countBadge = document.getElementById("tarotPickCountBadge");
-    const count = this.tarotPickedCards.length;
-    if (countBadge) {
-      countBadge.textContent = `${count} / 3장 선택됨`;
-    }
-
-    const slotNames = ["과거 / 원인", "현재 / 조언", "미래 / 결말"];
-    for (let i = 0; i < 3; i++) {
-      const previewEl = document.getElementById(`slotPreview-${i}`);
-      if (previewEl) {
-        if (i < count) {
-          const picked = this.tarotPickedCards[i].card;
-          const shortName = picked.nameKr ? picked.nameKr.split(" (")[0] : picked.name;
-          previewEl.className = "p-2 rounded-xl bg-moon text-ink text-center text-xs font-bold py-3 border border-moon transition animate-scale-pop";
-          previewEl.innerHTML = `✓ ${slotNames[i]}<br><span class="text-xs font-extrabold opacity-95">${shortName}</span>`;
-        } else {
-          previewEl.className = "p-2 rounded-xl bg-night-800 border border-dashed border-line text-center text-xs font-bold text-mist py-3";
-          previewEl.innerHTML = `${i + 1}. ${slotNames[i]}`;
-        }
-      }
-    }
-
-    const promptText = document.getElementById("tarotPickPromptText");
-    const actionBox = document.getElementById("tarotRevealActionBox");
-
-    if (count === 3) {
-      if (promptText) {
-        promptText.textContent = "✨ 3장의 카드를 모두 골랐습니다! 아래 버튼을 눌러 종합 타로 해석을 확인하세요.";
-        promptText.className = "text-xs font-black text-moon";
-      }
-      if (actionBox) actionBox.classList.remove("hidden");
-    } else {
-      if (promptText) {
-        promptText.textContent = `👇 마음을 가다듬고, 끌리는 카드를 ${3 - count}장 더 골라주세요 (${count}/3)`;
-        promptText.className = "text-xs font-bold text-glow animate-pulse";
-      }
-      if (actionBox) actionBox.classList.add("hidden");
-    }
+  focusNextTarot(next) {
+    const el = document.querySelector("#tarotGuide .cta") || (next && document.querySelector(next)) || document.querySelector("#tarotDeckGrid button:not(.picked)");
+    el.focus({ preventScroll: true });
   },
 
-  reveal3CardReading() {
+  async reveal3CardReading() {
     if (this.tarotPickedCards.length < 3) return;
-
-    const spreadSec = document.getElementById("tarotSpreadSection");
-    const revealSec = document.getElementById("tarotRevealedSection");
-    if (spreadSec) spreadSec.classList.add("hidden");
-    if (revealSec) revealSec.classList.remove("hidden");
-
-    this.populateRevealedTarotCards();
+    this.isTarotRevealed = true;
+    this.renderTarot();
+    BackStack.open("tarot:reading", () => this.isTarotRevealed && this.trail.some((s) => s.mode === "tarot"), () => this.redrawTarot());
     this.saveTarotReadingToDb();
 
-    // 3장의 카드 순차적 3D 플립 애니메이션
-    for (let i = 0; i < 3; i++) {
-      const inner = document.getElementById(`slotInner-${i}`);
-      if (inner) {
-        inner.classList.remove("flipped");
-        setTimeout(() => {
-          inner.classList.add("flipped");
-        }, 150 + i * 220);
-      }
-    }
+    // 뒷면을 먼저 보여주고, 그림이 다 오면(늦어도 2초 안에) 한 장씩 뒤집는다
+    const box = document.getElementById("tarotRevealedSection");
+    box.classList.remove("open");
+    const title = document.getElementById("heroTitle");
+    title.focus({ preventScroll: true }); // 화면을 읽어주는 기기가 결과부터 읽게 한다
+    title.scrollIntoView();
+    const images = [...box.querySelectorAll(".tarot-flip img")].map((img) => img.decode().catch(() => {}));
+    await Promise.race([Promise.all(images), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    box.classList.add("open");
+  },
 
-    if (window.confetti) {
-      try {
-        window.confetti({ particleCount: 50, spread: 70, origin: { y: 0.6 } });
-      } catch (e) {}
-    }
+  renderTarotReading(reading) {
+    const box = document.getElementById("tarotRevealedSection");
+    box.classList.add("open");
+    box.innerHTML = `
+      <ol class="tarot-spread">${reading.cards.map((card, i) => `
+        <li style="--i:${i}">
+          <span>${card.position}</span>
+          <button type="button" class="tarot-flip" onclick="App.openTarotCard(${card.id})" aria-label="${card.nameKr} 카드 크게 보기">
+            ${this.tarotImage(card.image)}
+            ${this.tarotImage()}
+          </button>
+          <b>${card.nameKr}</b>
+          <span class="tarot-mood ${card.mood}">${card.moodName}</span>
+        </li>`).join("")}
+      </ol>
+      ${this.tarotAnswer(reading)}
+      <section>
+        <h2>한 장씩 풀이</h2>
+        ${this.tarotSteps(reading)}
+      </section>
+      <button type="button" class="btn-line" onclick="App.redrawTarot()">다시 뽑기</button>`;
+  },
+
+  /** 세 장을 합친 결론. 내보내기 미리보기에서도 쓴다 */
+  tarotAnswer(reading) {
+    return `
+      <section class="paper tarot-answer">
+        <div>
+          <h2>${reading.headline}</h2>
+          <p>${reading.flow}</p>
+        </div>
+        <div>
+          <h3>이렇게 해보세요</h3>
+          <p>${reading.todo}</p>
+        </div>
+      </section>`;
+  },
+
+  /** 카드마다 무슨 뜻인지. 내보내기 미리보기에서도 쓴다 */
+  tarotSteps(reading) {
+    return `<ol class="tarot-steps">${reading.cards.map((card) => `
+      <li>
+        <button type="button" onclick="App.openTarotCard(${card.id})" aria-label="${card.nameKr} 카드 크게 보기">${this.tarotImage(card.image)}</button>
+        <div>
+          <span><b>${card.position}</b> ${card.about}</span>
+          <h3>${card.nameKr}</h3>
+          <span>${card.means}의 카드입니다. ${card.note || ""}</span>
+          <p>${card.text}</p>
+        </div>
+      </li>`).join("")}
+    </ol>`;
+  },
+
+  /** 카드 그림을 크게 보고, 그림이 무엇을 뜻하는지 읽는다 */
+  openTarotCard(id) {
+    const card = Tarot.CARDS[id];
+    document.getElementById("tarotCardName").textContent = `${card.nameKr} (${card.nameEn})`;
+    document.getElementById("tarotCardImage").src = card.image;
+    document.getElementById("tarotCardStory").textContent = `${card.picture} ${card.note || ""}`;
+    openDialog(document.getElementById("tarotCardDialog"));
   },
 
   async saveTarotReadingToDb() {
+    const { topic, headline, flow, todo, cards } = this.tarotReading();
+    const now = cards[1];
     try {
-      if (this.tarotPickedCards.length < 3) return;
-      const c2 = this.tarotPickedCards[1].card;
-      const cat = this.tarotCategory || "love";
-      const payload = {
-        userId: null,
-        cardNumber: typeof c2.id === "number" ? c2.id : 0,
-        cardNameKr: String(c2.nameKr || c2.name || "타로 카드").slice(0, 48),
-        cardNameEn: String(c2.nameEn || cat.toUpperCase()).slice(0, 48),
-        isReversed: false,
-        keyword: String(Array.isArray(c2.keywords) ? c2.keywords.join(", ") : (c2.keyword || "타로 3장 리딩")).slice(0, 95),
-        interpretation: c2.summary || "3-Card 타로 점괘",
-        advice: c2.generalAdvice || c2.loveAdvice || "현실을 직시하고 실천하세요."
-      };
       await fetch("/api/tarot/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          cardNumber: now.id,
+          cardNameKr: now.nameKr,
+          cardNameEn: now.nameEn,
+          keyword: `${topic}: ${cards.map((card) => card.nameKr).join(", ")}`,
+          interpretation: [headline, flow, ...cards.map((card) => `${card.position} ${card.nameKr}: ${card.text}`)].join("\n"),
+          advice: todo
+        })
       });
     } catch (e) {
-      console.warn("타로 DB 저장 알림:", e);
+      console.warn("타로 풀이를 저장하지 못했습니다:", e);
     }
-  },
-
-  populateRevealedTarotCards() {
-    if (this.tarotPickedCards.length < 3) return;
-    const cat = this.tarotCategory || "love";
-
-    const getAdviceByCat = (card, positionIdx) => {
-      let baseText = "";
-      if (cat === "love") baseText = card.loveAdvice || card.generalAdvice;
-      else if (cat === "career") baseText = card.careerAdvice || card.generalAdvice;
-      else if (cat === "money") baseText = card.moneyAdvice || card.generalAdvice;
-      else baseText = card.mindAdvice || card.generalAdvice;
-
-      if (positionIdx === 0) {
-        // 과거 / 원인
-        return `${card.realityCheck || ""} ${card.summary || ""}`.trim();
-      } else if (positionIdx === 1) {
-        // 현재 / 조언
-        return baseText;
-      } else {
-        // 미래 / 결말
-        if (card.nature === "harsh") {
-          return `⚠️ [파국·단절의 경고] ${baseText}`;
-        } else if (card.nature === "warning") {
-          return `⚠️ [정체·기만의 주의] ${baseText}`;
-        } else if (card.nature === "caution") {
-          return `⚖️ [조건부 결말] 리스크를 냉정히 통제하지 못하면 실패합니다. ${baseText}`;
-        } else {
-          return `✨ [성취의 길] 안일함을 버리고 현재의 뼈아픈 대가를 치렀을 때만 도달합니다. ${baseText}`;
-        }
-      }
-    };
-
-    const cards = this.tarotPickedCards.map(p => p.card);
-
-    for (let i = 0; i < 3; i++) {
-      const c = cards[i];
-      const nameEl = document.getElementById(`cardName-${i}`);
-      const sumEl = document.getElementById(`cardSummary-${i}`);
-      const advEl = document.getElementById(`cardAdv-${i}`);
-
-      if (nameEl) nameEl.textContent = c.nameKr;
-      if (sumEl) sumEl.textContent = c.summary;
-      if (advEl) advEl.textContent = getAdviceByCat(c, i);
-    }
-
-    // 현실 직시 종합 스토리 리딩
-    const catNames = {
-      love: "연애 & 사랑",
-      career: "진로 & 이직",
-      money: "금전 & 사업",
-      mind: "마음 치유 & 현실 자각"
-    };
-
-    const storyEl = document.getElementById("tarotComprehensiveStory");
-    if (storyEl) {
-      const c1 = cards[0];
-      const c2 = cards[1];
-      const c3 = cards[2];
-
-      let futureSynthesis = "";
-      if (c3.nature === "harsh") {
-        futureSynthesis = `미래 카드인 [${c3.nameKr}]은 헛된 희망고문을 거부합니다. 지금 당장 과거의 미련을 끊고 현재의 잘못된 흐름을 과감히 도려내지 않는다면, 피할 수 없는 파국과 혹독한 대가를 치르게 될 것임을 엄중히 경고합니다.`;
-      } else if (c3.nature === "warning") {
-        futureSynthesis = `미래의 [${c3.nameKr}] 카드는 안갯속 정체와 기만을 가리키고 있습니다. 눈앞의 달콤한 환상이나 확인되지 않은 낙관론에 속지 마세요. 발이 묶이고 뒤통수를 맞지 않으려면 지금 확실한 안전장치를 걸어 잠가야 합니다.`;
-      } else if (c3.nature === "caution") {
-        futureSynthesis = `미래의 [${c3.nameKr}]은 양날의 검입니다. 저절로 얻어지는 행운이란 결코 없으며, 현재 [${c2.nameKr}]이 지적하는 취약점과 나태함을 고치지 않으면 그 어떤 성취도 사상누각처럼 무너집니다. 철저한 현실 점검이 유일한 해법입니다.`;
-      } else {
-        futureSynthesis = `미래의 [${c3.nameKr}]은 빛을 향하고 있으나, 이는 과거 [${c1.nameKr}]의 과오를 완전히 청산하고 현재 [${c2.nameKr}]의 뼈아픈 조언을 묵묵히 실행했을 때에만 열리는 '조건부 결실'입니다. 근거 없는 방심은 금물입니다.`;
-      }
-
-      storyEl.innerHTML = `
-        <span class="text-moon font-extrabold block mb-2 text-xs border-b border-line pb-1.5 flex items-center justify-between">
-          <span>【${catNames[cat] || "종합"} 현실 직시 3단계 스토리】</span>
-          <span class="text-xs text-peach bg-clay/60 px-2 py-0.5 rounded-full border border-line">희망고문 없는 팩트 리딩</span>
-        </span>
-        <span class="block mb-2">
-          <strong class="text-moon font-bold block mb-0.5">1단계 과거 (원인과 팩트):</strong>
-          [${c1.nameKr}] — ${c1.realityCheck} 과거에 ${c1.summary}
-        </span>
-        <span class="block mb-2">
-          <strong class="text-peach font-bold block mb-0.5">2단계 현재 (뼈아픈 현실 직언):</strong>
-          [${c2.nameKr}] — 지금 눈가리고 아웅 할 때가 아닙니다. ${getAdviceByCat(c2, 1)}
-        </span>
-        <span class="block">
-          <strong class="text-moon font-bold block mb-0.5">3단계 미래 (현실적 결말 & 엄중한 경고):</strong>
-          [${c3.nameKr}] — ${futureSynthesis}
-        </span>
-      `;
-    }
-  },
-
-  toggleSlotFlip(idx) {
-    const inner = document.getElementById(`slotInner-${idx}`);
-    if (inner) {
-      inner.classList.toggle("flipped");
-    }
-  },
-
-  resetTarotSpread() {
-    this.tarotPickedCards = [];
-    const spreadSec = document.getElementById("tarotSpreadSection");
-    const revealSec = document.getElementById("tarotRevealedSection");
-    const actionBox = document.getElementById("tarotRevealActionBox");
-
-    if (revealSec) revealSec.classList.add("hidden");
-    if (spreadSec) spreadSec.classList.remove("hidden");
-    if (actionBox) actionBox.classList.add("hidden");
-
-    for (let i = 0; i < 3; i++) {
-      const inner = document.getElementById(`slotInner-${i}`);
-      if (inner) inner.classList.remove("flipped");
-    }
-
-    this.initTarotDeck();
   },
 
 // ==========================================================================
@@ -2347,7 +2288,7 @@ const App = {
   aiChatHistory: [],
 
   openExportModal() {
-    if (!this.userSaju && !this.dailyFortune && (!this.tarotPickedCards || this.tarotPickedCards.length === 0)) {
+    if (!this.userSaju && !this.dailyFortune && !this.tarotReading()) {
       alert("먼저 사주 또는 오늘의 운세를 분석한 후 내보내기를 이용해주세요.");
       return;
     }
@@ -2753,7 +2694,7 @@ const App = {
                     <strong class="text-moon font-bold font-serif-kr text-xs">${safe(m.name)} 기운 결핍</strong>
                     <span class="text-xs text-glow bg-night-600 px-1.5 py-0.5 rounded border border-line font-bold">보완 필요</span>
                   </div>
-                  <p class="text-xs text-mist leading-relaxed">${safe(m.desc)}</p>
+                  <p class="text-xs text-mist leading-relaxed">${safe(m.lack)}</p>
                   <p class="text-xs text-jade font-medium"><strong>생활 개운법:</strong> ${safe(m.remedy)}</p>
                 </div>
               `).join("")}
@@ -2776,7 +2717,7 @@ const App = {
                     <strong class="text-moon font-bold text-xs font-serif-kr">${safe(tg.title)}</strong>
                     <span class="text-xs text-moon bg-night-600 px-1.5 py-0.5 rounded font-bold">특수 재능</span>
                   </div>
-                  <p class="text-xs text-mist leading-relaxed">${safe(tg.desc)}</p>
+                  <p class="text-xs text-mist leading-relaxed">${safe(tg.meaning)}</p>
                 </div>
               `).join("")}
             </div>
@@ -2887,63 +2828,10 @@ const App = {
         </div>
       `;
     } else if (tab === "tarot") {
-      const cards = this.tarotPickedCards || [];
-      if (cards.length === 0) {
-        box.innerHTML = `
-          <div class="p-6 text-center text-mist space-y-2 font-serif-kr bg-night-800 rounded-xl border border-dashed border-line">
-            <strong class="text-sm text-moon block">선택된 타로 카드가 없습니다.</strong>
-            <p class="text-xs text-mist font-sans leading-relaxed">
-              상단 메뉴의 <strong>'🃏 3-Card 타로'</strong>에서 카드를 3장 뽑으시면<br>
-              현실 직시 팩트 점괘와 과거·현재·미래 스토리 분석이 서책에 함께 포함됩니다.
-            </p>
-          </div>
-        `;
-        return;
-      }
-      const posNames = ["과거 (Past / 원인과 배경)", "현재 (Present / 뼈아픈 직언)", "미래 (Future / 현실적 결말)"];
-      box.innerHTML = `
-        <div class="space-y-2.5 font-serif-kr">
-          <div class="flex items-center justify-between pb-1.5 border-b border-line">
-            <span class="font-bold text-moon text-sm">3-Card 대화형 타로 점괘 심층 리딩</span>
-            <span class="text-xs text-glow font-bold bg-night-600 px-2 py-0.5 rounded">과거·현재·미래 스프레드</span>
-          </div>
-          <div class="space-y-2">
-            ${cards.map((cObj, idx) => {
-              const c = cObj ? (cObj.card || cObj) : {};
-              const nameKr = c.nameKr || c.name_kr || c.name || `타로 카드 ${idx + 1}`;
-              const nameEn = c.name || c.nameEn || c.name_en || "";
-              const displayName = (nameKr.includes("(") || !nameEn) ? nameKr : `${nameKr} (${nameEn})`;
-              const summary = c.summary || c.interpretation || "현재 흐름을 직시하고 근본적인 원인을 돌아보세요.";
-              const advice = c.generalAdvice || c.advice || c.loveAdvice || c.moneyAdvice || c.careerAdvice || "현실을 냉정히 분석하고 기본에 충실하세요.";
-              const realityCheck = c.realityCheck || "";
-              const keywords = Array.isArray(c.keywords) ? c.keywords : (c.theme ? c.theme.split(",").map(x => x.trim()) : []);
-              const isReversed = !!c.isReversed;
-
-              return `
-                <div class="p-3 rounded-xl bg-night-800 border border-line text-xs space-y-1">
-                  <div class="flex items-center justify-between">
-                    <div>
-                      <span class="text-xs text-mist font-bold">${posNames[idx] || `카드 ${idx+1}`}</span>
-                      <strong class="text-sm font-black text-peach ml-1.5">${safe(displayName)}</strong>
-                    </div>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-black ${isReversed ? 'bg-clay/60 text-peach' : 'bg-night-600 text-jade'}">${isReversed ? '🔄 역방향' : '⬆ 정방향'}</span>
-                  </div>
-                  ${keywords.length > 0 ? `
-                  <div class="flex flex-wrap gap-1 font-sans text-xs">
-                    ${keywords.map(kw => `<span class="px-1.5 py-0.5 rounded bg-night-800 text-mist font-medium">#${safe(kw)}</span>`).join("")}
-                  </div>
-                  ` : ''}
-                  <p class="text-xs text-mist font-sans leading-relaxed pt-0.5">${safe(summary)}</p>
-                  ${realityCheck ? `<p class="text-xs text-mist font-sans italic bg-night-800 p-1.5 rounded"><strong>현실 팩트 체크:</strong> ${safe(realityCheck)}</p>` : ''}
-                  <div class="p-2 rounded bg-night-600 border border-line text-xs text-moon font-sans font-medium">
-                    <strong>실천 조언:</strong> ${safe(advice)}
-                  </div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </div>
-      `;
+      const reading = this.tarotReading();
+      box.innerHTML = reading
+        ? this.tarotAnswer(reading) + this.tarotSteps(reading)
+        : `<p class="py-6 text-center text-mist">아직 본 타로 결과가 없습니다.<br>메뉴의 타로에서 세 장을 뽑으면 이 파일에 함께 담깁니다.</p>`;
     } else if (tab === "ai") {
       const logs = this.aiChatHistory || [];
       if (logs.length === 0) {
@@ -3114,7 +3002,7 @@ const App = {
       if (s.missingElements && s.missingElements.length > 0) {
         lines.push(`• 결핍된 오행 처방:`);
         s.missingElements.forEach(m => {
-          lines.push(`  - ${m.name}: ${m.desc} (처방: ${m.remedy})`);
+          lines.push(`  - ${m.name}: ${m.lack} (처방: ${m.remedy})`);
         });
       } else {
         lines.push(`• 결핍된 오행: 없음 (오행구족의 조화로운 사주)`);
@@ -3122,7 +3010,7 @@ const App = {
       if (s.missingTenGods && s.missingTenGods.length > 0) {
         lines.push(`• 없는 십신의 잠재력:`);
         s.missingTenGods.forEach(tg => {
-          lines.push(`  - ${tg.title}: ${tg.desc}`);
+          lines.push(`  - ${tg.title}: ${tg.meaning}`);
         });
       }
       lines.push(`• 수호 용신(用神): [${s.yongsin}] - ${s.yongsinDesc}`);
@@ -3152,20 +3040,13 @@ const App = {
       lines.push(``);
     }
 
-    const cards = this.tarotPickedCards || [];
-    if (cards.length > 0 && (document.getElementById("exportCatTarot")?.checked ?? true)) {
-      const posNames = ["과거(Past)", "현재(Present)", "미래(Future)"];
-      lines.push(`[🃏 6. 3-Card 대화형 타로 점괘]`);
-      cards.forEach((cObj, idx) => {
-        const c = cObj ? (cObj.card || cObj) : {};
-        const nameKr = c.nameKr || c.name_kr || c.name || `타로 카드 ${idx + 1}`;
-        const nameEn = c.name || c.nameEn || c.name_en || "";
-        const summary = c.summary || c.interpretation || "";
-        const advice = c.generalAdvice || c.advice || c.loveAdvice || "";
-        lines.push(`• [${posNames[idx] || `카드 ${idx+1}`}] ${displayName} - ${c.isReversed ? '역방향' : '정방향'}`);
-        if (summary) lines.push(`  - 점괘 해설: ${summary}`);
-        if (advice) lines.push(`  - 실천 조언: ${advice}`);
-      });
+    const reading = this.tarotReading();
+    if (reading && (document.getElementById("exportCatTarot")?.checked ?? true)) {
+      lines.push(`[🃏 6. ${reading.topic} 타로 결과]`);
+      lines.push(`• ${reading.headline}`);
+      lines.push(`• ${reading.flow}`);
+      lines.push(`• 이렇게 해보세요: ${reading.todo}`);
+      reading.cards.forEach((card) => lines.push(`• ${card.position} ${card.nameKr}(${card.means}): ${card.text}`));
       lines.push(``);
     }
 
@@ -3192,8 +3073,26 @@ const App = {
     });
   },
 
-  downloadInteractiveReportHtml() {
-    if (!this.userSaju && !this.dailyFortune && (!this.tarotPickedCards || this.tarotPickedCards.length === 0)) {
+  /** 그림을 내보내는 파일 안에 넣을 수 있는 글자(data URI)로 바꾼다. 받지 못하면 빈 글자를 준다 */
+  async imageAsText(src) {
+    try {
+      const res = await fetch(src);
+      if (!res.ok) return "";
+      const blob = await res.blob();
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch (e) {
+      return "";
+    }
+  },
+
+  async downloadInteractiveReportHtml() {
+    const reading = this.tarotReading();
+    if (!this.userSaju && !this.dailyFortune && !reading) {
       alert("내보낼 운세/사주 데이터가 없습니다.");
       return;
     }
@@ -3202,7 +3101,6 @@ const App = {
     const f = this.dailyFortune;
     const name = s ? s.userInfo.name : (this.currentAccount ? this.currentAccount.name : "고객");
     const todayStr = f ? f.dateString : new Date().toLocaleDateString("ko-KR");
-    const cards = this.tarotPickedCards || [];
     const aiLogs = this.aiChatHistory || [];
 
     const safeStr = (val, def = "-") => (val !== undefined && val !== null && val !== "") ? String(val).replace(/</g, "&lt;").replace(/>/g, "&gt;") : def;
@@ -3234,7 +3132,7 @@ const App = {
     const incElements = !!s && (document.getElementById("exportCatElements")?.checked ?? true);
     const incSinsal = !!s && (document.getElementById("exportCatSinsal")?.checked ?? true);
     const incFuture = !!s && (document.getElementById("exportCatFuture")?.checked ?? true);
-    const incTarot = cards.length > 0 && (document.getElementById("exportCatTarot")?.checked ?? true);
+    const incTarot = !!reading && (document.getElementById("exportCatTarot")?.checked ?? true);
     const incAi = aiLogs.length > 0 && (document.getElementById("exportCatAi")?.checked ?? true);
 
     const navCategories = [];
@@ -3244,7 +3142,7 @@ const App = {
     if (incSinsal) navCategories.push({ id: "sinsal", name: "🔮 8대 신살 해설" });
     if (incFuture) navCategories.push({ id: "future", name: "🧭 미래 & 재물 전략" });
     const incMascot = (document.getElementById("exportCatMascot")?.checked ?? true);
-    if (incTarot) navCategories.push({ id: "tarot", name: "🃏 3-Card 타로 점괘" });
+    if (incTarot) navCategories.push({ id: "tarot", name: "🃏 타로 결과" });
     if (incAi) navCategories.push({ id: "ai", name: "🧙‍♂️ AI 도사 상담록" });
     if (incMascot) navCategories.push({ id: "mascot", name: "🐾 12지신 수호동물" });
 
@@ -3254,6 +3152,7 @@ const App = {
     }
 
     const firstCatId = navCategories[0].id;
+    const tarotPictures = incTarot ? await Promise.all(reading.cards.map((card) => this.imageAsText(card.image))) : [];
     const mascot = this.currentMascot || (window.ZODIAC_MASCOTS && s && s.pillars ? window.ZODIAC_MASCOTS[s.pillars.year.ji.char] : null) || {
       emoji: "🐲", name: "청룡이", greeting: "희망찬 푸른 기운이 가득한 날이야!", quotes: ["스스로를 믿고 당당하게 나아가봐! 🌟"]
     };
@@ -3831,7 +3730,7 @@ const App = {
           ${s.missingElements.map(m => `
             <div style="padding: 10px; background: #fff; border: 1px solid var(--border-ink); border-radius: 8px; margin-bottom: 6px;">
               <strong style="color: #a83a14; font-size: 12px;">${safeStr(m.name)} 기운 결핍</strong>
-              <p style="font-size: 11px; color: #57534e; margin-top: 2px;">${safeStr(m.desc)}</p>
+              <p style="font-size: 11px; color: #57534e; margin-top: 2px;">${safeStr(m.lack)}</p>
               <p style="font-size: 11px; color: #047857; font-weight: bold; margin-top: 4px;">🌿 생활 개운 처방: ${safeStr(m.remedy)}</p>
             </div>
           `).join("")}
@@ -3851,7 +3750,7 @@ const App = {
           ${s.missingTenGods.map(tg => `
             <div style="padding: 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; margin-bottom: 6px;">
               <strong style="color: #78350f; font-size: 12px;">${safeStr(tg.title)}</strong>
-              <p style="font-size: 11px; color: #92400e; margin-top: 2px;">${safeStr(tg.desc)}</p>
+              <p style="font-size: 11px; color: #92400e; margin-top: 2px;">${safeStr(tg.meaning)}</p>
             </div>
           `).join("")}
         </div>
@@ -3943,50 +3842,28 @@ const App = {
     </section>
     ` : ''}
 
-    <!-- 6. 3-Card 타로 점괘 카테고리 -->
+    <!-- 6. 타로 결과 카테고리 -->
     ${incTarot ? `
     <section id="panel-tarot" class="category-section ${firstCatId === 'tarot' ? 'active-panel' : ''}">
       <div class="cat-title">
-        <span>🃏 3-Card 대화형 타로 점괘 심층 리딩</span>
-        <span class="badge" style="background:#e0e7ff; color:#3730a3;">과거·현재·미래 팩트 리딩</span>
+        <span>🃏 ${reading.topic} 타로 결과</span>
+        <span class="badge" style="background:#e0e7ff; color:#3730a3;">과거 · 현재 · 미래</span>
       </div>
-
-      <div style="display: flex; flex-direction: column; gap: 12px;">
-        ${cards.map((cObj, idx) => {
-          const c = cObj ? (cObj.card || cObj) : {};
-          const posNames = ["과거 (Past / 원인과 배경)", "현재 (Present / 뼈아픈 직언)", "미래 (Future / 현실적 결말)"];
-          const nameKr = c.nameKr || c.name_kr || c.name || `타로 카드 ${idx + 1}`;
-          const nameEn = c.name || c.nameEn || c.name_en || "";
-          const displayName = (nameKr.includes("(") || !nameEn) ? nameKr : `${nameKr} (${nameEn})`;
-          const summary = c.summary || c.interpretation || "현재 흐름을 직시하고 근본적인 원인을 돌아보세요.";
-          const advice = c.generalAdvice || c.advice || c.loveAdvice || c.moneyAdvice || c.careerAdvice || "현실을 냉정히 분석하고 기본에 충실하세요.";
-          const realityCheck = c.realityCheck || "";
-          const keywords = Array.isArray(c.keywords) ? c.keywords : (c.theme ? c.theme.split(",").map(x => x.trim()) : []);
-          const isReversed = !!c.isReversed;
-
-          return `
-            <div class="card-box" style="margin-bottom: 0;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <div>
-                  <span style="font-size: 11px; font-weight: 700; color: #78716c;">${posNames[idx] || `카드 ${idx+1}`}</span>
-                  <strong style="font-size: 15px; color: #a83a14; margin-left: 6px;">${safeStr(displayName)}</strong>
-                </div>
-                <span style="font-size: 11px; color: ${isReversed ? '#e11d48' : '#16a34a'}; font-weight: bold;">(${isReversed ? '역방향' : '정방향'})</span>
-              </div>
-              ${keywords.length > 0 ? `
-              <div style="margin-bottom: 6px;">
-                ${keywords.map(kw => `<span style="font-size: 10px; background: #f5f5f4; color: #57534e; padding: 2px 6px; border-radius: 4px; margin-right: 4px;">#${safeStr(kw)}</span>`).join("")}
-              </div>
-              ` : ''}
-              <p style="font-size: 12px; color: #44403c; line-height: 1.6; margin-bottom: 6px;">${safeStr(summary)}</p>
-              ${realityCheck ? `<p style="font-size: 11px; color: #57534e; background: #f5f5f4; padding: 6px 10px; border-radius: 6px; margin-bottom: 6px; font-style: italic;">⚡ <strong>현실 팩트 체크:</strong> ${safeStr(realityCheck)}</p>` : ''}
-              <div style="font-size: 11px; background: #faf5ed; padding: 8px 10px; border-radius: 6px; color: #78350f; border-left: 3px solid #b45309;">
-                💡 <strong>실천 조언:</strong> ${safeStr(advice)}
-              </div>
-            </div>
-          `;
-        }).join("")}
+      <div class="card-box" style="background: #fffaf0; border-color: #fbd38d; margin-bottom: 12px;">
+        <strong style="display: block; font-size: 18px; color: #7b341e; margin-bottom: 4px;">${reading.headline}</strong>
+        <p style="font-size: 13px; color: #44403c; line-height: 1.7;">${reading.flow}</p>
+        <p style="font-size: 13px; color: #44403c; line-height: 1.7; margin-top: 6px;"><strong>이렇게 해보세요:</strong> ${reading.todo}</p>
       </div>
+      ${reading.cards.map((card, i) => `
+      <div class="card-box" style="display: flex; gap: 14px; margin-bottom: 12px;">
+        ${tarotPictures[i] ? `<img src="${tarotPictures[i]}" alt="${card.nameKr} 카드" style="flex: none; width: 84px; height: 144px; border-radius: 5px;">` : ""}
+        <div>
+          <span style="font-size: 11px; font-weight: 700; color: #78716c;">${card.position} · ${card.about}</span>
+          <strong style="display: block; font-size: 16px; color: #a83a14;">${card.nameKr}</strong>
+          <p style="font-size: 12px; color: #78716c; line-height: 1.6;">${card.means}의 카드입니다. ${card.note || ""}</p>
+          <p style="font-size: 13px; color: #44403c; line-height: 1.7; margin-top: 4px;">${card.text}</p>
+        </div>
+      </div>`).join("")}
     </section>
     ` : ''}
 
@@ -4338,12 +4215,18 @@ ${window.location.origin}/`;
     BackStack.open("plaza", () => this.isPlazaOpening || Boolean(window.WishPlaza && window.WishPlaza.isRunning), () => this.closeWishPlaza());
     const loading = document.getElementById("plazaLoading");
     const progress = (done) => { document.getElementById("plazaLoadingBar").value = done; };
+    // 사이트를 열어 둔 사이에 새 버전이 나왔으면 화면을 새로 연 뒤 새 광장으로 들어간다. 하던 일이 있으면 먼저 묻는다
+    const mayRenew = async () => current() && (this.isUntouched("plaza") || await ask({
+      title: "사이트가 새로워졌습니다",
+      text: "새 광장에 들어가려면 화면을 새로 열어야 합니다. 보던 풀이와 적어 둔 내용은 사라집니다.",
+      ok: "새로 열기",
+      cancel: "나중에"
+    }));
     try {
-      if (!window.WishPlaza || !window.WishPlaza.scene) {
-        progress(0);
-        loading.classList.remove("hidden");
-        await this.loadPlazaFiles();
-      }
+      progress(0);
+      loading.classList.remove("hidden");
+      if (await SiteVersion.catchUp(mayRenew, "plaza")) return;
+      if (!window.WishPlaza || !window.WishPlaza.scene) await this.loadPlazaFiles();
       await window.WishPlaza.init("wishPlazaSection", progress);
       if (!current()) return; // 기다리는 동안 뒤로 가기를 눌렀다
       window.WishPlaza.start();
@@ -4351,9 +4234,9 @@ ${window.location.origin}/`;
       window.WishPlaza.showToast((touch ? "아래 방향 버튼으로" : "W A S D나 방향키로") + " 광장을 거닐고, 연등을 눌러 소원을 읽어보세요");
     } catch (e) {
       console.error("연등광장을 열지 못했습니다:", e);
-      if (!current()) return;
+      if (await SiteVersion.catchUp(mayRenew, "plaza") || !current()) return; // 잠든 서버가 새 버전으로 깨어나 파일이 섞였을 수 있다
       if (window.WishPlaza && !this.canUse3D()) this.explainNo3D();
-      else ask({ title: "광장을 불러오지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." });
+      else ask({ title: "광장을 불러오지 못했습니다", text: "인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요. 그래도 열리지 않으면 화면을 새로고침해 주세요." });
     } finally {
       if (turn === this.plazaTurn) {
         this.isPlazaOpening = false;
@@ -4376,7 +4259,7 @@ ${window.location.origin}/`;
   plazaFilesRun: 0, // 차례대로 실행을 마친 3D 파일 수
   plazaFilesLoading: null,
 
-  /** 3D 파일(압축해서 약 280KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
+  /** 3D 파일(압축해서 약 290KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
   loadPlazaFiles() {
     const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/wish_plaza"].map((name) => `js/${name}.js${FILE_VERSION}`);
     const add = (tag, props) => document.head.appendChild(Object.assign(document.createElement(tag), props));

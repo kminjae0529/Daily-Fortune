@@ -19,7 +19,11 @@ window.createWishId = function () {
 /** 창 열기. 초점은 창 자체에 둔다(닫기 버튼에 두면 열 때마다 테두리가 뜬다). */
 window.openDialog = function (dialog) {
   if (dialog.open) return;
-  if (!dialog.showModal) return dialog.setAttribute("open", ""); // 2022년 이전의 사파리
+  if (!dialog.showModal) { // 2022년 이전의 사파리: 화면 가운데에 띄우고 닫는 일을 직접 한다
+    dialog.close = () => dialog.removeAttribute("open");
+    dialog.style.cssText = "position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 100; height: fit-content; max-height: 100%; overflow: auto; box-shadow: 0 0 0 100vmax rgba(5, 18, 21, .78)";
+    return dialog.setAttribute("open", "");
+  }
   dialog.tabIndex = -1;
   dialog.showModal();
   dialog.focus();

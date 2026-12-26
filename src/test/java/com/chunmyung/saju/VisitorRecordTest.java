@@ -200,7 +200,29 @@ class VisitorRecordTest {
             mvc.perform(get(page)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-cache"))
                     .andExpect(content().string(matchesPattern("(?s).*css/style\\.css\\?v=[0-9a-f]{10}\".*")));
         }
-        mvc.perform(get("/js/app.js")).andExpect(header().string("Cache-Control", containsString("immutable")));
+    }
+
+    /** 배포가 바뀌는 사이에 엇갈려 받은 파일이 브라우저에 1년 동안 남으면, 새로 고쳐도 예전 화면이 나온다 */
+    @Test
+    void onlyFilesOfThisVersionAreKept() throws Exception {
+        String version = mvc.perform(head("/index.html")).andReturn().getResponse().getHeader("ETag").replaceAll("W/|\"", "");
+        for (String file : List.of("/js/app.js", "/js/engine/wish_plaza.js", "/css/style.css")) {
+            mvc.perform(get(file).param("v", version)).andExpect(header().string("Cache-Control", containsString("immutable")));
+            for (String other : List.of(file + "?v=0123456789", file)) {
+                mvc.perform(get(other)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(result -> assertTrue(result.getResponse().getContentAsByteArray().length > 1000));
+            }
+        }
+    }
+
+    /** 카드를 뒤집는 순간 그림이 떠야 하므로, 한 번 받은 카드 그림은 일주일 동안 다시 받지 않게 한다 */
+    @Test
+    void tarotPicturesAreKeptForAWeek() throws Exception {
+        for (String file : List.of("/tarot/00.webp", "/tarot/21.webp", "/tarot/back.svg")) {
+            mvc.perform(get(file)).andExpect(status().isOk())
+                    .andExpect(content().contentType(file.endsWith("svg") ? "image/svg+xml" : "image/webp"))
+                    .andExpect(header().string("Cache-Control", containsString("max-age=604800")));
+        }
     }
 
     private int count(String table, String owner) {
