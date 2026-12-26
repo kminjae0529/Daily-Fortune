@@ -104,7 +104,7 @@ const FILE_VERSION = new URL(document.currentScript.src).search;
 
 // 이 브라우저에 남기는 것들. '내 기록 모두 지우기'가 함께 지운다
 const PROFILE_KEY = "woldeungjae_profile";
-const DEVICE_KEYS = [PROFILE_KEY, "chunmyung_wishes", "chunmyung_community_wishes", "chunmyung_cheered_wish_ids", "chunmyung_congrats_counts", "chunmyung_coin_wins"];
+const DEVICE_KEYS = [PROFILE_KEY, "chunmyung_wishes", "chunmyung_community_wishes", "chunmyung_cheered_wish_ids", "chunmyung_congrats_counts", "chunmyung_coin_wins", "woldeungjae_plaza_custom_name", "woldeungjae_plaza_look"];
 
 const App = {
   currentMode: "daily", // 'daily', 'saju', 'tarot', 'dream', 'mood'
@@ -4259,9 +4259,9 @@ ${window.location.origin}/`;
   plazaFilesRun: 0, // 차례대로 실행을 마친 3D 파일 수
   plazaFilesLoading: null,
 
-  /** 3D 파일(압축해서 약 290KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
+  /** 3D 파일(압축해서 약 300KB)은 광장에 처음 들어갈 때만 받는다. 함께 받되 하나씩 실행하고, 실패하면 다음에 누를 때 그 파일부터 잇는다 */
   loadPlazaFiles() {
-    const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/wish_plaza"].map((name) => `js/${name}.js${FILE_VERSION}`);
+    const files = ["lib/three.min", "engine/plaza_art", "engine/plaza_world", "engine/plaza_temple", "engine/plaza_lantern", "engine/plaza_people", "engine/plaza_online", "engine/plaza_path", "engine/wish_plaza"].map((name) => `js/${name}.js${FILE_VERSION}`);
     const add = (tag, props) => document.head.appendChild(Object.assign(document.createElement(tag), props));
     const run = async () => {
       const left = files.slice(this.plazaFilesRun);

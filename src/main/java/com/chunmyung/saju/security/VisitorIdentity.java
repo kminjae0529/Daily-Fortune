@@ -7,7 +7,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -22,6 +25,7 @@ public class VisitorIdentity {
     private static final String REQUEST_ATTRIBUTE = VisitorIdentity.class.getName();
     private static final Pattern UUID_PATTERN =
             Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+    private static final Pattern IPV6_PATTERN = Pattern.compile("[0-9a-fA-F:][0-9a-fA-F.]*:[0-9a-fA-F:.]*");
 
     /** 쿠키가 없으면 null (조회 전용 요청용) */
     public String find(HttpServletRequest request) {
@@ -58,10 +62,20 @@ public class VisitorIdentity {
     /**
      * 접속한 곳의 인터넷 주소. 도배를 막는 데만 쓰고 저장하지 않는다.
      * 배포 서버 앞의 Cloudflare가 적어 주는 값을 믿고, X-Forwarded-For는 보내는 사람이 지어낼 수 있어 쓰지 않는다.
+     * IPv6는 한 사람이 뒷자리를 수없이 바꿀 수 있어, 한 집에 하나씩 주어지는 앞 64비트만 본다.
      */
     public static String addressOf(HttpServletRequest request) {
         String visitorAddress = request.getHeader("CF-Connecting-IP");
-        return visitorAddress != null ? visitorAddress : request.getRemoteAddr();
+        String address = visitorAddress != null ? visitorAddress : request.getRemoteAddr();
+        if (!IPV6_PATTERN.matcher(address).matches()) {
+            return address;
+        }
+        try {
+            byte[] bytes = InetAddress.getByName(address).getAddress(); // 쌍점이 든 주소는 이름을 찾으러 나가지 않는다
+            return bytes.length == 16 ? HexFormat.of().formatHex(bytes, 0, 8) : address;
+        } catch (UnknownHostException e) {
+            return address;
+        }
     }
 
     private static void setCookie(HttpServletRequest request, HttpServletResponse response, String value, Duration maxAge) {

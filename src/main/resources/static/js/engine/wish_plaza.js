@@ -1,12 +1,15 @@
 /**
  * 월등재 연등광장: 겨울밤 산사를 걸으며 소원을 걸고, 읽고, 응원하는 곳.
  * 풍경은 plaza_world.js와 plaza_temple.js, 등과 불꽃은 plaza_lantern.js, 사람은 plaza_people.js가 만든다.
+ * 함께 접속한 사람들과 대화는 plaza_online.js, 길 찾기는 plaza_path.js에 있다.
  * 이 파일은 움직임과 시점, 날씨, 소원을 맡는다.
  */
 (() => {
   const { LOW, SOFT, V3, clamp, lerp, smooth, lin, U } = window.PlazaArt;
   const { World, HALL, PAGODA, LAMP, POND, PINES, POSTS, HAETAE, wishColor } = window.PlazaWorld;
-  const { Person, LOOKS, clearCache: clearPeopleCache } = window.PlazaPeople;
+  const { Person, LOOKS, ROBES, robeLook, warm, clearCache: clearPeopleCache } = window.PlazaPeople;
+  const { Crowd, NEAR } = window.PlazaOnline;
+  const { Finder } = window.PlazaPath;
 
   const WALK = 3.5, RUN = 6.6, JUMP = 6.6, GRAVITY = 20;
   const CUSHION = -57.2;       // 방석 앞에 서는 자리
@@ -14,18 +17,6 @@
   const GREET_SEC = 2.5;       // 마주 보고 허리 숙이는 인사
   const COIN_AT = 0.42;        // 동전이 손을 떠나는 때
   const SKY_MAX = 18;          // 하늘에 떠 있는 소원 풍등
-  const PRESENCE_MS = 650;     // 실시간 접속자 위치 동기화 간격(ms)
-  const CHAT_BUBBLE_MS = 8500; // 머리 위 말풍선 유지 시간(ms)
-  const LOOK_KEYS = ["me", "seoyeon", "jihun", "haneul", "minsu", "sua"];
-
-  const hashString = (str) => {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  };
 
   /* 걸을 수 없는 자리. 네모 [x0, x1, z0, z1]와 둥근 자리 [x, z, 반지름] */
   const BOXES = [
@@ -93,23 +84,13 @@
       this.cameraGoal = null;     // 절하거나 등을 올릴 때 천천히 맞추는 시점
       this.zoom = 1;              // 벽에 막히면 카메라가 다가온다
       this.player = {
-        x: 0, y: 0, z: 17, vy: 0, isGrounded: true, speed: 0, held: 0, targetX: null, targetZ: null, stuck: 0,
-        rotationY: Math.PI, isMoving: false, isPraying: false, prayPhase: 0, bowIndex: 0, isGreeting: false, greetTimer: 0, greetTargetUser: null, greetTargetId: null, greetSeq: 0, busy: 0,
-        name: "월등재 도반", look: "me"
+        x: 0, y: 0, z: 17, vy: 0, isGrounded: true, hops: 0, speed: 0, held: 0, way: null, stuck: 0,
+        rotationY: Math.PI, isMoving: false, isPraying: false, prayPhase: 0, bowIndex: 0, isGreeting: false, greetTimer: 0, greetTargetUser: null, greetNo: 0, busy: 0
       };
-      this.clientId = "";
-      this.remotePlayers = new Map();
-      this.onlineCount = 1;
-      this.presenceTimer = null;
-      this.presenceInFlight = false;
-      this.presenceDirty = false;
-      this.hasSyncedPresenceOnce = false;
+      this.follow = null;         // 다가가고 있는 사람
+      Object.assign(this, { JUMP, GRAVITY, BOW_SEC });
+      this.crowd = new Crowd(this); // 함께 접속한 사람들
       this.hasSpawnedOnce = false;
-      this.labelsEl = null;
-      this.myTagEl = null;
-      this.myBubbleEl = null;
-      this.myBubbleExpiresAt = 0;
-      this.projVec = V3();
       this.lanterns = [];         // 줄에 건 연꽃등과 하늘의 풍등
       this.lanternIds = "";
       this.otherUsers = [];
@@ -154,10 +135,8 @@
 
     /** 지어 둔 광장을 버린다. 다음에 들어올 때 새 화면에 처음부터 다시 짓는다 */
     forget() {
-      this.clearRemotePlayers();
-      if (this.myTagEl && this.myTagEl.parentNode) this.myTagEl.parentNode.removeChild(this.myTagEl);
-      this.myTagEl = this.myBubbleEl = null;
-      if (typeof clearPeopleCache === "function") clearPeopleCache();
+      this.crowd.clear();
+      clearPeopleCache();
       const old = this.renderer, fresh = this.canvas.cloneNode();
       this.building = this.scene = this.world = this.renderer = this.slots = this.glowList = this.boardIds = this.focusLaunch = this.cameraGoal = null;
       [this.lanterns, this.launching, this.timeline, this.fxList, this.fireworks] = [[], [], [], [], []];
@@ -204,7 +183,7 @@
         () => { w.sky(); w.lights(); w.mountains(); }, () => { w.order(5, () => w.hills()); w.order(1, () => w.ground()); }, () => w.order(2, () => w.pines()), () => w.hall(), () => { w.indoor = w.order(3, () => w.dim(() => w.interior())); },
         () => { w.stoneLamp(); w.pagodas(); w.haetae(); }, () => { w.pond(); w.coinPond(); }, () => w.wings(), () => { w.shrubs(); w.details(); w.strings(); },
         async () => { await fonts; w.fleets(); w.floats(); w.eaves(); w.dim(() => w.boards()); w.finishLights(); w.weather(); },
-        () => this.buildPeople(scene)
+        ...Object.keys(ROBES).map((shape) => () => warm(shape)), () => this.buildPeople(scene)
       ];
       for (let k = 0; k < steps.length; k++) {
         await steps[k]();
@@ -238,7 +217,6 @@
       this.isRunning = true;
       this.container.classList.remove("hidden");
       this.resize();
-      this.ensureClientIdentity();
       if (!this.hasSpawnedOnce) {
         this.hasSpawnedOnce = true;
         // 동시에 입장한 접속자들이 한 점에 겹치지 않도록 마당 입구에 살짝 흩어져 선다
@@ -256,12 +234,12 @@
       }
       this.ensureOverlayUI();
       this.ensureWeatherHUD();
-      this.updateOnlineHud();
       if (!this.weather.fetchedOnce) this.fetchSeoulWeather();
       this.refreshMyWishBoard();
       this.refreshOtherWishBoard();
       this.startPlazaServerSync();
-      this.startPresenceSync();
+      this.frameAt = performance.now();
+      this.crowd.start();
       this.updateHudCount();
       this.clock.start();
       this.frame = 0;
@@ -271,10 +249,8 @@
     close() {
       this.isRunning = false;
       this.stopPlazaServerSync();
-      this.stopPresenceSync();
-      this.sendLeaveBeacon();
-      this.clearRemotePlayers();
-      if (this.myTagEl) this.myTagEl.style.display = "none";
+      this.crowd.stop();
+      this.halt();
       if (this.animFrameId) cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
       Object.keys(this.keys).forEach((k) => { this.keys[k] = false; });
@@ -298,6 +274,7 @@
     loop() {
       if (!this.isRunning) return;
       const gap = this.clock.getDelta(), dt = Math.min(gap, 0.1);
+      this.frameAt = performance.now();
       this.update(dt, this.clock.elapsedTime);
       // 달은 제자리에 있으므로 폰에서는 그림자를 처음 한 번만 그리고, 컴퓨터에서는 걷는 사람을 따라 두 장면에 한 번 그린다
       this.world.frame = ++this.frame;
@@ -365,6 +342,7 @@
       if (!p.isGrounded || p.isPraying || p.isGreeting || p.busy > 0) return;
       p.vy = JUMP;
       p.isGrounded = false;
+      p.hops++;
     }
 
     /** 벽에 닿으면 벽을 따라 미끄러지고, 석등이나 사람처럼 좁은 것은 옆으로 비켜 돈다. 실제로 옮긴 거리를 돌려준다 */
@@ -372,7 +350,15 @@
       const v = Math.hypot(vx, vz), n = Math.max(1, Math.ceil((v * dt) / 0.15)), step = (v * dt) / n, ux = vx / v, uz = vz / v, x0 = who.x, z0 = who.z;
       const free = (x, z) => !this.checkCollision(x, z, radius) && !this.bumps(who, x, z);
       const go = (x, z) => free(x, z) && ((who.x = x), (who.z = z), true);
-      const opens = (s) => [0.7, 1.4, 2.1].some((w) => free(who.x - uz * s * w, who.z + ux * s * w) && free(who.x - uz * s * w + ux * 0.8, who.z + ux * s * w + uz * 0.8));
+      // 그쪽으로 비켜 가면 앞이 트이는가
+      const opens = (s) => {
+        for (const w of [0.7, 1.4, 2.1]) {
+          const x = who.x - uz * s * w, z = who.z + ux * s * w;
+          if (!free(x, z)) return false;
+          if (free(x + ux * 0.8, z + uz * 0.8)) return true;
+        }
+        return false;
+      };
       for (let k = 0; k < n && v > 0; k++) {
         if (go(who.x + ux * step, who.z + uz * step)) continue;
         if (Math.abs(ux) > 0.35 && go(who.x + ux * step, who.z)) continue;
@@ -394,6 +380,24 @@
       });
     }
 
+    /** 누른 곳으로 걸어간다. 앞이 막혔으면 돌아가는 길을 찾는다 */
+    walkTo(x, z) {
+      const p = this.player, found = this.isClear(p.x, p.z, x, z, 0.52) ? null : this.route(x, z);
+      this.follow = null;
+      p.way = found ? found.way : [[x, z]];
+      p.stuck = 0;
+    }
+
+    route(x, z) {
+      if (!this.finder) this.finder = new Finder((a, b) => !this.checkCollision(a, b, 0.6), (...line) => this.isClear(...line, 0.56));
+      return this.finder.find(this.player.x, this.player.z, x, z);
+    }
+
+    halt() {
+      this.follow = this.player.way = null;
+      this.player.speed = 0;
+    }
+
     movePlayer(dt) {
       const p = this.player, k = this.keys, a = this.cameraOrbit.azimuth;
       let dx = 0, dz = 0, near = 99;
@@ -402,11 +406,13 @@
         const f = (k.up ? 1 : 0) - (k.down ? 1 : 0), s = (k.right ? 1 : 0) - (k.left ? 1 : 0);
         dx = -Math.sin(a) * f + Math.cos(a) * s;
         dz = -Math.cos(a) * f - Math.sin(a) * s;
-        if (f || s) p.targetX = p.targetZ = null;
-        else if (p.targetX !== null) {
-          dx = p.targetX - p.x; dz = p.targetZ - p.z;
-          near = Math.hypot(dx, dz);
-          if (near < 0.25) { p.targetX = p.targetZ = null; dx = dz = 0; }
+        if (f || s) p.way = this.follow = null;
+        else if (this.follow) this.keepUp(dt);
+        if (p.way) {
+          while (p.way[1] && Math.hypot(p.way[0][0] - p.x, p.way[0][1] - p.z) < 0.5) p.way.shift();
+          dx = p.way[0][0] - p.x; dz = p.way[0][1] - p.z;
+          if (!p.way[1]) near = Math.hypot(dx, dz) - (this.follow ? 2.6 : 0);
+          if (near < 0.25) { p.way = null; dx = dz = 0; }
         }
       }
       const l = Math.hypot(dx, dz), go = l > 0.001;
@@ -419,8 +425,8 @@
         const ux = go ? dx / l : Math.sin(p.rotationY), uz = go ? dz / l : Math.cos(p.rotationY), moved = this.slide(p, ux * p.speed, uz * p.speed, dt);
         if (moved < p.speed * dt * 0.3) p.speed = Math.min(p.speed, 1.2);
         // 가려던 곳이 막혀 있으면 그만둔다
-        p.stuck = p.targetX !== null && moved < p.speed * dt * 0.5 ? p.stuck + dt : 0;
-        if (p.stuck > 0.5) p.targetX = p.targetZ = null;
+        p.stuck = p.way && moved < p.speed * dt * 0.5 ? p.stuck + dt : 0;
+        if (p.stuck > 0.5) { p.way = null; if (this.follow) this.follow.tries++; }
       }
       p.isMoving = p.speed > 0.25 && !still;
 
@@ -438,11 +444,8 @@
        ========================================================================== */
     buildPeople(scene) {
       const floor = (x, z) => this.getGroundElevation(x, z);
-      const me = this.me = new Person(LOOKS.me, scene, true);
-      me.ground = floor;
-      this.playerGroup = me.root;
       this.handLantern = this.world.handLotus();
-      me.body.add(this.handLantern);
+      this.wear(this.crowd.look, scene);
       if (!LOW) { this.handLight = new THREE.PointLight(lin("#ffc4a0"), 9, 8, 2); scene.add(this.handLight); }
 
       this.otherUsers = VISITORS.map((v, k) => {
@@ -452,6 +455,14 @@
         return u;
       });
       this.otherUsers.forEach((u) => this.placePerson(u.person, u.x, u.y, u.z, u.rotY));
+    }
+
+    /** 내 옷을 입는다. 다른 사람 화면에도 같은 옷으로 보인다 */
+    wear(look, scene = this.scene) {
+      const old = this.me, me = this.me = new Person(robeLook(look), scene, true);
+      me.ground = (x, z) => this.getGroundElevation(x, z);
+      me.body.add(this.handLantern);
+      if (old) old.dispose();
     }
 
     placePerson(person, x, y, z, ry) {
@@ -554,638 +565,60 @@
       const u = target || this.nearbyOtherUser;
       if (!u) return this.showToast("인사할 분에게 조금 더 가까이 다가가 주세요");
       if (u.isBowing || u.praying) return this.showToast(`${u.name} 님이 절을 올리고 있습니다. 잠시 뒤에 인사해 주세요`);
-      if (Math.hypot(u.x - p.x, u.z - p.z) > 6.5) return this.showToast(`${u.name} 님에게 조금 더 가까이 다가가 주세요`);
+      if (Math.hypot(u.x - p.x, u.z - p.z) > NEAR + 0.5) return this.showToast(`${u.name} 님에게 조금 더 가까이 다가가 주세요`);
 
-      if (u.isRemote) {
-        Object.assign(p, {
-          isGreeting: true,
-          greetTimer: 0,
-          greetTargetUser: u,
-          greetTargetId: u.id,
-          greetSeq: (p.greetSeq || 0) + 1,
-          targetX: null,
-          targetZ: null,
-          speed: 0
-        });
-        u.localGreetTimer = GREET_SEC;
-        this.pushPresence(true);
-        this.playTempleBellSound();
-        this.showBlessing("🙇", `${u.name} 님께 90도로 인사했습니다`, "접속 중인 도반님에게도 따뜻한 인사가 전해졌어요", 4500);
-        return;
-      }
-
-      Object.assign(p, { isGreeting: true, greetTimer: 0, greetTargetUser: u, targetX: null, targetZ: null, speed: 0 });
-      Object.assign(u, { state: "greeting", isGreeting: true, greetTimer: 0, greetCooldown: 14, goal: null, v: 0, face: Math.atan2(p.x - u.x, p.z - u.z) });
+      this.halt();
+      Object.assign(p, { isGreeting: true, greetTimer: 0, greetTargetUser: u, greetNo: p.greetNo + 1 });
       this.playTempleBellSound();
+      if (u.isRemote) return this.showBlessing("🙇", `${u.name} 님에게 90도로 인사했습니다`, "상대방 화면에도 인사하는 모습이 보입니다", 4500);
+      Object.assign(u, { state: "greeting", isGreeting: true, greetTimer: 0, greetCooldown: 14, goal: null, v: 0, face: Math.atan2(p.x - u.x, p.z - u.z) });
       this.showBlessing("🙇", `${u.name} 님과 서로 90도로 인사했습니다`, `“${u.reply}”`, 4500);
     }
 
     updateGreeting(dt) {
       const p = this.player, u = p.greetTargetUser;
-      if (!u || (u.isRemote && !this.remotePlayers.has(u.id))) {
+      if (!u || (u.isRemote && !this.crowd.people.has(u.id))) {
         p.isGreeting = false;
         p.greetTargetUser = null;
         return;
       }
       p.greetTimer += dt;
       p.rotationY = turnTo(p.rotationY, Math.atan2(u.x - p.x, u.z - p.z), 1 - Math.exp(-dt * 8));
-      // 머리가 닿지 않게 한 걸음씩 물러난다 (실제 접속자 좌표는 상대 기기가 관리하므로 내 캐릭터만 물러난다)
+      // 머리가 닿지 않게 한 걸음씩 물러난다. 접속한 사람의 자리는 그 사람 화면이 정하므로 나만 물러난다
       const d = Math.hypot(u.x - p.x, u.z - p.z) || 1;
-      if (d < 2.7 && p.greetTimer < 0.8) {
-        const movers = u.isRemote ? [[p, -1]] : [[p, -1], [u, 1]];
-        for (const [o, s] of movers) this.slide(o, (s * (u.x - p.x) / d) * 1.3, (s * (u.z - p.z) / d) * 1.3, dt, 0.5);
-      }
+      if (d < 2.7 && p.greetTimer < 0.8) for (const [o, s] of u.isRemote ? [[p, -1]] : [[p, -1], [u, 1]]) this.slide(o, (s * (u.x - p.x) / d) * 1.3, (s * (u.z - p.z) / d) * 1.3, dt, 0.5);
       if (p.greetTimer >= GREET_SEC) { p.isGreeting = false; p.greetTargetUser = null; }
     }
 
-    /* ==========================================================================
-       실시간 접속자 동기화: 다른 기기·탭에서 들어온 이용자 아바타·이름표·말풍선·인사
-       ========================================================================== */
-    ensureClientIdentity() {
-      let id = "";
-      try {
-        id = sessionStorage.getItem("woldeungjae_plaza_client_id") || "";
-        if (!id) {
-          id = (window.crypto && typeof window.crypto.randomUUID === "function")
-            ? window.crypto.randomUUID()
-            : `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-          sessionStorage.setItem("woldeungjae_plaza_client_id", id);
-        }
-      } catch (e) {
-        id = this.clientId || `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-      }
-      this.clientId = id;
-
-      const h = hashString(id);
-      this.player.look = LOOK_KEYS[h % LOOK_KEYS.length];
-
-      let savedName = "";
-      try {
-        savedName = sessionStorage.getItem("woldeungjae_plaza_name")
-          || localStorage.getItem("woldeungjae_plaza_custom_name")
-          || "";
-      } catch (e) {}
-      const accountName = window.App && window.App.currentAccount && window.App.currentAccount.name;
-      const defaultName = `도반 ${100 + (h % 900)}`;
-      this.player.name = (savedName || accountName || defaultName).trim().slice(0, 20) || defaultName;
-      try {
-        if (!sessionStorage.getItem("woldeungjae_plaza_name")) {
-          sessionStorage.setItem("woldeungjae_plaza_name", this.player.name);
-        }
-      } catch (e) {}
-      this.syncNameButton();
-    }
-
-    syncNameButton() {
-      const btn = document.getElementById("wishPlazaNameBtn");
-      if (btn) btn.textContent = this.player.name || "월등재 도반";
-    }
-
-    startPresenceSync() {
-      this.stopPresenceSync();
-      this.hasSyncedPresenceOnce = false;
-      this.pushPresence(true);
-      this.presenceTimer = setInterval(() => {
-        if (this.isRunning) this.pushPresence(false);
-      }, PRESENCE_MS);
-    }
-
-    stopPresenceSync() {
-      if (this.presenceTimer) {
-        clearInterval(this.presenceTimer);
-        this.presenceTimer = null;
-      }
-      this.presenceInFlight = false;
-      this.presenceDirty = false;
-    }
-
-    buildPresencePayload(overrideName) {
+    /** 가까이 있으면 인사하고, 멀리 있으면 다가간다 */
+    meet(u) {
       const p = this.player;
-      return {
-        clientId: this.clientId,
-        name: overrideName !== undefined ? overrideName : (p.name || "월등재 도반"),
-        look: p.look || "me",
-        x: Number(p.x.toFixed(2)),
-        y: Number(p.y.toFixed(2)),
-        z: Number(p.z.toFixed(2)),
-        rotationY: Number(p.rotationY.toFixed(3)),
-        moving: Boolean(p.isMoving),
-        speed: Number((p.speed || 0).toFixed(2)),
-        praying: Boolean(p.isPraying),
-        bowPhase: Number((this.me ? (this.me.bowP || 0) : 0).toFixed(3)),
-        greeting: Boolean(p.isGreeting),
-        greetTargetId: p.greetTargetId || null,
-        greetSeq: p.greetSeq || 0
-      };
+      if (Math.hypot(u.x - p.x, u.z - p.z) <= NEAR) return this.greetOtherUser(u);
+      if (p.isPraying || p.isGreeting || p.busy > 0) return;
+      this.follow = { who: u, tries: 0, next: 0 };
+      p.way = null;
+      this.showToast(`${u.name} 님에게 걸어갑니다`);
     }
 
-    pushPresence(force = false) {
-      if (!this.isRunning || !this.clientId) return;
-      if (this.presenceInFlight) {
-        if (force) this.presenceDirty = true;
+    /** 다가가던 사람이 움직였거나 길이 막혔으면 길을 다시 찾고, 가까워지면 멈춰 서서 마주 본다 */
+    keepUp(dt) {
+      const p = this.player, f = this.follow, u = f.who, to = Math.atan2(u.x - p.x, u.z - p.z);
+      const end = (why) => { this.follow = p.way = null; if (why) this.showToast(why); };
+      if (u.isRemote && !this.crowd.people.has(u.id)) return end(`${u.name} 님이 광장을 나갔습니다`);
+      if (Math.hypot(u.x - p.x, u.z - p.z) < 2.9 && this.isClear(p.x, p.z, u.x, u.z, 0.2)) {
+        p.way = null;
+        p.rotationY = turnTo(p.rotationY, to, 1 - Math.exp(-dt * 9));
+        if (Math.cos(p.rotationY - to) > 0.995) end();
         return;
       }
-      this.presenceInFlight = true;
-      fetch("/api/plaza/presence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(this.buildPresencePayload())
-      })
-        .then((r) => r.json())
-        .then((res) => {
-          if (!this.isRunning || !res || !res.success || !res.data) return;
-          this.applyRemotePlayers(res.data.players || [], res.data.serverTimeMs || Date.now());
-        })
-        .catch(() => {})
-        .finally(() => {
-          this.presenceInFlight = false;
-          if (this.presenceDirty && this.isRunning) {
-            this.presenceDirty = false;
-            this.pushPresence(true);
-          }
-        });
-    }
-
-    sendLeaveBeacon() {
-      if (!this.clientId) return;
-      const url = "/api/plaza/presence/" + encodeURIComponent(this.clientId) + "/leave";
-      try {
-        if (navigator.sendBeacon && navigator.sendBeacon(url)) return;
-      } catch (e) {}
-      fetch(url, { method: "POST", keepalive: true }).catch(() => {});
-    }
-
-    applyRemotePlayers(players, serverTimeMs) {
-      if (!this.scene || !Array.isArray(players)) return;
-      const nowPerf = performance.now();
-      const srvNow = Number(serverTimeMs) || Date.now();
-      const seen = new Set();
-
-      for (const p of players) {
-        if (!p || !p.clientId || p.clientId === this.clientId) continue;
-        seen.add(p.clientId);
-
-        let rp = this.remotePlayers.get(p.clientId);
-        const isNew = !rp;
-        if (isNew) {
-          rp = this.spawnRemotePlayer(p);
-          if (!rp) continue;
-          if (this.hasSyncedPresenceOnce) {
-            this.showToast(`✨ ${rp.name} 님이 연등광장에 들어왔습니다`);
-          }
-        }
-
-        rp.name = p.name || "월등재 도반";
-        rp.tx = Number.isFinite(p.x) ? p.x : rp.x;
-        rp.ty = Number.isFinite(p.y) ? p.y : rp.y;
-        rp.tz = Number.isFinite(p.z) ? p.z : rp.z;
-        rp.tRotY = Number.isFinite(p.rotationY) ? p.rotationY : rp.rotY;
-        rp.moving = Boolean(p.moving);
-        rp.speed = Number(p.speed) || 0;
-        rp.praying = Boolean(p.praying);
-        rp.bowPhase = Number(p.bowPhase) || 0;
-        rp.greeting = Boolean(p.greeting);
-        if (rp.nameTextEl && rp.nameTextEl.textContent !== rp.name) {
-          rp.nameTextEl.textContent = rp.name;
-        }
-
-        // 서버 시각 기준으로 남은 말풍선 시간을 계산한다(기기 간 시계 오차 무관)
-        if (p.chatText && Number(p.chatSeq) > 0) {
-          const seq = Number(p.chatSeq);
-          if (seq !== rp.chatSeq) {
-            rp.chatSeq = seq;
-            rp.chatText = p.chatText;
-            const age = Math.max(0, srvNow - (Number(p.chatAtMs) || srvNow));
-            rp.chatExpiresAt = nowPerf + Math.max(2500, CHAT_BUBBLE_MS - age);
-            if (rp.bubbleEl) {
-              rp.bubbleEl.textContent = p.chatText;
-              rp.bubbleEl.classList.remove("hidden");
-            }
-          }
-        } else if (rp.bubbleEl && nowPerf > rp.chatExpiresAt) {
-          rp.bubbleEl.classList.add("hidden");
-        }
-
-        // 상대 도반이 나에게 90도 인사를 보냈을 때(시퀀스 1회만 울림)
-        const gSeq = Number(p.greetSeq) || 0;
-        if (p.greetTargetId === this.clientId && gSeq > rp.lastHandledGreetSeq) {
-          rp.lastHandledGreetSeq = gSeq;
-          // 처음 들어왔을 때 예전에 남은 인사까지 울리지 않도록, 최근 6초 이내 인사만 알림
-          const greetAge = Math.max(0, srvNow - (Number(p.greetAtMs) || srvNow));
-          if (!isNew || greetAge < 6000) {
-            rp.localGreetTimer = Math.max(rp.localGreetTimer || 0, GREET_SEC);
-            this.playTempleBellSound();
-            this.showBlessing("🙇", `${rp.name} 님이 90도로 인사했습니다`, "G 키나 인사 버튼으로 따뜻하게 답례해 보세요", 5000);
-          }
-        }
-      }
-
-      // 접속을 끊거나 시간 초과된 이용자 아바타 정리
-      for (const id of Array.from(this.remotePlayers.keys())) {
-        if (!seen.has(id)) this.despawnRemotePlayer(id);
-      }
-
-      this.onlineCount = this.remotePlayers.size + 1;
-      this.updateOnlineHud();
-
-      if (!this.hasSyncedPresenceOnce) {
-        this.hasSyncedPresenceOnce = true;
-        if (this.remotePlayers.size > 0) {
-          this.showToast(`🟢 지금 ${this.remotePlayers.size}명의 다른 도반이 광장에 함께 있어요`);
-        }
-      }
-
-      const onlineModal = document.getElementById("onlinePlayersModal");
-      if (onlineModal && onlineModal.open) {
-        this.renderOnlinePlayersModalBody(onlineModal);
-      }
-    }
-
-    spawnRemotePlayer(p) {
-      if (!this.scene || !this.world) return null;
-      const lookKey = LOOKS[p.look] ? p.look : LOOK_KEYS[hashString(p.clientId) % LOOK_KEYS.length];
-      const person = new Person(LOOKS[lookKey], this.scene, false);
-      person.ground = (x, z) => this.getGroundElevation(x, z);
-
-      // 실제 접속자는 손에 연꽃등을 들어 NPC와 한눈에 구분된다
-      const handLantern = this.world.handLotus();
-      person.body.add(handLantern);
-
-      const x = Number.isFinite(p.x) ? p.x : 0;
-      const z = Number.isFinite(p.z) ? p.z : 17;
-      const y = Number.isFinite(p.y) ? p.y : this.getGroundElevation(x, z);
-      const rotY = Number.isFinite(p.rotationY) ? p.rotationY : Math.PI;
-      this.placePerson(person, x, y, z, rotY);
-
-      const tagEl = document.createElement("div");
-      tagEl.className = "pz-tag";
-      tagEl.style.display = "none";
-
-      const bubbleEl = document.createElement("div");
-      bubbleEl.className = "pz-bubble hidden";
-
-      const nameEl = document.createElement("div");
-      nameEl.className = "pz-name";
-      const dotEl = document.createElement("span");
-      dotEl.className = "pz-dot";
-      const nameTextEl = document.createElement("span");
-      nameTextEl.textContent = p.name || "월등재 도반";
-      nameEl.append(dotEl, nameTextEl);
-      tagEl.append(bubbleEl, nameEl);
-
-      if (this.labelsEl) this.labelsEl.appendChild(tagEl);
-
-      const rp = {
-        id: p.clientId,
-        name: p.name || "월등재 도반",
-        look: lookKey,
-        isRemote: true,
-        person,
-        handLantern,
-        x, y, z, rotY,
-        tx: x, ty: y, tz: z, tRotY: rotY,
-        v: 0,
-        moving: Boolean(p.moving),
-        speed: Number(p.speed) || 0,
-        praying: Boolean(p.praying),
-        bowPhase: Number(p.bowPhase) || 0,
-        greeting: Boolean(p.greeting),
-        localGreetTimer: 0,
-        chatText: "",
-        chatSeq: 0,
-        chatExpiresAt: 0,
-        lastHandledGreetSeq: 0,
-        tagEl,
-        bubbleEl,
-        nameTextEl
-      };
-      this.remotePlayers.set(p.clientId, rp);
-      return rp;
-    }
-
-    despawnRemotePlayer(id) {
-      const rp = this.remotePlayers.get(id);
-      if (!rp) return;
-      if (this.scene && rp.person && rp.person.root) {
-        this.scene.remove(rp.person.root);
-      }
-      if (rp.person && rp.person.mesh && rp.person.mesh.material) {
-        rp.person.mesh.material.dispose();
-      }
-      if (rp.tagEl && rp.tagEl.parentNode) {
-        rp.tagEl.parentNode.removeChild(rp.tagEl);
-      }
-      this.remotePlayers.delete(id);
-    }
-
-    clearRemotePlayers() {
-      for (const id of Array.from(this.remotePlayers.keys())) {
-        this.despawnRemotePlayer(id);
-      }
-      this.onlineCount = 1;
-      this.updateOnlineHud();
-    }
-
-    updateRemotePlayers(dt) {
-      if (this.remotePlayers.size === 0) return;
-      const raining = this.weather.type === "rain";
-      const kPos = 1 - Math.exp(-dt * 8.5);
-      const kRot = 1 - Math.exp(-dt * 10);
-      const safeDt = Math.max(dt, 0.001);
-
-      for (const rp of this.remotePlayers.values()) {
-        const prevX = rp.x, prevZ = rp.z;
-        const dist = Math.hypot(rp.tx - rp.x, rp.tz - rp.z);
-        if (dist > 12) {
-          rp.x = rp.tx; rp.y = rp.ty; rp.z = rp.tz;
-        } else {
-          rp.x += (rp.tx - rp.x) * kPos;
-          rp.z += (rp.tz - rp.z) * kPos;
-          const groundY = this.getGroundElevation(rp.x, rp.z);
-          const wantY = Math.max(rp.ty, groundY);
-          rp.y += (wantY - rp.y) * (1 - Math.exp(-dt * 12));
-        }
-
-        if (rp.localGreetTimer > 0) {
-          rp.localGreetTimer = Math.max(0, rp.localGreetTimer - dt);
-          const faceMe = Math.atan2(this.player.x - rp.x, this.player.z - rp.z);
-          rp.rotY = turnTo(rp.rotY, faceMe, kRot);
-        } else {
-          rp.rotY = turnTo(rp.rotY, rp.tRotY, kRot);
-        }
-
-        const movedSpeed = Math.hypot(rp.x - prevX, rp.z - prevZ) / safeDt;
-        const targetV = dist > 0.08 ? Math.max(movedSpeed, rp.moving ? Math.min(rp.speed || WALK, RUN) : 0) : 0;
-        rp.v += (targetV - rp.v) * (1 - Math.exp(-dt * 10));
-
-        const person = rp.person;
-        let act = "idle";
-        if (rp.praying) {
-          act = "bow";
-          person.bowP = rp.bowPhase;
-        } else if (rp.greeting || rp.localGreetTimer > 0) {
-          act = "greet";
-        } else if (rp.v > 0.25) {
-          act = "walk";
-        }
-
-        const handsBusy = act === "bow" || act === "greet";
-        const covered = this.isPointIndoors(rp.x, rp.z);
-        person.wantL = handsBusy ? 0 : 1;
-        person.wantR = !handsBusy && raining && !covered ? 1 : 0;
-        person.v = rp.v;
-        person.play(act, act === "bow" ? 0.5 : 0.3);
-        this.placePerson(person, rp.x, rp.y, rp.z, rp.rotY);
-        person.update(dt);
-
-        // 손에 든 연꽃등 흔들림 동기화
-        const g = rp.handLantern;
-        if (g) {
-          const hl = person.holdL;
-          g.visible = hl > 0.03 && person.thin.value < 0.5;
-          if (g.visible) {
-            g.position.copy(person.bones[5].position);
-            g.rotation.y = 0.75;
-            g.scale.setScalar(0.3 + 0.7 * hl);
-            const s = g.userData.swing;
-            if (s) {
-              const step = person.phase * Math.PI * 4, w = clamp(rp.v / 3);
-              s.rotation.set(0.07 * Math.sin(this.time * 1.7 + person.seed) + 0.13 * w * Math.sin(step) - rp.v * 0.03, 0, 0.05 * Math.sin(this.time * 1.3 + person.seed) + 0.08 * w * Math.sin(step / 2));
-            }
-          }
-        }
-      }
-    }
-
-    updateRemoteLabels() {
-      if (!this.labelsEl || !this.camera || !this.canvas) return;
-      const now = performance.now();
-      const width = this.canvas.clientWidth || window.innerWidth;
-      const height = this.canvas.clientHeight || window.innerHeight;
-      if (width <= 0 || height <= 0) return;
-
-      // 현재 프레임의 최신 카메라 위치로 투영해 이름표 떨림을 없앤다
-      this.camera.updateMatrixWorld();
-      const camPos = this.camera.position;
-
-      const projectTag = (el, x, y, z, maxDist, hide) => {
-        if (!el) return;
-        const dist = Math.hypot(x - camPos.x, y - camPos.y, z - camPos.z);
-        if (hide || dist > maxDist) {
-          el.style.display = "none";
-          return;
-        }
-        this.projVec.set(x, y, z).project(this.camera);
-        if (this.projVec.z < -1 || this.projVec.z > 1) {
-          el.style.display = "none";
-          return;
-        }
-        const sx = (this.projVec.x * 0.5 + 0.5) * width;
-        const sy = (-this.projVec.y * 0.5 + 0.5) * height;
-        if (sx < -120 || sx > width + 120 || sy < -80 || sy > height + 80) {
-          el.style.display = "none";
-          return;
-        }
-        el.style.display = "flex";
-        el.style.opacity = String(clamp(smooth(maxDist, maxDist * 0.72, dist), 0.15, 1));
-        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-      };
-
-      for (const rp of this.remotePlayers.values()) {
-        if (rp.bubbleEl && !rp.bubbleEl.classList.contains("hidden") && now > rp.chatExpiresAt) {
-          rp.bubbleEl.classList.add("hidden");
-        }
-        projectTag(rp.tagEl, rp.x, rp.y + 3.05, rp.z, 48, rp.person.thin.value > 0.72);
-      }
-
-      if (this.myTagEl && this.myBubbleEl) {
-        const showMine = now < this.myBubbleExpiresAt;
-        this.myBubbleEl.classList.toggle("hidden", !showMine);
-        projectTag(this.myTagEl, this.player.x, this.player.y + 3.05, this.player.z, 32, !showMine);
-      }
-    }
-
-    showMyBubble(text) {
-      if (!this.myBubbleEl) return;
-      this.myBubbleEl.textContent = text;
-      this.myBubbleEl.classList.remove("hidden");
-      this.myBubbleExpiresAt = performance.now() + CHAT_BUBBLE_MS;
-    }
-
-    async submitPlazaChat(event) {
-      if (event) event.preventDefault();
-      const input = document.getElementById("wishPlazaChatInput");
-      const btn = document.getElementById("wishPlazaChatSendBtn");
-      if (!input) return;
-      const text = input.value.trim();
-      if (!text) return;
-      if (btn) btn.disabled = true;
-      try {
-        const res = await fetch("/api/plaza/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            clientId: this.clientId,
-            name: this.player.name || "월등재 도반",
-            look: this.player.look || "me",
-            text
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data || !data.success) {
-          this.showToast("⚠️ " + ((data && data.message) || "말풍선을 띄우지 못했습니다."));
-          return;
-        }
-        input.value = "";
-        input.blur();
-        this.showMyBubble(text);
-        if (data.data && Array.isArray(data.data.players)) {
-          this.applyRemotePlayers(data.data.players, data.data.serverTimeMs || Date.now());
-        }
-      } catch (e) {
-        this.showToast("⚠️ 네트워크 상태를 확인한 뒤 다시 보내 주세요.");
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }
-
-    updateOnlineHud() {
-      const textEl = document.getElementById("wishPlazaOnlineText");
-      if (textEl) textEl.textContent = `접속 ${this.onlineCount}명`;
-    }
-
-    openOnlinePlayersModal() {
-      const id = "onlinePlayersModal";
-      this.openWindow(id, "");
-      const dialog = document.getElementById(id);
-      if (dialog) this.renderOnlinePlayersModalBody(dialog);
-    }
-
-    renderOnlinePlayersModalBody(dialog) {
-      const id = "onlinePlayersModal";
-      const p = this.player;
-      const remotes = Array.from(this.remotePlayers.values())
-        .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
-
-      const myWhere = this.inHall(p.x, p.z) ? "법당 안" : "마당";
-      const remoteRows = remotes.map((rp) => {
-        const d = Math.round(Math.hypot(rp.x - p.x, rp.z - p.z));
-        const where = this.inHall(rp.x, rp.z) ? "법당 안" : "마당";
-        const actionBtn = d <= 6
-          ? `<button type="button" class="pz-btn primary" data-client-id="${escapeHtml(rp.id)}" onclick="WishPlaza.closeSubModal('${id}');WishPlaza.greetRemoteById(this.dataset.clientId)">🙇 인사하기</button>`
-          : `<button type="button" class="pz-btn" data-client-id="${escapeHtml(rp.id)}" onclick="WishPlaza.closeSubModal('${id}');WishPlaza.walkToRemotePlayer(this.dataset.clientId)">다가가기</button>`;
-        return `
-          <div class="pz-online-item">
-            <div class="pz-online-who">
-              <span class="pz-dot" aria-hidden="true"></span>
-              <div>
-                <strong>${escapeHtml(rp.name)}</strong>
-                <small>${where} · 약 ${d}m 거리${rp.praying ? " · 삼배 중" : ""}</small>
-              </div>
-            </div>
-            ${actionBtn}
-          </div>`;
-      }).join("");
-
-      dialog.innerHTML = `
-        ${this.windowHead(id, `지금 광장에 함께 있는 도반 (${this.onlineCount}명)`)}
-        <p class="pz-note">다른 기기나 탭에서 연등광장에 들어온 실제 접속자들입니다. 가까이 다가가 인사하거나 아래 대화창으로 말을 건넬 수 있어요.</p>
-        <div class="pz-online-list">
-          <div class="pz-online-item">
-            <div class="pz-online-who">
-              <span class="pz-dot" aria-hidden="true"></span>
-              <div>
-                <strong>${escapeHtml(p.name)} (나)</strong>
-                <small>${myWhere}</small>
-              </div>
-            </div>
-            <button type="button" class="pz-btn" onclick="WishPlaza.closeSubModal('${id}');WishPlaza.openNicknameModal()">이름 변경</button>
-          </div>
-          ${remoteRows || `<p class="pz-note">지금은 나 혼자 광장을 거닐고 있어요. 다른 분이 들어오면 이곳과 3D 광장에 바로 나타납니다.</p>`}
-        </div>
-        <p class="pz-note">실제 접속자 외에도 산사를 지키는 NPC 도반 5명이 함께 거닐고 있습니다.</p>
-        <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">광장으로 돌아가기</button>
-      `;
-    }
-
-    greetRemoteById(clientId) {
-      const rp = this.remotePlayers.get(clientId);
-      if (rp) this.greetOtherUser(rp);
-    }
-
-    walkToRemotePlayer(clientId) {
-      const rp = this.remotePlayers.get(clientId);
-      if (!rp) return this.showToast("해당 도반님이 광장을 떠났습니다.");
-      const p = this.player;
-      const dx = rp.x - p.x, dz = rp.z - p.z, d = Math.hypot(dx, dz) || 1;
-      const stopDist = Math.min(2.6, d * 0.5);
-      p.targetX = rp.x - (dx / d) * stopDist;
-      p.targetZ = rp.z - (dz / d) * stopDist;
+      const moved = Math.hypot(u.x - f.x, u.z - f.z);
+      if (this.time < f.next || (p.way && moved < 1.5)) return;
+      if (!p.way && moved < 0.3 && Math.hypot(p.x - f.px, p.z - f.pz) < 0.3) f.tries++; // 지난번과 달라진 것이 없다
+      const found = this.route(u.x, u.z);
+      if (!found || f.tries > 3) return end(`길이 막혀 ${u.name} 님에게 더 다가가지 못했습니다`);
+      Object.assign(f, { x: u.x, z: u.z, px: p.x, pz: p.z, next: this.time + 0.4 });
+      p.way = found.way;
       p.stuck = 0;
-      this.showToast(`🚶 ${rp.name} 님 쪽으로 걸어갑니다`);
-    }
-
-    openNicknameModal() {
-      const id = "plazaNicknameModal";
-      this.openWindow(id, `
-        ${this.windowHead(id, "광장 이름 바꾸기")}
-        <p class="pz-note">광장에 함께 있는 다른 도반들에게 보이는 이름입니다.</p>
-        <form class="form-stack" onsubmit="WishPlaza.saveNickname(event)">
-          <input type="text" id="plazaNicknameInput" class="field" maxlength="15" value="${escapeHtml(this.player.name)}" placeholder="이름을 적어주세요" aria-label="광장 이름" required>
-          <p id="plazaNicknameError" class="pz-note hidden" role="alert"></p>
-          <div class="pz-row">
-            <button type="button" class="btn-line" onclick="WishPlaza.closeSubModal('${id}')">취소</button>
-            <button type="submit" id="plazaNicknameSubmit" class="cta">저장하기</button>
-          </div>
-        </form>
-      `);
-      const input = document.getElementById("plazaNicknameInput");
-      if (input) { input.focus(); input.select(); }
-    }
-
-    async saveNickname(event) {
-      if (event) event.preventDefault();
-      const input = document.getElementById("plazaNicknameInput");
-      const errEl = document.getElementById("plazaNicknameError");
-      const submitBtn = document.getElementById("plazaNicknameSubmit");
-      if (!input) return;
-      const nextName = input.value.trim();
-      if (!nextName) return;
-      if (submitBtn) submitBtn.disabled = true;
-      if (errEl) { errEl.textContent = ""; errEl.classList.add("hidden"); }
-      try {
-        const res = await fetch("/api/plaza/presence", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(this.buildPresencePayload(nextName))
-        });
-        const data = await res.json();
-        if (!res.ok || !data || !data.success) {
-          if (errEl) {
-            errEl.textContent = (data && data.message) || "사용할 수 없는 이름입니다.";
-            errEl.classList.remove("hidden");
-          }
-          return;
-        }
-        this.player.name = (data.data && data.data.me && data.data.me.name) || nextName;
-        try {
-          sessionStorage.setItem("woldeungjae_plaza_name", this.player.name);
-          localStorage.setItem("woldeungjae_plaza_custom_name", this.player.name);
-        } catch (e) {}
-        this.syncNameButton();
-        if (data.data && Array.isArray(data.data.players)) {
-          this.applyRemotePlayers(data.data.players, data.data.serverTimeMs || Date.now());
-        }
-        this.closeSubModal("plazaNicknameModal");
-        this.showToast(`✨ 광장 이름을 “${this.player.name}”으로 바꿨습니다`);
-      } catch (e) {
-        if (errEl) {
-          errEl.textContent = "인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
-          errEl.classList.remove("hidden");
-        }
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
-      }
     }
 
     /* ==========================================================================
@@ -1194,14 +627,14 @@
     offerPrayerAtBuddha() {
       const p = this.player;
       if (p.isPraying || p.isGreeting || p.busy > 0) return;
-      Object.assign(p, { isPraying: true, prayPhase: 0, bowIndex: 0, targetX: null, targetZ: null, speed: 0, toMat: true, isGrounded: true, vy: 0 });
+      this.halt();
+      Object.assign(p, { isPraying: true, prayPhase: 0, bowIndex: 0, toMat: true, isGrounded: true, vy: 0 });
       // 불단 가까이에 있으면 방석까지 걸어가고, 멀리 있으면 방석 앞에서 시작한다
       if (!this.inHall(p.x, p.z) || Math.hypot(p.x, p.z - CUSHION) > 10 || !this.isClear(p.x, p.z, 0, CUSHION, 0.4)) {
         Object.assign(p, { x: 0, y: HALL.floor, z: CUSHION, rotationY: Math.PI });
         this.snapCamera();
       }
       this.cameraGoal = { azimuth: 0.5, elevation: 0.1, distance: 8.4 };
-      this.pushPresence(true);
     }
 
     updatePrayer(dt) {
@@ -1223,7 +656,6 @@
       const n = Math.floor(p.prayPhase / BOW_SEC);
       if (n >= 3) {
         p.isPraying = false;
-        this.pushPresence(true);
         this.showToast("정성스레 삼배를 올렸습니다. 만복이 깃드시길 바랍니다");
         openDialog(document.getElementById("buddhaBlessingModal"));
         return "palms";
@@ -1260,21 +692,24 @@
       this.placePerson(me, p.x, p.y, p.z, p.rotationY);
       me.update(dt);
 
-      // 막대 끝에서 흔들리는 연꽃등
-      const g = this.handLantern, k = me.holdL, s = g.userData.swing;
-      g.visible = k > 0.03;
-      if (g.visible) {
-        g.position.copy(me.bones[5].position);
-        g.rotation.y = 0.75;
-        g.scale.setScalar(0.3 + 0.7 * k);
-        const step = me.phase * Math.PI * 4, w = clamp(p.speed / 3);
-        s.rotation.set(0.07 * Math.sin(this.time * 1.7) + 0.13 * w * Math.sin(step) - p.speed * 0.03, 0, 0.05 * Math.sin(this.time * 1.3) + 0.08 * w * Math.sin(step / 2));
-      }
+      this.swingLantern(this.handLantern, me, p.speed);
       if (this.handLight) {
-        g.updateMatrixWorld(true);
+        const s = this.handLantern.userData.swing;
+        this.handLantern.updateMatrixWorld(true);
         this.handLight.position.set(0, -0.6, 0.2).applyMatrix4(s.matrixWorld);
-        this.handLight.intensity = 9 * k;
+        this.handLight.intensity = 9 * me.holdL;
       }
+    }
+
+    /** 막대 끝에서 흔들리는 연꽃등. v는 걷는 빠르기 */
+    swingLantern(g, who, v) {
+      const k = who.holdL, step = who.phase * Math.PI * 4, w = clamp(v / 3), t = this.time + who.seed;
+      g.visible = k > 0.03 && who.thin.value < 0.5;
+      if (!g.visible) return;
+      g.position.copy(who.bones[5].position);
+      g.rotation.y = 0.75;
+      g.scale.setScalar(0.3 + 0.7 * k);
+      g.userData.swing.rotation.set(0.07 * Math.sin(t * 1.7) + 0.13 * w * Math.sin(step) - v * 0.03, 0, 0.05 * Math.sin(t * 1.3) + 0.08 * w * Math.sin(step / 2));
     }
 
     /* ==========================================================================
@@ -1400,7 +835,8 @@
         o.group.scale.setScalar(0.01);
         o.glow = this.takeGlow();
         o.wait = false;
-        Object.assign(p, { targetX: null, targetZ: null, speed: 0, busy: 4.5, doing: "release" });
+        this.halt();
+        Object.assign(p, { busy: 4.5, doing: "release" });
         // 마당에서는 법당 지붕 위로, 법당 가까이에서는 연못 쪽 트인 하늘로 흘러간다
         o.way = p.z > 1 ? -1 : 1;
         this.cameraGoal = { azimuth: o.way < 0 ? 0 : Math.PI, elevation: 0.0, distance: Math.max(9.5, Math.min(this.cameraOrbit.distance, 12)) };
@@ -1683,9 +1119,7 @@
       this.fetchPlazaServerState();
       if (this.plazaPollTimer) clearInterval(this.plazaPollTimer);
       this.plazaPollTimer = setInterval(() => {
-        if (this.isRunning) {
-          this.fetchPlazaServerState();
-        }
+        if (!document.hidden) this.fetchPlazaServerState(); // 다른 탭을 보는 동안에는 서버를 깨우지 않는다
       }, 4000);
     }
 
@@ -1738,9 +1172,6 @@
           }
           this.plazaFulfillments = serverFulfillments;
           this.renderFulfillmentPlazaPanel();
-          if (Array.isArray(res.data.players)) {
-            this.applyRemotePlayers(res.data.players, res.data.serverTimeMs || Date.now());
-          }
         })
         .catch(() => {});
     }
@@ -1897,7 +1328,7 @@
       const target = this.loadMyWishes().find((w) => w.id === wishId) || {};
       const news = await this.send("소식을 전하지 못했습니다", "POST", "fulfillments", {
         wishId,
-        author: target.author || this.player.name || "월등재 도반",
+        author: target.author || this.crowd.name,
         category: target.category,
         wishText: target.text,
         fulfillmentStory: story
@@ -2087,7 +1518,7 @@
       const textEl = document.getElementById("myBoardWishText");
 
       const category = (catEl && catEl.value) || "🌿 건강·장수";
-      const author = ((authorEl && authorEl.value) || "").trim() || this.player.name || "월등재 도반";
+      const author = ((authorEl && authorEl.value) || "").trim() || this.crowd.name;
       const text = ((textEl && textEl.value) || "").trim();
 
       if (!text) {
@@ -2110,7 +1541,7 @@
     openMyWishModal() {
       const id = "myWishBoardModal";
       const wishes = this.loadMyWishes();
-      const author = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.player.name || "월등재 도반";
+      const author = (window.App && window.App.currentAccount && window.App.currentAccount.name) || this.crowd.name;
       const categories = ["🌿 건강·장수", "🎓 시험·합격", "💰 재물·번창", "💖 애정·인연", "🏡 가족·화목", "🕊️ 마음·평안"];
       const list = wishes.map((w) => {
         const wid = Number(w.id);
@@ -2260,18 +1691,6 @@
     ensureOverlayUI() {
       this.blessingEl = document.getElementById("wishPlazaBlessing");
       this.hintEl = document.getElementById("wishPlazaHint");
-      this.labelsEl = document.getElementById("wishPlazaLabels");
-      if (this.labelsEl && !this.myTagEl) {
-        const tagEl = document.createElement("div");
-        tagEl.className = "pz-tag";
-        tagEl.style.display = "none";
-        const bubbleEl = document.createElement("div");
-        bubbleEl.className = "pz-bubble mine hidden";
-        tagEl.appendChild(bubbleEl);
-        this.labelsEl.appendChild(tagEl);
-        this.myTagEl = tagEl;
-        this.myBubbleEl = bubbleEl;
-      }
     }
 
     showBlessing(icon, title, message, ms = 5200) {
@@ -2468,7 +1887,7 @@
         B.pos.setXYZ(k, B.pos.getX(k) + B.way[k].x * dt, B.pos.getY(k) + B.way[k].y * dt, B.pos.getZ(k) + B.way[k].z * dt);
         B.way[k].multiplyScalar(1 - dt * 1.1);
       }
-      if (cold) [this.me, ...this.otherUsers.map((u) => u.person), ...Array.from(this.remotePlayers.values(), (u) => u.person)].forEach((p) => {
+      if (cold) [this.me, ...this.otherUsers.map((u) => u.person), ...this.crowd.drawn().map((u) => u.person)].forEach((p) => {
         p.puff = (p.puff === undefined ? p.seed % 3 : p.puff) - dt;
         if (p.puff > 0 || this.inHall(p.root.position.x, p.root.position.z)) return;
         p.puff = 3.1 + Math.random() * 1.4 - Math.min(1.2, p.v * 0.2);
@@ -2538,7 +1957,8 @@
         x = p.x + Math.sin(a) * far + Math.cos(a) * side;
         z = p.z + Math.cos(a) * far - Math.sin(a) * side;
       }
-      Object.assign(p, { targetX: null, targetZ: null, speed: 0, busy: 1.1, doing: "toss", faceTo: Math.atan2(x - p.x, z - p.z) });
+      this.halt();
+      Object.assign(p, { busy: 1.1, doing: "toss", faceTo: Math.atan2(x - p.x, z - p.z) });
       this.timeline.push({ delay: COIN_AT, fn: () => this.flyCoin(x, z, d) });
     }
 
@@ -2642,7 +2062,7 @@
       this.isNearShrine = Math.hypot(x - LAMP.x, z - LAMP.z) < 5.4;
       this.isNearBuddhaAltar = z < -33.5 && Math.hypot(x, z + 57.5) < 6.8;
       const nearest = (list, far, at) => list.reduce((best, o) => { const p = at(o), d = Math.hypot(p.x - x, p.z - z); return d < best[1] ? [o, d] : best; }, [null, far])[0];
-      const nearRemote = nearest(Array.from(this.remotePlayers.values()).filter((u) => Math.abs(u.y - y) < 1.8), 5.8, (u) => u);
+      const nearRemote = nearest([...this.crowd.people.values()].filter((u) => Math.abs(u.y - y) < 1.8), NEAR, (u) => u);
       const nearNpc = nearest(this.otherUsers.filter((u) => Math.abs(u.y - y) < 1.5), 5.4, (u) => u);
       this.nearbyOtherUser = nearRemote || nearNpc;
       this.nearbyLantern = z > -24 ? nearest(this.lanterns.filter((l) => !l.isSky), 3.4, (l) => l.center) : null;
@@ -2654,9 +2074,7 @@
       const key = (k, thing) => (touch ? `${thing} 누르면` : `${thing} 클릭하거나 ${k} 키를 누르면`);
       let text = "";
       if (isPraying || this.focusLaunch) text = "";
-      else if (this.nearbyOtherUser) text = this.nearbyOtherUser.isRemote
-        ? `🙇 ${touch ? "인사 버튼을" : "G 키를"} 누르거나 클릭하면 ${this.nearbyOtherUser.name} 님(접속 중)과 인사합니다`
-        : `🙇 ${touch ? "인사 버튼을" : "G 키를"} 누르면 ${this.nearbyOtherUser.name} 님과 인사합니다`;
+      else if (this.nearbyOtherUser) text = `🙇 ${touch ? "인사 버튼을" : "G 키를"} 누르면 ${this.nearbyOtherUser.name} 님${this.nearbyOtherUser.isRemote ? "에게 인사합니다" : "과 인사합니다"}`;
       else if (this.isNearWishBoard) text = `📜 ${key("E", "소원판을")} 내 소원함이 열립니다`;
       else if (this.isNearOtherWishBoard) text = `🏮 ${key("E", "소원판을")} 다른 사람들의 소원함이 열립니다`;
       else if (this.isNearCoinPond && !this.nearbyLantern) text = `🪙 가운데 돌그릇의 구멍을 ${touch ? "눌러" : "클릭하거나 C 키를 눌러"} 동전을 던져보세요`;
@@ -2672,8 +2090,11 @@
       this.bound = true;
       const move = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
       const act = { Space: () => this.jump(), KeyG: () => this.greetOtherUser(), KeyC: () => this.throwCoin(), KeyE: () => this.interactWithNearby(), Escape: () => this.promptExit() };
+      let tabbed = false; // Tab으로 버튼을 짚어 가며 쓰는 중인가
+      window.addEventListener("pointerdown", () => { tabbed = false; }, true);
       window.addEventListener("keydown", (e) => {
         if (!this.isRunning) return;
+        if (e.code === "Tab") tabbed = true;
         // 창이 열려 있을 때 ESC를 누르면 그 창만 닫고 광장에 머문다
         const opened = [...document.querySelectorAll("dialog[open]")].pop();
         if (e.code === "Escape" && opened) {
@@ -2690,6 +2111,7 @@
         }
         // 글을 쓰는 동안에는 글쇠를 가로채지 않는다
         if (opened || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) return;
+        if (tabbed && /^(Enter|Space)$/.test(e.code) && e.target.closest("button, a")) return; // 짚은 버튼을 누르게 둔다
         if (e.code === "Enter" && chatInput && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           chatInput.focus();
@@ -2701,8 +2123,6 @@
       window.addEventListener("keyup", (e) => { if (move[e.code]) this.keys[move[e.code]] = false; });
       window.addEventListener("blur", () => Object.keys(this.keys).forEach((k) => { this.keys[k] = false; }));
       window.addEventListener("resize", () => { if (this.isRunning) this.resize(); });
-      window.addEventListener("pagehide", () => { if (this.isRunning) this.sendLeaveBeacon(); });
-      window.addEventListener("beforeunload", () => { if (this.isRunning) this.sendLeaveBeacon(); });
 
       const orbit = this.cameraOrbit;
       window.addEventListener("mousemove", (e) => {
@@ -2767,8 +2187,7 @@
         solid(-28.4, -26.9, HALL.floor + 0.4, 11, -45.6, -35.6, () => this.openMyWishModal());
         solid(26.9, 28.4, HALL.floor + 0.4, 11, -45.6, -35.6, () => this.promptViewOtherWishes());
       }
-      this.otherUsers.forEach((u) => solid(u.x - 0.5, u.x + 0.5, u.y, u.y + 2.75, u.z - 0.5, u.z + 0.5, () => this.greetOtherUser(u)));
-      this.remotePlayers.forEach((u) => solid(u.x - 0.55, u.x + 0.55, u.y, u.y + 2.85, u.z - 0.55, u.z + 0.55, () => this.greetOtherUser(u)));
+      [...this.otherUsers, ...this.crowd.drawn()].forEach((u) => solid(u.x - 0.5, u.x + 0.5, u.y, u.y + 2.75, u.z - 0.5, u.z + 0.5, () => this.meet(u)));
       solid(LAMP.x - 0.9, LAMP.x + 0.9, 0.2, 5.6, LAMP.z - 0.9, LAMP.z + 0.9, () => this.showWeeklyTopModal());
       // 등이 겹쳐 보이면 누른 자리에 가운데가 가장 가까운 등을 고른다
       const lamp = this.lanterns.map((l) => [l, ray.ray.distanceToPoint(l.center) / (l.isSky ? 1.5 : 0.95) + l.center.distanceTo(o) * 0.004]).filter(([, off]) => off < 1.2).sort((a, b) => a[1] - b[1])[0];
@@ -2782,7 +2201,7 @@
       for (let k = 1, s = 0.4; k < 420; k++, s += 0.12 + s * 0.012) {
         const q = [o.x + d.x * s, o.y + d.y * s, o.z + d.z * s];
         if (q[1] > this.getGroundElevation(q[0], q[2])) continue;
-        hit(s, () => { if (!p.isGreeting) { p.targetX = q[0]; p.targetZ = q[2]; p.stuck = 0; } });
+        hit(s, () => { if (!p.isGreeting) this.walkTo(q[0], q[2]); });
         break;
       }
       found.sort((a, b) => a[0] - b[0]);
@@ -2889,7 +2308,7 @@
       const c = this.camera.position, p = this.player, lx = p.x - c.x, lz = p.z - c.z, far = Math.hypot(lx, lz) || 1, k = 1 - Math.exp(-dt * 8);
       const thin = (person, want) => { person.thin.value += (want - person.thin.value) * k; };
       thin(this.me, smooth(2, 1.1, far) * smooth(p.y + 4.2, p.y + 3.2, c.y));
-      [...this.otherUsers, ...this.remotePlayers.values()].forEach((u) => {
+      [...this.otherUsers, ...this.crowd.drawn()].forEach((u) => {
         const dx = u.x - c.x, dz = u.z - c.z, along = (dx * lx + dz * lz) / far, off = Math.abs(dx * lz - dz * lx) / far;
         const near = smooth(2.8, 1.7, Math.hypot(dx, dz)), hide = !p.isGreeting && along > 0 && along < far - 0.8 ? smooth(0.95, 0.5, off) * 0.88 : 0;
         thin(u.person, Math.max(near, hide) * smooth(u.y + 4.2, u.y + 3.2, c.y)); // 위에서 내려다볼 때는 그대로 둔다
@@ -2912,10 +2331,10 @@
       this.movePlayer(dt);
       this.animatePlayer(dt);
       this.updateOtherUsers(dt);
-      this.updateRemotePlayers(dt);
+      this.crowd.update(dt);
       this.placeCamera(dt);
       this.clearView(dt);
-      this.updateRemoteLabels();
+      this.crowd.updateLabels(dt);
       this.updateWeather(dt, t);
       this.updateLaunch(dt, t);
       this.updateLanterns(dt, t);
