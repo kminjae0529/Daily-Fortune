@@ -1405,6 +1405,9 @@
     <!-- Plaza Canvas (Full Screen 60FPS) -->
     <canvas id="wishPlazaCanvas" class="absolute inset-0 w-full h-full cursor-crosshair z-0"></canvas>
 
+    <!-- 실시간 접속자 이름표 & 말풍선 오버레이 (3D 아바타 머리 위 투영) -->
+    <div id="wishPlazaLabels" class="pz-labels" aria-hidden="true"></div>
+
     <!-- 위: 제목과 메뉴 (3D 장면이 비치도록 반투명) -->
     <header class="pz-top">
       <div class="min-w-0">
@@ -1419,22 +1422,33 @@
       </div>
     </header>
 
-    <!-- 제목 아래: 날씨와 성취 소식 -->
+    <!-- 제목 아래: 실시간 접속자, 날씨와 성취 소식 -->
     <div class="pz-under">
-      <div id="wishPlazaWeatherHud" class="pz-weather"></div>
+      <div class="pz-status-row">
+        <button type="button" id="wishPlazaOnlineHud" class="pz-online" onclick="WishPlaza.openOnlinePlayersModal()" aria-label="지금 함께 있는 접속자 보기">
+          <span class="pz-dot" aria-hidden="true"></span>
+          <span id="wishPlazaOnlineText">접속 1명</span>
+        </button>
+        <div id="wishPlazaWeatherHud" class="pz-weather"></div>
+      </div>
       <aside id="wishPlazaFulfillmentPanel" class="pz-panel hidden"></aside>
     </div>
     <div id="wishPlazaBlessing" class="pz-blessing" role="status"></div>
 
-    <!-- 조작판 바로 위: 가까이 갔을 때 안내. 버튼을 아래에 두어야 안내가 떠도 버튼이 밀리지 않는다 -->
+    <!-- 조작판 바로 위: 가까이 갔을 때 안내, 삼배 버튼, 실시간 한 줄 대화 -->
     <div class="pz-above">
       <div id="wishPlazaHint" class="pz-hint hidden"></div>
       <button type="button" id="wishPlazaBuddhaPrompt" onclick="WishPlaza.offerPrayerAtBuddha()" class="pz-btn primary hidden">🪷 부처님께 삼배 올리기</button>
+      <form id="wishPlazaChatForm" class="pz-chat" onsubmit="WishPlaza.submitPlazaChat(event)" autocomplete="off">
+        <button type="button" id="wishPlazaNameBtn" class="pz-name-btn" onclick="WishPlaza.openNicknameModal()" aria-label="광장 닉네임 변경">도반</button>
+        <input type="text" id="wishPlazaChatInput" class="pz-chat-input" maxlength="60" placeholder="광장에 한마디 남기기..." aria-label="광장 한 줄 대화">
+        <button type="submit" id="wishPlazaChatSendBtn" class="pz-chat-send">전송</button>
+      </form>
     </div>
 
     <!-- Plaza Bottom HUD Controls & Instructions -->
     <footer class="pz-bottom">
-      <p class="pz-keys hidden sm:flex"><span>이동 <kbd>W A S D · 방향키</kbd></span><span>점프 <kbd>스페이스바</kbd></span><span>열기 <kbd>E</kbd></span><span>인사 <kbd>G</kbd></span><span>동전 <kbd>C</kbd></span><span>나가기 <kbd>ESC</kbd></span></p>
+      <p class="pz-keys hidden sm:flex"><span>이동 <kbd>W A S D · 방향키</kbd></span><span>점프 <kbd>스페이스바</kbd></span><span>열기 <kbd>E</kbd></span><span>인사 <kbd>G</kbd></span><span>동전 <kbd>C</kbd></span><span>대화 <kbd>Enter</kbd></span><span>나가기 <kbd>ESC</kbd></span></p>
 
       <!-- Mobile On-Screen D-Pad & Action Buttons (Touch / Clickable) -->
       <div class="pointer-events-auto flex items-end justify-between w-full sm:hidden touch-none">

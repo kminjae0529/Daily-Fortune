@@ -262,15 +262,47 @@ label.setting { flex-wrap: nowrap; }
 /* --------------------------------------------------------------- 연등광장 */
 /* 위아래 띠는 반드시 반투명으로 둔다. 불투명하면 뒤의 3D 장면이 잘려 검은 띠가 생긴다. */
 .pz-top, .pz-under, .pz-above, .pz-bottom { position: relative; z-index: 10; display: flex; }
-.pz-top { align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: linear-gradient(rgba(10, 33, 38, .94), rgba(10, 33, 38, .74)); }
+.pz-top { align-items: center; justify-content: space-between; gap: 10px; padding: max(8px, env(safe-area-inset-top, 0px)) 12px 8px; background: linear-gradient(rgba(10, 33, 38, .94), rgba(10, 33, 38, .74)); }
 .pz-under { align-items: flex-end; flex-direction: column; gap: 8px; padding: 8px 12px; pointer-events: none; }
+.pz-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: 100%; }
+.pz-online { display: inline-flex; align-items: center; gap: 7px; min-block-size: 40px; padding: 0 13px; border-radius: 20px; background: rgba(10, 33, 38, .9); box-shadow: 0 0 0 1px rgba(124, 199, 155, .42); color: var(--moon); font-family: var(--sans); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pz-online:hover { background: rgba(18, 52, 59, .95); }
+.pz-dot { width: 8px; height: 8px; border-radius: 999px; background: #6ee7a8; box-shadow: 0 0 8px rgba(110, 231, 168, .85); flex: none; }
 .pz-above { align-items: center; flex-direction: column; gap: 8px; margin-top: auto; padding: 0 12px 10px; pointer-events: none; }
-.pz-bottom { align-items: flex-end; justify-content: space-between; padding: 10px 12px; background: linear-gradient(rgba(10, 33, 38, .55), rgba(10, 33, 38, .94)); pointer-events: none; }
-.pz-under > *, .pz-above > button { pointer-events: auto; }
+.pz-bottom { align-items: flex-end; justify-content: space-between; padding: 10px 12px max(10px, env(safe-area-inset-bottom, 0px)); background: linear-gradient(rgba(10, 33, 38, .55), rgba(10, 33, 38, .94)); pointer-events: none; }
+.pz-under > *, .pz-above > button, .pz-above > form { pointer-events: auto; }
 .pz-weather { display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 4px 4px 12px; border-radius: 20px; background: rgba(10, 33, 38, .88); font-size: 13px; white-space: nowrap; }
 .pz-weather span { margin-right: 4px; overflow: hidden; text-overflow: ellipsis; }
 .pz-weather button { min-width: 38px; min-height: 32px; padding: 0 8px; border-radius: 16px; color: var(--mist); }
 .pz-weather button.on { background: var(--moon); color: var(--night); font-weight: 600; }
+
+/* 실시간 접속자 3D 머리 위 이름표·말풍선 */
+.pz-labels { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.pz-tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; will-change: transform, opacity; pointer-events: none; }
+.pz-name { display: inline-flex; align-items: center; gap: 5px; max-width: 170px; padding: 3px 10px; border-radius: 999px; background: rgba(10, 33, 38, .86); box-shadow: 0 0 0 1px rgba(124, 199, 155, .45), 0 4px 12px rgba(0, 0, 0, .35); color: var(--moon); font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-bubble { position: relative; max-width: min(230px, 68vw); padding: 7px 12px; border-radius: 16px; background: rgba(248, 243, 230, .96); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); color: #132327; font-family: var(--sans); font-size: 13px; font-weight: 600; line-height: 1.4; text-align: center; overflow-wrap: break-word; }
+.pz-bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; background: rgba(248, 243, 230, .96); transform: translateX(-50%) rotate(45deg); }
+.pz-bubble.mine { background: rgba(255, 224, 166, .96); }
+.pz-bubble.mine::after { background: rgba(255, 224, 166, .96); }
+
+/* 광장 실시간 한 줄 대화 바 */
+.pz-chat { display: flex; align-items: center; gap: 6px; width: min(460px, 100%); padding: 4px; border-radius: 24px; background: rgba(10, 33, 38, .88); box-shadow: 0 0 0 1px var(--line), 0 8px 20px rgba(0, 0, 0, .28); font-family: var(--sans); }
+.pz-name-btn { flex: none; max-width: 112px; min-block-size: 36px; padding: 0 11px; border-radius: 18px; background: var(--panel); color: var(--glow); font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.pz-name-btn:hover { background: var(--panel-2); }
+.pz-chat-input { flex: 1; min-width: 0; min-block-size: 36px; padding: 0 8px; background: transparent; border: 0; color: var(--moon); font-size: 14px; outline: none; }
+.pz-chat-input::placeholder { color: var(--mist); opacity: .85; }
+.pz-chat-send { flex: none; min-block-size: 36px; padding: 0 14px; border-radius: 18px; background: var(--lamp); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.pz-chat-send:hover { background: var(--lamp-bright); }
+.pz-chat-send:disabled { opacity: .5; cursor: default; }
+.pz-online-list { display: flex; flex-direction: column; gap: 8px; }
+.pz-online-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--panel); }
+.pz-online-who { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.pz-online-who strong { font-size: 15px; overflow-wrap: break-word; }
+.pz-online-who small { display: block; font-size: 13px; color: var(--mist); }
+
+@media (pointer: coarse) {
+  .pz-online, .pz-name-btn, .pz-chat-input, .pz-chat-send { min-block-size: 44px; }
+}
 .pz-panel:not(.hidden) { display: flex; flex-direction: column; gap: 12px; }
 .pz-panel { width: min(320px, 100%); max-height: 46vh; overflow: auto; align-self: flex-start; padding: 16px; border-radius: 22px; background: rgba(10, 33, 38, .95); }
 .pz-keys { flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--mist); }

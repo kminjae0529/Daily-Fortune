@@ -39,8 +39,12 @@ window.PlazaPeople = (() => {
     return out;
   };
 
+  const faceCache = new Map();
+  const bodyCache = new Map();
+
   /** 얼굴 그림. 살빛에 곱해진다. 가장자리는 흰색이라 옆얼굴과 이어진다 */
   function faceTexture(look) {
+    if (look && look.seed && faceCache.has(look.seed)) return faceCache.get(look.seed);
     const n = 256, cv = A.canvas(n), c = cv.getContext("2d");
     c.fillStyle = "#ffffff"; c.fillRect(0, 0, n, n);
     const soft = (x, y, rx, ry, col, a) => { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 6.2832); c.fill(); c.restore(); };
@@ -63,13 +67,17 @@ window.PlazaPeople = (() => {
     soft(128, 180, 22, 6, "130,70,56", 0.28);
     if (look.glasses) { c.strokeStyle = "#1c1a1a"; c.lineWidth = 4.5; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(128 + s * 43, 86, 30, 24, 0, 0, 6.2832); c.stroke(); } c.beginPath(); c.moveTo(114, 82); c.lineTo(142, 82); c.stroke(); }
     c.clearRect(0, 0, 0, 0);
-    return A.texture(cv, { repeat: false });
+    const tex = A.texture(cv, { repeat: false });
+    if (look && look.seed) faceCache.set(look.seed, tex);
+    return tex;
   }
   const FACE = [-0.13, 2.25, 0.26];
 
   /** 한 사람의 몸을 한 덩어리로 만든다 */
   const BIG = 1.1, big = (g) => { const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * BIG, 2.2 + (p.getY(k) - 2.2) * BIG, p.getZ(k) * BIG); return g; };
   function bodyGeometry(look, near) {
+    const cacheKey = look && look.seed ? `${look.seed}:${near ? 1 : 0}` : null;
+    if (cacheKey && bodyCache.has(cacheKey)) return bodyCache.get(cacheKey);
     const P = [], No = [], T = [], C = [], I = [], SI = [], SW = [];
     const cell = (near ? 0.042 : 0.052) * (LOW ? 1.25 : 1), fine = (near ? 0.021 : 0.027) * (LOW ? 1.25 : 1);
     const add = (g, bones, uv) => {
@@ -255,6 +263,7 @@ window.PlazaPeople = (() => {
     g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(SI, 4));
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4));
     g.setIndex(I);
+    if (cacheKey) bodyCache.set(cacheKey, g);
     return g;
   }
 
@@ -607,5 +616,11 @@ window.PlazaPeople = (() => {
     sua: { seed: 6, female: true, size: 0.965, coat: { type: "wool", color: "#7b3a3c", hem: 0.8, flare: 0.37, button: "#d2b98c" }, scarf: "#c9b48c", scarf2: "#4a3a30", hair: { type: "bun", color: "#261813" }, pants: "#1f1d20", shoes: "#2a1c17", boot: 0.42, glove: "#3c2a26", umbrella: "#8d3a3a" }
   };
 
-  return { Person, LOOKS, ACT, REST, strideOf };
+  const clearCache = () => {
+    faceCache.clear();
+    bodyCache.clear();
+    blobMap = null;
+  };
+
+  return { Person, LOOKS, ACT, REST, strideOf, clearCache };
 })();
