@@ -256,19 +256,22 @@
 
     /** 손에 드는 연꽃등: 짧은 막대 끝에 매달려 걸음마다 흔들린다. 막대 손잡이가 원점, 앞이 +z */
     handLotus() {
-      const K = this.lanternKit(), g = new THREE.Group(), swing = new THREE.Group(), stick = new Batch(A.std({ color: lin("#5a3a26"), roughness: 0.7 }));
-      stick.tube([[0, -0.03, -0.2], [0, 0.08, 0.3], [0, 0.26, 0.72]], 0.013, 5);
-      stick.mesh(g, false, false);
-      const petal = new THREE.Mesh(lotusGeometry(0.12), K.petal.clone()), leaf = new THREE.Mesh(sepalGeometry(0.12), K.leaf);
-      petal.material.onBeforeCompile = K.petal.onBeforeCompile;
-      petal.material.customProgramCacheKey = K.petal.customProgramCacheKey;
-      petal.material.color = lin("#ffb0b8"); petal.material.emissive = lin("#ffb0b8");
-      swing.add(petal, leaf);
-      swing.scale.setScalar(0.42);
-      swing.position.set(0, 0.26, 0.72);
-      g.add(swing);
-      g.traverse((o) => { o.matrixAutoUpdate = true; o.castShadow = false; });
-      g.userData.swing = swing;
+      if (!this.handKit) {
+        const K = this.lanternKit(), g = this.handKit = new THREE.Group(), swing = new THREE.Group(), stick = new Batch(A.std({ color: lin("#5a3a26"), roughness: 0.7 }));
+        stick.tube([[0, -0.03, -0.2], [0, 0.08, 0.3], [0, 0.26, 0.72]], 0.013, 5);
+        stick.mesh(g, false, false);
+        const petal = new THREE.Mesh(lotusGeometry(0.12), K.petal.clone()), leaf = new THREE.Mesh(sepalGeometry(0.12), K.leaf);
+        petal.material.onBeforeCompile = K.petal.onBeforeCompile;
+        petal.material.customProgramCacheKey = K.petal.customProgramCacheKey;
+        petal.material.color = lin("#ffb0b8"); petal.material.emissive = lin("#ffb0b8");
+        swing.add(petal, leaf);
+        swing.scale.setScalar(0.42);
+        swing.position.set(0, 0.26, 0.72);
+        g.add(swing);
+        g.traverse((o) => { o.matrixAutoUpdate = true; o.castShadow = false; });
+      }
+      const g = this.handKit.clone(); // 모양과 색은 모두가 함께 쓴다
+      g.userData.swing = g.children[1];
       return g;
     },
 

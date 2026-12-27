@@ -76,6 +76,11 @@ window.PlazaPeople = (() => {
   /** 한 사람의 몸을 한 덩어리로 만든다 */
   const BIG = 1.1, big = (g) => { const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * BIG, 2.2 + (p.getY(k) - 2.2) * BIG, p.getZ(k) * BIG); return g; };
   function bodyGeometry(look, near) {
+    if (look.dye) {
+      const key = `${look.id}:${near ? 1 : 0}`;
+      if (!bodyCache.has(key)) bodyCache.set(key, dyed(bodyGeometry(ROBES[look.id[0]], near), look.dye));
+      return bodyCache.get(key);
+    }
     const cacheKey = look && look.seed ? `${look.seed}:${near ? 1 : 0}` : null;
     if (cacheKey && bodyCache.has(cacheKey)) return bodyCache.get(cacheKey);
     const P = [], No = [], T = [], C = [], I = [], SI = [], SW = [];
@@ -89,12 +94,12 @@ window.PlazaPeople = (() => {
       }
       for (const q of g.index.array) I.push(base + q);
     };
-    const tone = (hex, k = 1) => { const c = lin(hex); return [c.r * k, c.g * k, c.b * k]; };
+    const tone = (hex, k = 1) => { if (hex[0] === "@") return [k, -k * hex[1], 0]; const c = lin(hex); return [c.r * k, c.g * k, c.b * k]; };
     const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
     const shade = (c, ny, k = 1) => { const q = (0.74 + 0.26 * smooth(-0.7, 0.3, ny)) * k; return [c[0] * q, c[1] * q, c[2] * q]; };
 
-    const o = look.coat, W = look.wide || 1, main = tone(o.color), dark = tone(o.color, 0.45), hem = o.hem, puff = o.type === "puff", quilt = o.type === "quilt", wool = o.type === "wool";
-    const bodyA = puff ? 0.292 : quilt ? 0.285 : 0.262, bodyB = puff ? 0.212 : quilt ? 0.198 : 0.178, hemA = o.flare || (puff ? 0.335 : 0.36), hemB = puff ? 0.25 : 0.262;
+    const o = look.coat, W = look.wide || 1, main = tone(o.color), dark = tone(o.color, 0.45), hem = o.hem, puff = o.type === "puff", quilt = o.type === "quilt", wool = o.type === "wool", robe = o.type === "robe";
+    const bodyA = puff ? 0.292 : quilt ? 0.285 : robe ? 0.27 : 0.262, bodyB = puff ? 0.212 : quilt ? 0.198 : robe ? 0.186 : 0.178, hemA = o.flare || (puff ? 0.335 : 0.36), hemB = puff ? 0.25 : robe ? 0.305 : 0.262;
     const baffle = (v) => (puff ? 0.024 * Math.pow(Math.abs(Math.sin((v * Math.PI) / 0.15)), 0.55) : 0);
 
     // 몸통과 치마폭
@@ -107,8 +112,10 @@ window.PlazaPeople = (() => {
       const an = Math.atan2(x, z);
       d += (wool ? -0.013 * Math.sin(an * 8 + 0.6) * smooth(0.25, 1, t) : 0) - baffle(y) * smooth(2.12, 2.02, y);
       if (quilt) d -= 0.006 * Math.abs(Math.sin(x * 52)) + 0.01 * Math.sin(an * 7) * t;
+      if (robe) d -= 0.016 * Math.sin(an * 9 + 0.5) * t * t;
       // 옷깃과 모자
       if (o.hood) d = F.join(d, F.egg(x, y - 2.13, z + 0.13, 0.19, 0.115, 0.12), 0.06);
+      else if (robe) d = Math.max(d, 0.108 - Math.hypot(x / 1.05, z + 0.012) - (2.1 - y) * 0.7); // 목이 드나드는 자리
       else d = F.join(d, Math.max(Math.abs(Math.hypot(x / 1.05, z + 0.01) - 0.12) - 0.022, Math.abs(y - 2.13) - 0.06), 0.05);
       return d;
     };
@@ -116,14 +123,20 @@ window.PlazaPeople = (() => {
     const r0 = puff ? 0.112 : quilt ? 0.108 : 0.093, r1 = puff ? 0.09 : quilt ? 0.098 : 0.076, along = (x, y) => (x - S0[0]) * D[0] + (y - S0[1]) * D[1];
     const sleeve = (x, y, z) => {
       const s = along(x, y), ax = (x - S0[0]) * -D[1] + (y - S0[1]) * D[0], r = lerp(r0, r1, clamp(s / 0.84)) + (puff ? 0.018 * Math.pow(Math.abs(Math.sin((s * Math.PI) / 0.14)), 0.55) * smooth(0.02, 0.12, s) : 0.006 * Math.sin(s * 34 + z * 20) * smooth(0.2, 0.44, s) * smooth(0.7, 0.44, s));
+      if (robe) {
+        const w = smooth(0.1, 0.74, s), a = lerp(0.1, 0.078, w), b = lerp(0.104, 0.138, w);
+        return Math.max(s < 0 ? Math.hypot(ax, z, s) - 0.102 : (Math.hypot(ax / a, (z + 0.056 * w) / b) - 1) * a * 0.94, s - 0.79);
+      }
       const c = clamp(s, 0, 0.8);
       return Math.max(Math.hypot(ax, z, s < 0 ? s : 0) - r, s - 0.84) + (c > 0.78 ? 0.006 * smooth(0.78, 0.84, s) : 0);
     };
     const coat = (x, y, z) => { const X = Math.abs(x); return X < 0.12 ? torso(x, y, z) : F.join(torso(x, y, z), sleeve(X, y, z), 0.004 + 0.075 * smooth(1.76, 1.94, y)); };
     const onSleeve = (x, y, z) => { const X = Math.abs(x); return X < 0.12 ? 0 : smooth(0.035, -0.035, sleeve(X, y, z) - torso(x, y, z)); };
+    const inner = tone("#e4dccb");
     const coatTone = (x, y, z, nx, ny) => {
       const arm = onSleeve(x, y, z), s = along(Math.abs(x), y);
-      if (arm > 0.5 && s > 0.815) return dark;
+      if (arm > 0.5 && s > (robe ? 0.778 : 0.815)) return dark;
+      if (robe && z > 0 && y > 1.72 && Math.abs(x) < lerp(0.115, -0.03, (2.137 - y) / 0.537)) return shade(inner, ny);
       let c = shade(main, ny, 0.9 + 0.1 * smooth(hem, 1.6, y));
       if (puff) c = shade(c, ny, 0.72 + 0.28 * Math.pow(Math.abs(Math.sin(arm > 0.5 ? (s * Math.PI) / 0.14 : (y * Math.PI) / 0.15)), 0.4));
       if (quilt) c = shade(c, ny, 0.86 + 0.14 * Math.abs(Math.sin(x * 52)));
@@ -139,12 +152,12 @@ window.PlazaPeople = (() => {
     };
     add(A.sculpt(coat, [-0.76, Math.min(hem, 1.2) - 0.06, -0.42], [0.76, 2.36, 0.42], cell, { color: coatTone }), wSuit);
 
-    /** 옷 앞면에 천 조각을 붙인다. f(u,v)는 정면에서 본 자리, h는 두께 */
-    const drape = (nu, nv, f, h, col) => {
+    /** 옷 앞면(dir이 -1이면 등)에 천 조각을 붙인다. f(u,v)는 정면에서 본 자리, h는 두께 */
+    const drape = (nu, nv, f, h, col, dir = 1) => {
       const p = [], n = [], c = [], i = [];
       for (let b = 0; b <= nv; b++) for (let a = 0; a <= nu; a++) {
         const [x, y] = f(a / nu, b / nv), e = 0.004;
-        let z1 = 0.46, z0 = 0;
+        let z1 = 0.46 * dir, z0 = 0;
         for (let k = 0; k < 13; k++) { const m = (z0 + z1) / 2; if (coat(x, y, m) > 0) z1 = m; else z0 = m; }
         const N3 = a0.set(coat(x + e, y, z1) - coat(x - e, y, z1), coat(x, y + e, z1) - coat(x, y - e, z1), coat(x, y, z1 + e) - coat(x, y, z1 - e)).normalize(), k = typeof h === "function" ? h(a / nu, b / nv) : a && b && a < nu && b < nv ? h : -0.004;
         p.push(x + N3.x * k, y + N3.y * k, z1 + N3.z * k); n.push(N3.x, N3.y, N3.z); c.push(...shade(typeof col === "function" ? col(x, y) : col, N3.y));
@@ -152,7 +165,7 @@ window.PlazaPeople = (() => {
       }
       // 바깥을 보게 감는다
       const [A0, B0, C0] = [i[0], i[1], i[2]].map((q) => [p[q * 3], p[q * 3 + 1]]);
-      if ((B0[0] - A0[0]) * (C0[1] - A0[1]) - (B0[1] - A0[1]) * (C0[0] - A0[0]) < 0) for (let k = 0; k < i.length; k += 3) { const q = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = q; }
+      if (((B0[0] - A0[0]) * (C0[1] - A0[1]) - (B0[1] - A0[1]) * (C0[0] - A0[0])) * dir < 0) for (let k = 0; k < i.length; k += 3) { const q = i[k + 1]; i[k + 1] = i[k + 2]; i[k + 2] = q; }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); g.setIndex(i);
       add(g, wCoat);
@@ -168,6 +181,40 @@ window.PlazaPeople = (() => {
     } else if (puff) {
       drape(2, 26, (u, v) => [-0.017 + u * 0.034, lerp(hem + 0.02, 2.1, v)], 0.01, tone(o.color, 0.7));
       for (const s of [1, -1]) drape(2, 5, (u, v) => [s * (0.15 + v * 0.05 + u * 0.012), lerp(1.4, 1.24, v)], 0.004, tone(o.color, 0.4));
+    } else if (robe) {
+      const trim = tone(o.trim), tie = tone(o.tie), white = tone("#f2ede2");
+      drape(2, 14, (u, v) => [lerp(-0.075, -0.13, v) + u * 0.009, lerp(1.6, hem + 0.02, v)], 0.003, tone(o.color, 0.5));
+      // 깃: 목 뒤에서 시작해 어깨를 넘어 가슴에서 여민다. 왼자락이 위로 온다. 안쪽 가장자리에는 흰 동정
+      const band = (s, end, lift, w0, w1, col) => {
+        const p = [], n = [], c = [], i = [], rows = 22, cols = 3;
+        for (let b = 0; b <= rows; b++) {
+          const v = (b / rows) * end, a = Math.PI * (1 - Math.min(1, v / 0.52) * 0.72), low = clamp((v - 0.52) / 0.48);
+          for (let q = 0; q <= cols; q++) {
+            const w = lerp(w0, w1, q / cols), edge = q === 0 || q === cols ? -0.008 : 0;
+            let x, y, z, nx, ny, nz;
+            if (low <= 0) { // 목둘레
+              const r = 0.114 + w * 0.42, t = v / 0.52;
+              x = s * Math.sin(a) * r; z = Math.cos(a) * r - 0.012; y = 2.222 - w * 0.92 - 0.085 * t * t;
+              nx = s * Math.sin(a) * 0.9; nz = Math.cos(a) * 0.9; ny = 0.42;
+            } else { // 가슴
+              x = s * (lerp(0.088 + w * 0.42, -0.062, low) + w * 0.75 * low); y = lerp(2.137 - w * 0.92, 1.6 + w * 0.12, low);
+              let z1 = 0.46, z0 = 0;
+              for (let k = 0; k < 13; k++) { const m = (z0 + z1) / 2; if (torso(x, y, m) > 0) z1 = m; else z0 = m; }
+              z = Math.max(z1, Math.cos(Math.PI * 0.28) * (0.114 + w * 0.42) - 0.012); nx = x; ny = 0.12; nz = 1;
+            }
+            const l = Math.hypot(nx, ny, nz), h = lift + edge;
+            p.push(x + (nx / l) * h, y + (ny / l) * h, z + (nz / l) * h); n.push(nx / l, ny / l, nz / l); c.push(...shade(col, ny / l));
+            if (b && q) { const k = b * (cols + 1) + q; i.push(...(s > 0 ? [k - cols - 2, k - 1, k, k - cols - 2, k, k - cols - 1] : [k - cols - 2, k, k - 1, k - cols - 2, k - cols - 1, k])); }
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); g.setIndex(i);
+        add(g, wCoat);
+      };
+      band(-1, 0.88, 0.012, 0.018, 0.088, trim); band(-1, 0.84, 0.016, 0, 0.022, white);
+      band(1, 1, 0.024, 0.018, 0.088, trim); band(1, 0.86, 0.029, 0, 0.022, white);
+      drape(4, 5, (u, v) => { const a = (v - 0.5) * 2; return [-0.075 - u * 0.135, 1.585 + u * 0.035 + a * 0.034 * Math.sin(0.5 + u * 2.2)]; }, 0.02, tie); // 고리
+      for (const [x, a, y1, w] of [[-0.082, 0.02, 0.98, 0.027], [-0.052, 0.075, 1.14, 0.025]]) drape(3, 12, (u, v) => [x + v * a + (u - 0.5) * 2 * w, lerp(1.6, y1, v)], 0.013, tie);
     } else {
       const neck = (v) => [lerp(0.13, -0.035, v), lerp(2.12, 1.52, v)];
       drape(3, 12, (u, v) => { const [x, y] = neck(v); return [x - 0.028 + u * 0.056, y - 0.01 + u * 0.012]; }, 0.011, tone(o.trim || o.color));
@@ -185,6 +232,10 @@ window.PlazaPeople = (() => {
     }, [W0[0] - 0.12, W0[1] - 0.26, -0.1], [W0[0] + 0.18, W0[1] + 0.09, 0.13], fine * 1.05, { color: (x, y, z, nx, ny) => shade(glove, ny) });
     const wHand = (k) => () => [[k, 1]];
     add(hand, wHand(ARM_L + 2)); add(mirror(hand), wHand(ARM_R + 2));
+    if (robe) { // 끝동
+      const trim = tone(o.trim), cuff = A.sculpt((x, y, z) => { const s = along(x, y); return Math.max(sleeve(x, y, z) - 0.009, 0.655 - s, s - 0.797); }, [W0[0] - 0.2, W0[1] - 0.05, -0.27], [W0[0] + 0.16, W0[1] + 0.29, 0.16], fine * 1.25, { color: (x, y, z, nx, ny) => (along(x, y) > 0.785 ? tone(o.trim, 0.4) : shade(trim, ny)) });
+      add(cuff, wHand(ARM_L + 1)); add(mirror(cuff), wHand(ARM_R + 1));
+    }
 
     // 다리와 신발
     const pants = tone(look.pants || "#23252b"), shoe = tone(look.shoes || "#1b1613"), sole = tone(look.sole || "#2a2522"), loose = quilt ? 1.32 : 1, boot = look.boot || 0;
@@ -198,7 +249,7 @@ window.PlazaPeople = (() => {
       s = Math.max(s, -y + 0.004);
       if (boot) s = F.join(s, Math.max(Math.hypot(X, z + 0.012) - 0.108, y - boot, 0.05 - y), 0.03);
       return Math.min(d, s);
-    }, [-0.06, -0.03, -0.24], [0.32, 1.38, 0.28], cell * 0.92, { color: (x, y, z, nx, ny) => (y < Math.max(0.155, boot) && (y < 0.13 || boot || z > 0.05) ? (y < 0.034 ? sole : shade(shoe, ny, boot && y > boot - 0.03 ? 1.5 : 1)) : shade(pants, ny, 0.95)) });
+    }, [-0.06, -0.03, -0.24], [0.32, 1.38, 0.28], cell * 0.92, { color: (x, y, z, nx, ny) => (y < Math.max(0.155, boot) && (y < 0.13 || boot || z > 0.05) ? (y < 0.034 ? sole : shade(shoe, ny, boot && y > boot - 0.03 ? 1.5 : 1)) : shade(robe && y > 0.78 ? main : pants, ny, 0.95)) }); // 두루마기 밖으로 비어져 나와도 티가 나지 않게
     const wLeg = (up) => (x, y) => { const a = smooth(0.8, 0.64, y), b = smooth(0.2, 0.09, y); return [[up, 1 - a], [up + 1, a * (1 - b)], [up + 2, a * b]]; };
     add(leg, wLeg(LEG_L)); add(mirror(leg), wLeg(LEG_R));
 
@@ -225,6 +276,7 @@ window.PlazaPeople = (() => {
         let d = F.egg(x, y - 2.462, z + 0.018, 0.142, 0.158, 0.166);
         if (H.type === "bob") { d = F.join(d, F.egg(x, y - 2.34, z + 0.045, 0.152, 0.165, 0.135), 0.08); d = Math.max(d, 2.215 + z * 0.12 - y); }
         else if (H.type === "long") { d = F.join(d, F.egg(x, y - 2.3, z + 0.07, 0.15, 0.28, 0.115), 0.1); d = F.join(d, F.egg(x, y - 2.08, z + 0.15, 0.15, 0.22, 0.06), 0.08); d = Math.max(d, 1.86 + 0.02 * Math.sin(x * 40) - y); }
+        else if (H.type === "braid") d = Math.max(d, 2.3 - z * 0.3 + 0.07 * smooth(0.0, 0.08, z) - y);
         else if (H.type === "bun") { d = Math.max(d, 2.3 - z * 0.3 + 0.07 * smooth(0.0, 0.08, z) - y); d = F.join(d, F.ball(x, y - 2.5, z + 0.205, 0.062), 0.02); }
         else if (H.type === "perm") d += -0.012 - 0.016 * Math.sin(x * 46) * Math.sin(y * 46 + 1) * Math.sin(z * 46 + 2);
         if (H.type === "short" || H.type === "perm") d = Math.max(d, 2.325 - z * 0.3 + 0.1 * smooth(0.0, 0.08, z) - y);
@@ -234,12 +286,33 @@ window.PlazaPeople = (() => {
         if (H.type !== "long" && H.type !== "bob") d = Math.max(d, -F.egg(X - 0.125, y - 2.39, z - 0.0, 0.03, 0.045, 0.035));
         return d - 0.004 * Math.sin(x * 70 + z * 26 + Math.sin(y * 24) * 0.8);
       };
-      if (!look.hat) add(big(A.sculpt(hair, [-0.2, 1.8, -0.31], [0.2, 2.68, 0.2], fine * 1.1, { color: (x, y, z, nx, ny) => strand(x, y, z, ny) })), H.type === "long" ? (x, y) => { const t = smooth(2.0, 2.26, y); return [[HEAD, t], [CHEST, 1 - t]]; } : wTop);
+      if (H.type === "braid") { // 한 가닥으로 땋아 댕기를 드린 머리
+        const rope = (x, y, z) => { const t = clamp((2.32 - y) / 0.74), k = y * 40; return Math.max(Math.hypot((x - 0.012 * Math.sin(k)) / 1.2, z + lerp(0.15, 0.218, smooth(0, 0.42, t))) - lerp(0.05, 0.032, t) * (0.84 + 0.16 * Math.abs(Math.cos(k))), y - 2.36, 1.58 - y) - 0.002; };
+        add(A.sculpt(rope, [-0.09, 1.53, -0.31], [0.09, 2.4, -0.06], fine, { color: (x, y, z, nx, ny) => (y < 1.655 ? shade(tone(o.tie), ny) : strand(x, y, z, ny)) }), (x, y) => { const t = smooth(2.0, 2.28, y); return [[HEAD, t], [CHEST, 1 - t]]; });
+        for (const [x0, x1, y1] of [[-0.016, -0.034, 1.2], [0.016, 0.03, 1.27]]) drape(3, 8, (u, v) => [lerp(x0, x1, v) + (u - 0.5) * lerp(0.05, 0.075, v), lerp(1.63, y1, v)], 0.03, tone(o.tie), -1);
+      }
+      if (look.hood) { // 남바위: 이마와 귀, 목덜미를 덮는 겨울 쓰개
+        const face = (x, y, z) => Math.max(F.egg(x, y - 2.36, z - 0.15, 0.112, 0.165, 0.13), y - 2.535), low = (z) => 2.2 + z * 0.42;
+        const edge = (x, y, z) => Math.min(y - low(z), face(x, y, z)), cap = tone(look.hood), fur = tone(look.fur);
+        const hood = (x, y, z) => { let d = F.join(F.egg(x, y - 2.468, z + 0.02, 0.162, 0.176, 0.186), F.egg(x, y - 2.34, z + 0.075, 0.15, 0.19, 0.115), 0.07); d -= 0.014 * smooth(0.05, 0.02, edge(x, y, z)); d = Math.max(d, low(z) - y); return F.cut(d, face(x, y, z), 0.008); };
+        add(big(A.sculpt(hood, [-0.21, 2.06, -0.26], [0.21, 2.7, 0.2], fine * 1.1, { color: (x, y, z, nx, ny) => (edge(x, y, z) < 0.042 ? shade(fur, ny, 0.8 + 0.4 * Math.abs(Math.sin(x * 95) * Math.sin(y * 85 + z * 60))) : shade(cap, ny)) })), wTop);
+        add(big(A.sculpt((x, y, z) => F.join(F.ball(x, y - 2.645, z + 0.02, 0.026), F.rod(x, y, z, [0, 2.65, -0.02], [0, 2.6, 0.13], 0.008, 0.016), 0.01), [-0.05, 2.57, -0.07], [0.05, 2.69, 0.17], fine * 0.8, { color: (x, y, z, nx, ny) => shade(tone(o.tie), ny) })), wTop);
+      } else if (!look.hat) add(big(A.sculpt(hair, [-0.2, 1.8, -0.31], [0.2, 2.68, 0.2], fine * 1.1, { color: (x, y, z, nx, ny) => strand(x, y, z, ny) })), H.type === "long" ? (x, y) => { const t = smooth(2.0, 2.26, y); return [[HEAD, t], [CHEST, 1 - t]]; } : wTop);
       else {
         const hat = tone(look.hat), knit = (x, z, y) => 0.8 + 0.28 * Math.abs(Math.sin(Math.atan2(x, z) * 17)) * (0.8 + 0.2 * Math.sin(y * 130));
         add(big(A.sculpt((x, y, z) => { let d = Math.max(F.egg(x, y - 2.475, z + 0.014, 0.141, 0.172, 0.166), 2.47 - z * 0.05 - y); return F.join(d, Math.max(Math.abs(Math.hypot(x / 0.147, (z + 0.014) / 0.172) - 1) * 0.15 - 0.016, Math.abs(y - 2.505 + z * 0.1) - 0.042), 0.012); }, [-0.2, 2.38, -0.22], [0.2, 2.7, 0.2], fine * 1.1, { color: (x, y, z, nx, ny) => shade(hat, ny, knit(x, z, y)) })), wTop);
         add(big(A.sculpt((x, y, z) => Math.max(hair(x, y, z) + 0.006, y - 2.54), [-0.2, 2.18, -0.24], [0.2, 2.58, 0.18], fine * 1.1, { color: (x, y, z, nx, ny) => strand(x, y, z, ny) })), wTop);
       }
+    }
+
+    if (look.gat) { // 갓: 머리에 얹은 대우와 넓은 양태, 턱 밑으로 맨 끈
+      const g = new THREE.LatheGeometry([[0.001, 0.19], [0.08, 0.19], [0.088, 0.18], [0.106, 0.014], [0.12, 0.002], [0.215, -0.012], [0.305, -0.034], [0.303, -0.046], [0.1, -0.022], [0.001, -0.02]].map(([r, y]) => new THREE.Vector2(r, y)), LOW ? 20 : 28), n = g.attributes.normal, c = [], cloth = tone(look.gat);
+      for (let k = 0; k < n.count; k++) c.push(...shade(cloth, n.getY(k)));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
+      add(g.rotateX(-0.05).translate(0, 2.628, -0.02), wTop);
+      const strap = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.15, 2.6, 0.01], [0.147, 2.44, 0.03], [0.1, 2.24, 0.1], [0.012, 2.17, 0.135]].map((q) => V3(...q))), 10, 0.008, 4);
+      strap.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: strap.attributes.position.count }, () => tone(look.gat, 1.6)).flat(), 3));
+      add(strap, wTop); add(mirror(strap), wTop);
     }
 
     // 목도리
@@ -264,6 +337,20 @@ window.PlazaPeople = (() => {
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4));
     g.setIndex(I);
     if (cacheKey) bodyCache.set(cacheKey, g);
+    return g;
+  }
+
+  /** 몸은 한 번만 빚고 천의 색만 바꿔 입힌다. "@1"로 적은 색은 [밝기, -밝기, 0]처럼 남아 있어 몇째 색인지 알아볼 수 있다 */
+  function dyed(base, colors) {
+    const g = new THREE.BufferGeometry(), c = base.attributes.color.array, out = Float32Array.from(c), D = colors.map(lin);
+    for (const k of ["position", "normal", "uv", "skinIndex", "skinWeight"]) g.setAttribute(k, base.attributes[k]);
+    g.setIndex(base.index);
+    for (let k = 0; k < c.length; k += 3) {
+      if (c[k + 1] >= 0) continue;
+      const d = D[Math.round(-c[k + 1] / c[k]) - 1];
+      out[k] = c[k] * d.r; out[k + 1] = c[k] * d.g; out[k + 2] = c[k] * d.b;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(out, 3));
     return g;
   }
 
@@ -421,24 +508,34 @@ window.PlazaPeople = (() => {
   };
 
   /* ---------- 들고 다니는 것 ---------- */
+  const parts = new Map();
+  /** 우산이나 휴대전화처럼 누구 것이든 모양이 같은 것은 한 번만 빚어 함께 쓴다 */
+  const shared = (key, make) => {
+    if (!parts.has(key)) parts.set(key, make());
+    return parts.get(key);
+  };
   function umbrella(hex) {
-    const g = new THREE.Group(), cloth = new Batch(A.std({ color: lin(hex), roughness: 0.7, side: THREE.DoubleSide })), rod = new Batch(A.mat("iron")), top = new THREE.Group(), n = 8, R = 1.02;
-    const dome = (a, t) => { const seg = Math.floor(a), f = a - seg, s = 1 - 0.09 * Math.sin(Math.PI * f) * t, th = (a / n) * 6.2832, r = R * Math.sin(t * 1.12) / Math.sin(1.12) * s; return [Math.cos(th) * r, 0.42 * (Math.cos(t * 1.12) - 1) / (1 - Math.cos(1.12)) + 0.03 * Math.sin(Math.PI * f) * t, Math.sin(th) * r]; };
-    cloth.grid(n * 4, 6, (u, v) => dome(u * n - 1e-6, 0.03 + 0.97 * v), { flip: true });
-    rod.lathe(0, 0, [[0.06, -0.012], [0.05, 0.012], [0.014, 0.03], [0.01, 0.13], [0, 0.135]], 8);
-    for (let k = 0; k < n; k++) rod.tube([[0, -0.01, 0], dome(k, 0.5), dome(k, 1)].map(([x, y, z]) => [x, y - 0.012, z]), 0.006, 3);
-    cloth.mesh(top); rod.mesh(top, false, false);
-    const pole = new Batch(A.mat("iron"));
-    pole.cyl(0, -1.38, 0, 0.011, 0.011, 1.38, 6);
-    const grip = new Batch(A.std({ color: lin("#4a2c1c"), roughness: 0.5 }));
-    grip.tube([[0, -1.3, 0], [0, -1.52, 0], [0, -1.58, 0.03], [0, -1.58, 0.09], [0, -1.53, 0.11]], 0.022, 7);
-    pole.mesh(g, false, false); grip.mesh(g, false, false);
-    g.add(top);
-    g.visible = false;
-    g.traverse((q) => { q.matrixAutoUpdate = true; });
+    const g = shared("umbrella", () => {
+      const g = new THREE.Group(), cloth = new Batch("iron"), rod = new Batch("iron"), top = new THREE.Group(), n = 8, R = 1.02;
+      const dome = (a, t) => { const seg = Math.floor(a), f = a - seg, s = 1 - 0.09 * Math.sin(Math.PI * f) * t, th = (a / n) * 6.2832, r = R * Math.sin(t * 1.12) / Math.sin(1.12) * s; return [Math.cos(th) * r, 0.42 * (Math.cos(t * 1.12) - 1) / (1 - Math.cos(1.12)) + 0.03 * Math.sin(Math.PI * f) * t, Math.sin(th) * r]; };
+      cloth.grid(n * 4, 6, (u, v) => dome(u * n - 1e-6, 0.03 + 0.97 * v), { flip: true });
+      rod.lathe(0, 0, [[0.06, -0.012], [0.05, 0.012], [0.014, 0.03], [0.01, 0.13], [0, 0.135]], 8);
+      for (let k = 0; k < n; k++) rod.tube([[0, -0.01, 0], dome(k, 0.5), dome(k, 1)].map(([x, y, z]) => [x, y - 0.012, z]), 0.006, 3);
+      cloth.mesh(top); rod.mesh(top, false, false);
+      const pole = new Batch("iron");
+      pole.cyl(0, -1.38, 0, 0.011, 0.011, 1.38, 6);
+      const grip = new Batch(A.std({ color: lin("#4a2c1c"), roughness: 0.5 }));
+      grip.tube([[0, -1.3, 0], [0, -1.52, 0], [0, -1.58, 0.03], [0, -1.58, 0.09], [0, -1.53, 0.11]], 0.022, 7);
+      g.add(top);
+      pole.mesh(g, false, false); grip.mesh(g, false, false);
+      g.visible = false;
+      g.traverse((q) => { q.matrixAutoUpdate = true; });
+      return g;
+    }).clone(), top = g.children[0];
+    top.children[0].material = shared("cloth" + hex, () => A.std({ color: lin(hex), roughness: 0.7, side: THREE.DoubleSide }));
     return { group: g, top, open: 0 };
   }
-  function phone() {
+  const phone = () => shared("phone", () => {
     const b = new Batch(A.std({ color: lin("#15161a"), roughness: 0.3, metalness: 0.4 })), g = new THREE.Group();
     b.box(0, 0, 0, 0.115, 0.235, 0.014, { b: 0.005 });
     const m = b.mesh(g, false, false), glow = new THREE.Mesh(new THREE.PlaneGeometry(0.104, 0.216), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.42, 0.3) }));
@@ -446,15 +543,15 @@ window.PlazaPeople = (() => {
     g.add(glow); m.matrixAutoUpdate = true;
     g.visible = false;
     return g;
-  }
+  }).clone();
 
-  let blobMap = null;
-  const blob = () => {
-    blobMap = blobMap || A.texture(A.paint(64, 64, (x, y, o) => { const d = Math.hypot(x - 31.5, y - 31.5) / 31.5; o[0] = o[1] = o[2] = 0; o[3] = 255 * 0.62 * Math.pow(clamp(1 - d), 1.4); }), { repeat: false });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobMap, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  /** 발밑 그늘 */
+  const blob = () => shared("blob", () => {
+    const map = A.texture(A.paint(64, 64, (x, y, o) => { const d = Math.hypot(x - 31.5, y - 31.5) / 31.5; o[0] = o[1] = o[2] = 0; o[3] = 255 * 0.62 * Math.pow(clamp(1 - d), 1.4); }), { repeat: false });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.renderOrder = 1;
     return m;
-  };
+  }).clone();
 
   /* ---------- 사람 ---------- */
   class Person {
@@ -602,13 +699,18 @@ window.PlazaPeople = (() => {
       a4.copy(b3.position).sub(b2.position).normalize();
       frame(b2.quaternion, a4, a3).multiply(back);
     }
+    /** 떠난 사람의 것만 치운다. 몸과 얼굴, 우산은 같은 차림끼리 함께 쓰므로 남겨 둔다 */
+    dispose() {
+      if (this.root.parent) this.root.parent.remove(this.root);
+      this.mesh.material.dispose();
+      this.mesh.skeleton.dispose();
+    }
     /** 손 끝마디의 자리(세상 좌표) */
     handAt(s, out) { this.body.updateWorldMatrix(true, false); return out.copy(this.bones[s > 0 ? ARM_L + 2 : ARM_R + 2].position).applyMatrix4(this.body.matrixWorld); }
   }
 
   /** 옷차림 */
   const LOOKS = {
-    me: { seed: 1, coat: { type: "wool", color: "#a97a48", hem: 0.86, button: "#3a2518" }, scarf: "#7c2f22", hair: { type: "bob", color: "#1c1411" }, pants: "#24262c", shoes: "#3a2417", glove: "#4a2f20", umbrella: "#27436b" },
     seoyeon: { seed: 2, female: true, size: 0.955, coat: { type: "puff", color: "#d9cdb8", hem: 0.62, hood: true, fur: "#8a6a4c" }, hair: { type: "long", color: "#2b1b14", part: true }, pants: "#2b2d33", shoes: "#8a6a4a", sole: "#d8d0c2", boot: 0.3, glove: "#b98f8a", umbrella: "#c9c3b6", phone: true },
     jihun: { seed: 3, size: 1.035, wide: 1.05, coat: { type: "puff", color: "#1f2226", hem: 1.18, hood: true, fur: null }, hat: "#5c6066", hair: { type: "short", color: "#15110f" }, pants: "#2f3e55", shoes: "#d5d0c6", sole: "#efe9de", umbrella: "#1c1e22", phone: true, pack: "#3c4a3a" },
     haneul: { seed: 4, elder: true, female: true, size: 0.925, wide: 1.06, coat: { type: "quilt", color: "#80858b", hem: 1.0, trim: "#4d5157" }, hair: { type: "perm", color: "#6d6a68" }, pants: "#767b82", shoes: "#26211e", sole: "#6b5a48", scarf: "#6b4a3a", umbrella: "#5f4a63" },
@@ -616,11 +718,29 @@ window.PlazaPeople = (() => {
     sua: { seed: 6, female: true, size: 0.965, coat: { type: "wool", color: "#7b3a3c", hem: 0.8, flare: 0.37, button: "#d2b98c" }, scarf: "#c9b48c", scarf2: "#4a3a30", hair: { type: "bun", color: "#261813" }, pants: "#1f1d20", shoes: "#2a1c17", boot: 0.42, glove: "#3c2a26", umbrella: "#8d3a3a" }
   };
 
+  /* 실제로 접속한 사람은 연등회 손님처럼 한복을 입는다. 모양 넷에 여덟 빛깔(두루마기, 깃과 끝동, 고름과 댕기)을 입힌다 */
+  const robe = { type: "robe", color: "@1", trim: "@2", tie: "@3", hem: 0.55, flare: 0.43 };
+  const ROBES = {
+    a: { seed: 11, name: "댕기머리", female: true, size: 0.96, coat: robe, hair: { type: "braid", color: "#1c1411" }, pants: "#cfc7b6", shoes: "#7a2f45", sole: "#d8d0c2", glove: "#cfc7b6" },
+    b: { seed: 12, name: "갓", size: 1.03, coat: robe, gat: "#17171a", hair: { type: "short", color: "#15110f" }, pants: "#cfc7b6", shoes: "#1f1a18", sole: "#d8d0c2" },
+    c: { seed: 13, name: "남바위", female: true, size: 0.965, coat: robe, hood: "@2", fur: "#b9a68c", hair: { type: "bun", color: "#1c1411" }, pants: "#cfc7b6", shoes: "#2a3b52", sole: "#d8d0c2", glove: "#cfc7b6" },
+    d: { seed: 14, name: "목도리", size: 1.02, coat: robe, scarf: "@3", hair: { type: "short", color: "#1a1412" }, pants: "#3a3734", shoes: "#241a14" }
+  };
+  const DYES = [
+    ["분홍", "#d7929c", "#7a2f45", "#7a2f45"], ["옥색", "#7fb3a4", "#2f4a5f", "#e0cfa8"], ["쪽빛", "#44619a", "#c9a24f", "#a63c3c"], ["치자색", "#d9ae4f", "#6d3a2a", "#2f5a4f"],
+    ["보라", "#8a6aa8", "#e0d2b4", "#4a2f63"], ["다홍", "#b5453c", "#2c3a55", "#e3c078"], ["미색", "#e6dcc6", "#3a5a5c", "#a8443c"], ["연두", "#9db565", "#7a2f45", "#e8d9b0"]
+  ];
+  const ROBE_IDS = Object.keys(ROBES).flatMap((shape) => DYES.map((dye, k) => shape + (k + 1)));
+  /** "a3"처럼 적힌 한복 차림. 모르는 이름이면 null */
+  const robeLook = (id) => (ROBE_IDS.includes(id) ? { ...ROBES[id[0]], id, dye: DYES[id[1] - 1].slice(1), umbrella: DYES[id[1] - 1][2] } : null);
+  /** 누가 들어올 때 화면이 멈칫하지 않도록 몸을 미리 빚어 둔다 */
+  const warm = (shape) => { faceTexture(ROBES[shape]); bodyGeometry(ROBES[shape], false); };
+
   const clearCache = () => {
     faceCache.clear();
     bodyCache.clear();
-    blobMap = null;
+    parts.clear();
   };
 
-  return { Person, LOOKS, ACT, REST, strideOf, clearCache };
+  return { Person, LOOKS, ROBES, DYES, ROBE_IDS, robeLook, warm, ACT, REST, strideOf, clearCache };
 })();
