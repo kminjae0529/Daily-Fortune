@@ -15,7 +15,9 @@
 <p align="center">
   <a href="assets/demo.mp4"><img src="assets/demo.gif" alt="월등재 데모: 오늘의 운세, 타로, 폰 화면, 3D 연등광장에서 다른 사람과 이야기하고 소원 띄우기" width="720" /></a>
   <br />
-  <a href="assets/demo.mp4"><b>🎥 전체 영상 보기</b></a> (1분 47초, 소리 없음)
+  <a href="assets/demo.mp4"><b>🎥 전체 영상 보기</b></a> (1분 50초, 소리 있음)
+  <br />
+  <sub>설명은 AI 음성입니다. 영상 속 이름과 소원, 함께 걷는 사람은 시연용입니다.</sub>
 </p>
 
 ---
@@ -614,7 +616,7 @@ Daily-Fortune/
 ├── package.json · package-lock.json · tailwind.config.js   # Tailwind CSS 만들기, 화면 테스트
 ├── index.html                    # 옛 GitHub Pages 주소에서 새 사이트로 넘겨 주는 페이지
 ├── assets/
-│   ├── demo.gif · demo.mp4       # 데모 영상
+│   ├── demo.gif · demo.mp4       # 데모 영상 (mp4에는 설명 음성과 음악이 있음)
 │   └── screens/                  # 이 문서의 화면 사진
 └── src/
     ├── main/
@@ -756,6 +758,7 @@ MySQL 8이나 MySQL과 호환되는 DB([TiDB Cloud](https://tidbcloud.com) 무�
 - 타로에 실제 카드 그림 22장을 넣고, 결과를 결론부터 쉬운 말로 읽을 수 있게 새로 썼습니다. 저장한 파일에도 카드 그림이 들어갑니다. ([#9](https://github.com/kminjae0529/Daily-Fortune/pull/9))
 - 연등광장에 같은 시간에 들어온 사람들이 서로 보이고, 인사하고, 한 줄씩 이야기할 수 있습니다. ([fc4887e](https://github.com/kminjae0529/Daily-Fortune/commit/fc4887e))
 - 광장에 들어온 사람마다 다른 별명과 한복을 주고, 지난 말을 보는 칸을 넣고, 걸음이 끊겨 보이거나 다가가다 막히던 문제를 고쳤습니다. 남의 캐릭터를 움직이거나 그 사람인 척 말할 수 없게 막았습니다. ([#10](https://github.com/kminjae0529/Daily-Fortune/pull/10))
+- 데모 영상을 소리가 있는 영상으로 다시 만들었습니다. 연등광장으로 여는 첫 장면과 AI 음성 설명, 직접 만든 배경 음악이 들어 있습니다.
 
 ### 알려진 한계
 
